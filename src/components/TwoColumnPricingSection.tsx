@@ -378,48 +378,57 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
               {/* Single Continuous Vertical Card Flow (Zero Internal Horizontal Dividing Lines) */}
               <div className="relative z-10 space-y-4">
                 {/* Top Product Row: Single Foreground Artwork (Bingäa Cover) + Headline & Price */}
-                <div className="flex items-start sm:items-center gap-3.5 sm:gap-4">
-                  {/* Single Foreground Image: Bingäa Collector's Graphic Novel Cover */}
-                  <button
-                    type="button"
-                    onClick={handleComicClick}
-                    className="shrink-0 rounded-xl overflow-hidden cursor-pointer group/thumb text-left"
-                    aria-label="Open Bingäa comic edition"
-                  >
-                    <img
-                      src={bingaaComicCover}
-                      alt="Sillow Mill — Bingäa (Collector's Graphic Novel) Cover"
-                      className="w-24 xs:w-28 sm:w-24 md:w-28 h-auto aspect-[3/4] rounded-xl object-cover border border-sky-300/65 shadow-[0_10px_28px_rgba(0,0,0,0.65),0_0_22px_rgba(56,189,248,0.28)] group-hover/thumb:scale-105 transition-transform duration-300"
-                      loading="lazy"
-                      decoding="async"
-                    />
-                  </button>
+                <div className="space-y-3 sm:space-y-0">
+                  {/* Mobile Full-Width Top Badge (keeps cover & title/price row tightly aligned with zero bottom gap) */}
+                  <div className="flex sm:hidden items-center">
+                    <span className="text-[9.5px] font-mono font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-sky-400/20 text-sky-200 border border-sky-300/50 tracking-wider">
+                      PHYSICAL PRINT • COLLECTOR&apos;S ITEM
+                    </span>
+                  </div>
 
-                  {/* Badge, Product Title, Subtitle & Price */}
-                  <div className="space-y-1.5 min-w-0 flex-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-[9.5px] font-mono font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-sky-400/20 text-sky-200 border border-sky-300/50 tracking-wider">
-                        PHYSICAL PRINT • COLLECTOR&apos;S ITEM
-                      </span>
-                    </div>
+                  <div className="flex items-stretch sm:items-center gap-3.5 sm:gap-4">
+                    {/* Single Foreground Image: Bingäa Collector's Graphic Novel Cover */}
+                    <button
+                      type="button"
+                      onClick={handleComicClick}
+                      className="relative block p-0 shrink-0 w-[108px] sm:w-[112px] md:w-[120px] min-h-[144px] sm:min-h-0 sm:aspect-[3/4] rounded-xl overflow-hidden cursor-pointer group/thumb text-left border border-sky-300/65 shadow-[0_10px_28px_rgba(0,0,0,0.65),0_0_22px_rgba(56,189,248,0.28)]"
+                      aria-label="Open Bingäa comic edition"
+                    >
+                      <img
+                        src={bingaaComicCover}
+                        alt="Sillow Mill — Bingäa (Collector's Graphic Novel) Cover"
+                        className="absolute inset-0 w-full h-full object-cover object-center group-hover/thumb:scale-105 transition-transform duration-300"
+                        loading="lazy"
+                        decoding="async"
+                      />
+                    </button>
 
-                    <div className="space-y-0.5">
-                      <h4 className="text-base sm:text-lg font-display font-black text-white tracking-wide leading-snug">
-                        Sillow Mill – Bingäa
-                      </h4>
-                      <p className="text-xs font-mono font-medium text-sky-200/85 leading-normal">
-                        Collector&apos;s Graphic Novel
-                      </p>
-                    </div>
+                    {/* Badge (sm+), Product Title, Subtitle & Price aligned flush with cover height on mobile */}
+                    <div className="flex flex-col justify-between sm:justify-center gap-2 sm:gap-1.5 min-w-0 flex-1 py-0.5">
+                      <div className="hidden sm:flex items-center gap-2 flex-wrap">
+                        <span className="text-[9.5px] font-mono font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-sky-400/20 text-sky-200 border border-sky-300/50 tracking-wider">
+                          PHYSICAL PRINT • COLLECTOR&apos;S ITEM
+                        </span>
+                      </div>
 
-                    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 pt-0.5">
-                      <span className="text-lg sm:text-xl font-display font-black text-sky-300 drop-shadow-[0_0_12px_rgba(56,189,248,0.45)] whitespace-nowrap inline-flex items-baseline gap-1">
-                        <span>€</span>
-                        <span>19,99</span>
-                      </span>
-                      <span className="text-[10.5px] sm:text-[11px] font-mono text-sky-100/85">
-                        incl. VAT • Free Global Shipping
-                      </span>
+                      <div className="space-y-0.5">
+                        <h4 className="text-[15px] sm:text-lg font-display font-black text-white tracking-wide leading-snug">
+                          Sillow Mill – Bingäa
+                        </h4>
+                        <p className="text-[11.5px] sm:text-xs font-mono font-medium text-sky-200/85 leading-snug">
+                          Collector&apos;s Graphic Novel
+                        </p>
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-baseline gap-x-2 gap-y-1 sm:gap-y-0.5 pt-0.5">
+                        <span className="text-xl font-display font-black text-sky-300 drop-shadow-[0_0_12px_rgba(56,189,248,0.45)] whitespace-nowrap inline-flex items-baseline gap-1 leading-none">
+                          <span>€</span>
+                          <span>19,99</span>
+                        </span>
+                        <span className="text-[10.5px] sm:text-[11px] font-mono text-sky-100/85 leading-snug">
+                          incl. VAT • Free Global Shipping
+                        </span>
+                      </div>
                     </div>
                   </div>
                 </div>
