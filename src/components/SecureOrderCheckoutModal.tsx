@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { soundManager } from '../utils/audio';
 import { useAuth } from '../context/AuthContext';
-import bingaaComicCover from '../assets/images/bingaa_comic_cover.jpg';
+import { BINGAA_COVER_FALLBACK_URL as bingaaComicCover } from './BingaaCoverImage';
 import akinoyaPassCard from '../assets/images/akinoya_pass_card_1790852652003.jpg';
 import stage03Img from '../assets/images/stage_03_cockpit_previs_wireframe.jpg';
 import stage05Img from '../assets/images/stage_05_cinematic_color_grading_waveform.jpg';

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import passCardImg from '../assets/images/akinoya_pass_card_1790852652003.webp';
 import bingaaComicCover from '../assets/images/bingaa_comic_cover.webp';
+import { BingaaCoverImage } from './BingaaCoverImage';
 import visualizerThumbnailImg from '../assets/images/visualizer_thumbnail.webp';
 import moodboardImg from '../assets/images/Mood.webp';
 import sillowMillLogoUrl from '../assets/images/Sillowmilllogo.webp';
@@ -2403,11 +2404,12 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                       <button
                         type="button"
                         onClick={() => setShowComicReader(true)}
-                        className="relative group w-full aspect-[3/4] rounded-2xl overflow-hidden border border-white/20 shadow-[0_14px_40px_rgba(0,0,0,0.85)] bg-[#050505] transition-transform duration-500 hover:scale-[1.02] cursor-pointer text-left block"
+                        className="relative group w-full aspect-[3/4] rounded-2xl overflow-hidden border border-white/20 shadow-[0_14px_40px_rgba(0,0,0,0.85)] bg-gradient-to-br from-[#071936] via-[#061229] to-[#0a2748] transition-transform duration-500 hover:scale-[1.02] cursor-pointer text-left block"
                         aria-label="Open Bingäa comic reader"
                       >
-                        <img
-                          src={BINGAA_COVER_URL}
+                        <BingaaCoverImage
+                          priority
+                          sizes="(max-width: 639px) 280px, (max-width: 1023px) 320px, 330px"
                           alt="Sillow Mill — Bingäa (Collector's Graphic Novel) Cover"
                           className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-700"
                         />
@@ -3573,10 +3575,14 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                         <button
                           type="button"
                           onClick={() => setShowCoverPreview(true)}
-                          className="shrink-0 w-24 sm:w-28 aspect-[3/4] rounded-lg overflow-hidden border border-white/15 hover:border-cyan-400/60 transition-colors cursor-pointer shadow-[0_0_15px_rgba(0,0,0,0.5)]"
+                          className="shrink-0 w-24 sm:w-28 aspect-[3/4] rounded-lg overflow-hidden border border-white/15 hover:border-cyan-400/60 transition-colors cursor-pointer shadow-[0_0_15px_rgba(0,0,0,0.5)] bg-gradient-to-br from-[#071936] via-[#061229] to-[#0a2748]"
                           aria-label="Preview Bingäa cover artwork"
                         >
-                          <img src={BINGAA_COVER_URL} alt="Bingäa official cover artwork" loading="lazy" decoding="async" className="w-full h-full object-cover" />
+                          <BingaaCoverImage
+                            sizes="(max-width: 639px) 96px, 112px"
+                            alt="Bingäa official cover artwork"
+                            className="w-full h-full object-cover"
+                          />
                         </button>
                         <div className="min-w-0 flex-1 w-full space-y-3 text-center sm:text-left">
                           <div>
@@ -3773,10 +3779,12 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
             >
               <X className="w-5 h-5" />
             </button>
-            <img
-              src={BINGAA_COVER_URL}
+            <BingaaCoverImage
+              priority
+              sizes="(max-width: 639px) 92vw, (max-width: 1023px) 80vw, 800px"
               alt="Bingäa official cover artwork"
-              className="max-w-full max-h-[88dvh] rounded-xl border border-white/15 shadow-2xl object-contain"
+              pictureClassName="contents"
+              className="max-w-full max-h-[88dvh] w-auto h-auto rounded-xl border border-white/15 shadow-2xl object-contain bg-[#061229]"
               onClick={(e) => e.stopPropagation()}
             />
           </motion.div>

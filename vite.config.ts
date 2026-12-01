@@ -1,12 +1,46 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
+
+/**
+ * Rewrites `/src/assets/...` entries inside `<link rel="preload" imagesrcset="...">`
+ * to the exact hashed filenames emitted by Vite into `dist/assets/`.
+ */
+function rewritePreloadImageSrcSet(): Plugin {
+  return {
+    name: 'rewrite-preload-imagesrcset',
+    enforce: 'post',
+    transformIndexHtml(html, ctx) {
+      if (!ctx.bundle) return html;
+      const assetMap = new Map<string, string>();
+      for (const item of Object.values(ctx.bundle)) {
+        if (item.type === 'asset') {
+          const baseName = path.basename(item.originalFileNames?.[0] || item.name || '');
+          if (baseName) {
+            assetMap.set(`/src/assets/images/${baseName}`, `/${item.fileName}`);
+          }
+        }
+      }
+      return html.replace(/imagesrcset="([^"]+)"/g, (_match, value: string) => {
+        const rewritten = value
+          .split(',')
+          .map((candidate) => {
+            const parts = candidate.trim().split(/\s+/);
+            const mapped = assetMap.get(parts[0]);
+            return mapped ? [mapped, ...parts.slice(1)].join(' ') : candidate.trim();
+          })
+          .join(', ');
+        return `imagesrcset="${rewritten}"`;
+      });
+    },
+  };
+}
 
 export default defineConfig(() => {
   const buildTimestamp = Date.now();
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), rewritePreloadImageSrcSet()],
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname || process.cwd(), '.'),

@@ -22,7 +22,7 @@ import {
 import { soundManager } from '../utils/audio';
 import { openMembershipGateModal, navigateToComicEdition } from '../utils/pioneer';
 import { useAuth } from '../context/AuthContext';
-import bingaaComicCover from '../assets/images/bingaa_comic_cover.jpg';
+import { BingaaCoverImage, BINGAA_COVER_FALLBACK_URL as bingaaComicCover } from './BingaaCoverImage';
 import akinoyaPassCard from '../assets/images/akinoya_pass_card_1790852652003.jpg';
 import stage03Img from '../assets/images/stage_03_cockpit_previs_wireframe.jpg';
 import stage05Img from '../assets/images/stage_05_cinematic_color_grading_waveform.jpg';
@@ -391,15 +391,15 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                     <button
                       type="button"
                       onClick={handleComicClick}
-                      className="relative block p-0 shrink-0 w-[108px] sm:w-[112px] md:w-[120px] min-h-[144px] sm:min-h-0 sm:aspect-[3/4] rounded-xl overflow-hidden cursor-pointer group/thumb text-left border border-sky-300/65 shadow-[0_10px_28px_rgba(0,0,0,0.65),0_0_22px_rgba(56,189,248,0.28)]"
+                      className="relative block p-0 shrink-0 w-[108px] sm:w-[112px] md:w-[120px] min-h-[144px] sm:min-h-0 sm:aspect-[3/4] rounded-xl overflow-hidden cursor-pointer group/thumb text-left border border-sky-300/65 bg-gradient-to-br from-[#071936] via-[#061229] to-[#0a2748] shadow-[0_10px_28px_rgba(0,0,0,0.65),0_0_22px_rgba(56,189,248,0.28)]"
                       aria-label="Open Bingäa comic edition"
                     >
-                      <img
-                        src={bingaaComicCover}
+                      <BingaaCoverImage
+                        priority
+                        sizes="(max-width: 639px) 108px, (max-width: 767px) 112px, 120px"
                         alt="Sillow Mill — Bingäa (Collector's Graphic Novel) Cover"
-                        className="absolute inset-0 w-full h-full object-cover object-center group-hover/thumb:scale-105 transition-transform duration-300"
-                        loading="lazy"
-                        decoding="async"
+                        pictureClassName="absolute inset-0 w-full h-full block"
+                        className="w-full h-full object-cover object-center group-hover/thumb:scale-105 transition-transform duration-300"
                       />
                     </button>
 

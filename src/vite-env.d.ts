@@ -35,6 +35,16 @@ declare module '*.WEBP' {
   export default src;
 }
 
+declare module '*.avif' {
+  const src: string;
+  export default src;
+}
+
+declare module '*.AVIF' {
+  const src: string;
+  export default src;
+}
+
 declare module '*.mp4' {
   const src: string;
   export default src;
