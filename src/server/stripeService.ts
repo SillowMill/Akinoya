@@ -235,7 +235,7 @@ export async function createStripeCheckoutSession(params: {
   // Dynamic product mapping
   let productName = 'Sillow Mill - Bingaa (Collectors Graphic Novel)';
   let productDescription = 'Physical First Edition Graphic Novel Drop with Scannable QR Priority Verification (Wave 2)';
-  let unitAmount = 1499; // €14,99
+  let unitAmount = 1999; // €19,99 incl. VAT
   let productImage = `${baseUrl}/images/bingaa_comic_cover.jpg`;
 
   if (productId === 'vocal') {
@@ -376,7 +376,7 @@ export async function processCompletedCheckout(session: Stripe.Checkout.Session)
   const newOrder: ComicOrder = {
     id: session.id,
     date: new Date().toISOString(),
-    amount: (session.amount_total || (isSubscription ? 6000 : 1499)) / 100,
+    amount: (session.amount_total || (isSubscription ? 6000 : 1999)) / 100,
     currency: (session.currency || 'eur').toUpperCase(),
     customerEmail: email,
     customerName: name,

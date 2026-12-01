@@ -3259,7 +3259,7 @@ async function createStripeCheckoutSession(params) {
   const isPhysical = params.isPhysical ?? (productId === "comic" || productId === "membership");
   let productName = "Sillow Mill - Bingaa (Collectors Graphic Novel)";
   let productDescription = "Physical First Edition Graphic Novel Drop with Scannable QR Priority Verification (Wave 2)";
-  let unitAmount = 1499;
+  let unitAmount = 1999;
   let productImage = `${baseUrl}/images/bingaa_comic_cover.jpg`;
   if (productId === "vocal") {
     productName = "Sillow Mill - Vocal Acapella & Remix Pack";
@@ -3400,7 +3400,7 @@ async function processCompletedCheckout(session) {
   const newOrder = {
     id: session.id,
     date: (/* @__PURE__ */ new Date()).toISOString(),
-    amount: (session.amount_total || (isSubscription ? 6e3 : 1499)) / 100,
+    amount: (session.amount_total || (isSubscription ? 6e3 : 1999)) / 100,
     currency: (session.currency || "eur").toUpperCase(),
     customerEmail: email,
     customerName: name,

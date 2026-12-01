@@ -107,9 +107,9 @@ export const VAULT_PRODUCTS: VaultProduct[] = [
   {
     id: 'bingaa-comic-physical',
     name: "The Comic 'Bingäa' (Physical)",
-    priceRangeLabel: '€ 14.99',
-    listPrice: 14.99,
-    memberLabel: '€ 14.99',
+    priceRangeLabel: '€19,99',
+    listPrice: 19.99,
+    memberLabel: '€19,99',
     memberNote: '+ Exclusive Signed Bookmark',
     isDigital: false,
     kind: 'comic',

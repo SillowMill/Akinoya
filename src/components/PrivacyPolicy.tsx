@@ -116,7 +116,7 @@ export const PrivacyPolicy: React.FC<PrivacyPolicyProps> = ({ onBackToHome }) =>
             Data processing is conducted pursuant to Article 6(1)(b) GDPR (performance of a pre-order purchase contract) and Article 6(1)(c) GDPR (compliance with Belgian tax and statutory commercial accounting laws):
           </p>
           <ul className="list-disc list-inside text-xs sm:text-sm text-white/70 space-y-1.5 pl-2 font-mono">
-            <li>Execution and physical fulfillment of "Sillow Mill — Bingäa (Collector's Graphic Novel)" pre-orders (€14.99);</li>
+            <li>Execution and physical fulfillment of "Sillow Mill — Bingäa (Collector's Graphic Novel)" pre-orders (€19,99 incl. VAT);</li>
             <li>Authenticating priority access keys tied to the embedded QR code collector edition;</li>
             <li>Issuance of formal transaction receipts and VAT-compliant invoices.</li>
           </ul>

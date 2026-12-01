@@ -28,7 +28,7 @@ import akinoyaPassCard from '../assets/images/akinoya_pass_card_1790852652003.jp
 import stage03Img from '../assets/images/stage_03_cockpit_previs_wireframe.jpg';
 import stage05Img from '../assets/images/stage_05_cinematic_color_grading_waveform.jpg';
 import vocalAcapellaImg from '../assets/images/vocal_acapella_remix_pack.webp';
-import akinoyaHeroBg from '../assets/images/akinoya_hero_bg-CiYAZVRx.jpg';
+import akinoyaHeroBg from '../assets/images/akinoya_hero_bg.webp';
 
 export interface CheckoutProductPayload {
   id: string;
@@ -314,7 +314,7 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                   className="w-full sm:w-auto group relative px-4 sm:px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-950/90 via-yellow-950/85 to-amber-950/90 hover:from-amber-900/90 hover:to-yellow-900/90 text-amber-200 hover:text-white border-2 border-amber-400/60 hover:border-amber-300 font-mono font-extrabold text-xs shadow-[0_0_22px_rgba(245,158,11,0.35)] hover:shadow-[0_0_32px_rgba(245,158,11,0.55)] transition-all flex items-center justify-center gap-2 cursor-pointer backdrop-blur-xl active:scale-[0.98]"
                 >
                   <Crown className="w-3.5 h-3.5 text-amber-300 group-hover:scale-110 transition-transform duration-200 shrink-0 drop-shadow-[0_0_8px_rgba(245,158,11,0.5)]" />
-                  <span className="tracking-wider uppercase whitespace-nowrap">Join Member Pass · €60/yr</span>
+                  <span className="tracking-wider uppercase whitespace-nowrap">Join Member Pass · €60,00/yr</span>
                   <ArrowRight className="w-3.5 h-3.5 text-amber-300/80 group-hover:translate-x-0.5 transition-transform duration-200 shrink-0" />
                 </button>
               </div>
@@ -353,110 +353,117 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
               </p>
             </div>
 
-            {/* 1. PHYSICAL PRINT COLLECTOR'S ITEM (Top Priority Product) */}
-            <div className="rounded-2xl bg-gradient-to-b from-[#09152b] via-[#061122] to-[#040c1a] border-2 border-cyan-400/40 p-3.5 sm:p-5 shadow-[0_10px_30px_rgba(0,0,0,0.5),0_0_20px_rgba(56,189,248,0.15)] relative overflow-hidden group">
-              <div className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-cyan-400/60 to-transparent pointer-events-none" />
+            {/* 1. UNIFIED LIGHT-BLUE WIDGET: Physical Comic + Exclusive Final-Page QR Planet Creation Bonus */}
+            <div className="rounded-2xl bg-gradient-to-b from-[#0b1d3a] via-[#071429] to-[#040c1a] border-2 border-sky-400/55 hover:border-cyan-300/75 shadow-[0_12px_36px_rgba(0,0,0,0.55),0_0_28px_rgba(56,189,248,0.18)] relative overflow-hidden group transition-colors">
+              {/* Luminous Ice-Blue Top Glow Beam */}
+              <div className="absolute inset-x-8 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-sky-300/85 via-cyan-300/85 to-transparent pointer-events-none" />
 
-              <div className="flex flex-col sm:flex-row sm:items-center gap-3.5 sm:gap-4">
-                {/* Top Row on Mobile: Enlarged Thumbnail + Info */}
-                <div className="flex items-start sm:items-center gap-3.5 sm:gap-4 flex-1 min-w-0">
-                  {/* Thumbnail (Clickable to open reader) */}
-                  <button
-                    type="button"
-                    onClick={handleComicClick}
-                    className="shrink-0 rounded-xl overflow-hidden cursor-pointer group/thumb text-left"
-                    aria-label="Open Bingäa comic reader preview"
-                  >
-                    <img
-                      src={bingaaComicCover}
-                      alt="Sillow Mill — Bingäa Comic Cover"
-                      className="w-24 xs:w-28 sm:w-20 md:w-24 h-auto aspect-[3/4] rounded-xl object-cover border border-cyan-400/60 shadow-[0_0_20px_rgba(56,189,248,0.3)] group-hover/thumb:scale-105 transition-transform duration-300"
-                      loading="lazy"
-                      decoding="async"
-                    />
-                  </button>
-
-                  {/* Title, Badge, Price & Desktop CTA */}
-                  <div className="space-y-1 sm:space-y-1.5 min-w-0 flex-1">
-                    {/* Row 1: Top Badge */}
-                    <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap">
-                      <span className="text-[9.5px] font-mono font-extrabold uppercase px-2 py-0.5 rounded-full bg-cyan-400/20 text-cyan-300 border border-cyan-400/40 tracking-wider">
-                        PHYSICAL PRINT · COLLECTOR'S ITEM
-                      </span>
-                    </div>
-
-                    {/* Row 2: Title & Description / Subtitle */}
-                    <div className="space-y-0.5">
-                      <h4 className="text-sm sm:text-base font-display font-black text-white tracking-wide leading-snug">
-                        Sillow Mill — Bingäa
-                      </h4>
-                      <p className="text-[11px] sm:text-xs font-mono font-medium text-cyan-200/80 leading-normal">
-                        Collector's Graphic Novel
-                      </p>
-                    </div>
-
-                    {/* Row 3: Dedicated Price Tag */}
-                    <div className="flex flex-wrap items-baseline gap-2 pt-0.5">
-                      <span className="text-base sm:text-lg font-display font-black text-cyan-300 drop-shadow-[0_0_10px_rgba(56,189,248,0.4)] whitespace-nowrap inline-flex items-baseline gap-1">
-                        <span>€</span>
-                        <span>14.99</span>
-                      </span>
-                      <span className="text-[10px] sm:text-[11px] font-mono text-emerald-300/90">
-                        Free Global Shipping • Incl. VAT
-                      </span>
-                    </div>
-
-                    {/* Desktop / Tablet CTA Button (Preserved inside right column on sm+) */}
+              {/* SECTION 1: Physical Bingäa Comic & Primary Light-Blue Action Button */}
+              <div className="relative z-10 p-4 sm:p-5">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3.5 sm:gap-4">
+                  {/* Top Row on Mobile: Enlarged Thumbnail + Info */}
+                  <div className="flex items-start sm:items-center gap-3.5 sm:gap-4 flex-1 min-w-0">
+                    {/* Thumbnail (Clickable to jump to comic edition) */}
                     <button
                       type="button"
                       onClick={handleComicClick}
-                      className="hidden sm:flex w-full mt-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-600 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white font-mono font-extrabold text-xs shadow-[0_0_15px_rgba(56,189,248,0.3)] transition-all cursor-pointer items-center justify-center gap-2 min-h-[40px] transform-gpu hover:scale-[1.01]"
+                      className="shrink-0 rounded-xl overflow-hidden cursor-pointer group/thumb text-left"
+                      aria-label="Open Bingäa comic edition"
                     >
-                      <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
-                      <span>View Comic &amp; Order</span>
-                      <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                      <img
+                        src={bingaaComicCover}
+                        alt="Sillow Mill — Bingäa Comic Cover"
+                        className="w-24 xs:w-28 sm:w-20 md:w-24 h-auto aspect-[3/4] rounded-xl object-cover border border-sky-300/60 shadow-[0_0_20px_rgba(56,189,248,0.28)] group-hover/thumb:scale-105 transition-transform duration-300"
+                        loading="lazy"
+                        decoding="async"
+                      />
                     </button>
+
+                    {/* Title, Badge, Price & Desktop CTA */}
+                    <div className="space-y-1 sm:space-y-1.5 min-w-0 flex-1">
+                      {/* Row 1: Top Badge */}
+                      <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap">
+                        <span className="text-[9.5px] font-mono font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-sky-400/20 text-sky-200 border border-sky-300/45 tracking-wider">
+                          PHYSICAL PRINT · COLLECTOR&apos;S ITEM
+                        </span>
+                      </div>
+
+                      {/* Row 2: Title & Subtitle */}
+                      <div className="space-y-0.5">
+                        <h4 className="text-sm sm:text-base font-display font-black text-white tracking-wide leading-snug">
+                          Sillow Mill — Bingäa
+                        </h4>
+                        <p className="text-[11px] sm:text-xs font-mono font-medium text-sky-200/80 leading-normal">
+                          Collector&apos;s Graphic Novel
+                        </p>
+                      </div>
+
+                      {/* Row 3: Dedicated Price Tag (€19,99 incl. VAT) */}
+                      <div className="flex flex-wrap items-baseline gap-2 pt-0.5">
+                        <span className="text-base sm:text-lg font-display font-black text-sky-300 drop-shadow-[0_0_10px_rgba(56,189,248,0.4)] whitespace-nowrap inline-flex items-baseline gap-1">
+                          <span>€</span>
+                          <span>19,99</span>
+                        </span>
+                        <span className="text-[10px] sm:text-[11px] font-mono text-sky-200/85">
+                          incl. VAT · Free Global Shipping
+                        </span>
+                      </div>
+
+                      {/* Desktop / Tablet Light-Blue CTA Button */}
+                      <button
+                        type="button"
+                        onClick={handleComicClick}
+                        className="hidden sm:flex w-full mt-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-sky-400 via-cyan-400 to-sky-300 hover:from-sky-300 hover:to-cyan-200 text-slate-950 font-mono font-extrabold text-xs shadow-[0_0_18px_rgba(56,189,248,0.35)] transition-transform duration-150 cursor-pointer items-center justify-center gap-2 min-h-[42px] transform-gpu hover:scale-[1.01] active:scale-[0.99]"
+                      >
+                        <ShoppingBag className="w-3.5 h-3.5 text-slate-950 shrink-0" />
+                        <span>View Comic &amp; Order</span>
+                        <ArrowRight className="w-3.5 h-3.5 text-slate-950 shrink-0" />
+                      </button>
+                    </div>
                   </div>
+
+                  {/* Mobile Full-Width Light-Blue CTA Button */}
+                  <button
+                    type="button"
+                    onClick={handleComicClick}
+                    className="sm:hidden w-full mt-1 py-3 px-4 rounded-xl bg-gradient-to-r from-sky-400 via-cyan-400 to-sky-300 active:from-sky-300 active:to-cyan-200 text-slate-950 font-mono font-extrabold text-xs shadow-[0_0_20px_rgba(56,189,248,0.35)] transition-transform duration-150 cursor-pointer flex items-center justify-center gap-2 min-h-[48px] active:scale-[0.99]"
+                  >
+                    <ShoppingBag className="w-4 h-4 text-slate-950 shrink-0" />
+                    <span>View Comic &amp; Order</span>
+                    <ArrowRight className="w-4 h-4 text-slate-950 shrink-0" />
+                  </button>
                 </div>
-
-                {/* Mobile Full-Width CTA Button (Exclusively on mobile < sm) */}
-                <button
-                  type="button"
-                  onClick={handleComicClick}
-                  className="sm:hidden w-full mt-1 py-3 px-4 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-600 to-indigo-600 active:from-cyan-400 active:to-indigo-500 text-white font-mono font-extrabold text-xs shadow-[0_0_20px_rgba(56,189,248,0.35)] transition-all cursor-pointer flex items-center justify-center gap-2 min-h-[44px] active:scale-[0.99]"
-                >
-                  <ShoppingBag className="w-4 h-4 shrink-0" />
-                  <span>View Comic &amp; Order</span>
-                  <ArrowRight className="w-4 h-4 shrink-0" />
-                </button>
               </div>
-            </div>
 
-            {/* 2. INDIVIDUAL DIGITAL ADD-ONS + COMIC-EXCLUSIVE PLANET CREATION CALLOUT */}
-            <div className="space-y-3.5">
-              {/* Comic-First Informational Card (replaces standalone planet sales) */}
-              <div className="rounded-2xl bg-gradient-to-b from-[#0b1630] via-[#071124] to-[#040a18] border-2 border-amber-400/50 hover:border-amber-300/80 p-4 sm:p-5 shadow-[0_10px_30px_rgba(0,0,0,0.5),0_0_24px_rgba(245,158,11,0.14)] relative overflow-hidden group transition-all">
-                <div className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-amber-400/70 to-transparent pointer-events-none" />
+              {/* SECTION 2: Integrated Exclusive QR World Creation Bonus (Same Unified Light-Blue Widget) */}
+              <div className="relative border-t border-sky-400/25 bg-gradient-to-b from-sky-950/45 via-[#07162d]/90 to-[#040c1a] p-4 sm:p-5 overflow-hidden">
                 <div
-                  className="absolute inset-0 bg-cover bg-center opacity-15 pointer-events-none scale-105 transition-opacity duration-500 group-hover:opacity-20"
+                  className="absolute inset-0 bg-cover bg-center opacity-10 pointer-events-none"
                   style={{ backgroundImage: `url(${akinoyaHeroBg})` }}
                 />
-                <div className="absolute inset-0 bg-gradient-to-b from-[#0b1630]/85 via-[#071124]/92 to-[#040a18] pointer-events-none" />
-
-                <div className="relative z-10 flex flex-col sm:flex-row sm:items-center gap-4">
-                  <div className="shrink-0 rounded-xl overflow-hidden shadow-[0_0_20px_rgba(245,158,11,0.25)] hidden sm:block">
+                <div className="relative z-10 flex flex-col sm:flex-row sm:items-center gap-3.5 sm:gap-4">
+                  {/* Planet Artwork: Always Visible on Mobile (360px-767px), Tablet & Desktop */}
+                  <a
+                    href="/#edition"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      handleComicClick();
+                    }}
+                    className="block w-full sm:w-36 md:w-40 lg:w-36 xl:w-44 shrink-0 rounded-xl overflow-hidden border border-sky-300/50 shadow-[0_0_20px_rgba(56,189,248,0.22)] cursor-pointer group/planet"
+                    aria-label="Catch your comic to create your world"
+                  >
                     <img
                       src={akinoyaHeroBg}
-                      alt="Äkinoya World Synthesis via Physical Bingäa Comic"
-                      className="w-36 md:w-40 lg:w-36 xl:w-44 h-auto aspect-[16/9] rounded-xl object-cover border border-amber-400/50 group-hover:scale-105 transition-transform duration-300"
+                      alt="Äkinoya Planet — Unlocked via Physical Bingäa Comic QR Code"
+                      className="w-full aspect-[16/10] object-cover group-hover/planet:scale-105 transition-transform duration-300"
                       loading="lazy"
                       decoding="async"
                     />
-                  </div>
+                  </a>
 
                   <div className="space-y-2 min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-[9px] sm:text-[9.5px] font-mono font-extrabold uppercase px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/50 tracking-wider">
+                      <span className="text-[9px] sm:text-[9.5px] font-mono font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-sky-400/15 text-sky-200 border border-sky-300/45 tracking-wider">
                         PHYSICAL COMIC EXCLUSIVE · NOT SOLD SEPARATELY
                       </span>
                     </div>
@@ -465,8 +472,8 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                       Catch your comic to create your world
                     </h4>
 
-                    <p className="text-xs font-sans text-white/80 leading-relaxed">
-                      Get your comic to generate your planet and get access to your world through the QR code on the final page once delivered.
+                    <p className="text-xs font-sans text-sky-100/80 leading-relaxed">
+                      Get your comic to generate your planet and unlock access to your world through the QR code on the final page once delivered.
                     </p>
 
                     <a
@@ -475,15 +482,19 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                         e.preventDefault();
                         handleComicClick();
                       }}
-                      className="w-full mt-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-300 hover:from-amber-300 hover:to-yellow-200 text-black font-mono font-extrabold text-xs shadow-[0_0_18px_rgba(245,158,11,0.35)] transition-all cursor-pointer flex items-center justify-center gap-2 min-h-[44px] transform-gpu hover:scale-[1.01] active:scale-[0.99]"
+                      className="w-full mt-1 py-2.5 px-4 rounded-xl bg-sky-400/15 hover:bg-sky-400/25 active:bg-sky-400/30 border border-sky-300/55 hover:border-sky-200 text-sky-100 hover:text-white font-mono font-extrabold text-xs shadow-[0_0_16px_rgba(56,189,248,0.2)] transition-transform duration-150 cursor-pointer flex items-center justify-center gap-2 min-h-[46px] transform-gpu active:scale-[0.99]"
                     >
-                      <BookOpen className="w-3.5 h-3.5 text-black shrink-0" />
+                      <BookOpen className="w-3.5 h-3.5 text-sky-300 shrink-0" />
                       <span>Catch your comic to create your world</span>
-                      <ArrowRight className="w-3.5 h-3.5 text-black shrink-0" />
+                      <ArrowRight className="w-3.5 h-3.5 text-sky-300 shrink-0" />
                     </a>
                   </div>
                 </div>
               </div>
+            </div>
+
+            {/* 2. INDIVIDUAL DIGITAL ADD-ONS */}
+            <div className="space-y-3.5">
 
               {ADDON_PRODUCTS.map((addon) => {
                 const isExpanded = expandedAddonId === addon.id;
@@ -808,17 +819,17 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
             {/* Clean, Flat Price Presentation directly on Main Widget Background */}
             <div className="space-y-2.5 pt-1">
               <div className="flex flex-wrap items-center gap-3">
-                {/* Large Clean €60 Price Display */}
+                {/* Large Clean €60,00 Price Display */}
                 <span className="text-4xl sm:text-5xl font-display font-black text-amber-300 tracking-tight drop-shadow-[0_2px_18px_rgba(245,158,11,0.35)] whitespace-nowrap inline-flex items-baseline gap-1">
                   <span>€</span>
-                  <span>60</span>
+                  <span>60,00</span>
                 </span>
 
                 {/* Sleek Pill Badges without raw slashes */}
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/40 text-amber-300 font-mono text-xs font-bold uppercase tracking-wider shadow-sm flex items-center gap-1.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse shrink-0" />
-                    <span>BILLED ANNUALLY (€60)</span>
+                    <span>BILLED ANNUALLY (€60,00)</span>
                   </span>
                   <span className="px-3 py-1 rounded-full bg-white/5 border border-white/10 text-amber-200/80 font-mono text-xs font-semibold tracking-wide">
                     ~ €5 PER MONTH
@@ -831,7 +842,7 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                 <span>Save €29.95+ vs separate prices · All extras bundled into one pass</span>
               </div>
               <div className="text-[11px] font-mono text-cyan-300/90 font-semibold">
-                Single upfront payment of €60/year · Instant Digital Access · Incl. VAT
+                Single upfront payment of €60,00/year · Instant Digital Access · Incl. VAT
               </div>
             </div>
 

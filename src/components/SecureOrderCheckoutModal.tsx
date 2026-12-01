@@ -95,7 +95,7 @@ export const SecureOrderCheckoutModal: React.FC<SecureOrderCheckoutModalProps> =
     title: "Sillow Mill — Bingäa (Collector's Graphic Novel)",
     subtitle: "Bingäa Issue #01 — Collector's Print",
     badge: "PHYSICAL PRINT · COLLECTOR'S ITEM",
-    priceValue: "14.99",
+    priceValue: "19.99",
     isPhysical: true,
     image: bingaaComicCover,
     allocationNotice: "Wave 2 Allocation · QR Code Verified",
@@ -515,7 +515,7 @@ export const SecureOrderCheckoutModal: React.FC<SecureOrderCheckoutModalProps> =
                         </div>
                         <div className="text-left text-xs leading-relaxed space-y-0.5">
                           <span className="font-mono font-bold uppercase tracking-wider text-amber-300 block text-[11px]">
-                            Annual Member Pass · Single upfront payment of €60/year · Instant Digital Access · Incl. VAT
+                            Annual Member Pass · Single upfront payment of €60,00/year · Instant Digital Access · Incl. VAT
                           </span>
                           <span className="text-amber-100/90 font-sans text-[11.5px] block leading-normal">
                             Your Annual Pioneer Membership unlocks instant digital access to all production workflows, vocal stems, 4K graphic novel releases, and exclusive vault drops linked directly to your account.

@@ -57,10 +57,10 @@ export const MembershipCard: React.FC<MembershipCardProps> = ({
       <div className="space-y-2">
         <div className="flex flex-wrap items-baseline gap-2">
           <span className="text-4xl sm:text-5xl font-display font-black text-amber-300 tracking-tight">
-            €60
+            €60,00
           </span>
           <span className="px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/40 text-amber-300 font-mono text-xs font-bold uppercase">
-            BILLED ANNUALLY (€60)
+            BILLED ANNUALLY (€60,00)
           </span>
           <span className="text-amber-200/70 font-mono text-xs">
             (~ €5 PER MONTH)
@@ -71,7 +71,7 @@ export const MembershipCard: React.FC<MembershipCardProps> = ({
           <span>Perpetual ecosystem · Never pay for individual releases</span>
         </div>
         <div className="text-[11px] font-mono text-cyan-300/90 font-semibold">
-          Single upfront payment of €60/year · Instant Digital Access · Incl. VAT
+          Single upfront payment of €60,00/year · Instant Digital Access · Incl. VAT
         </div>
       </div>
 

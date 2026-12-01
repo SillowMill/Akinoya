@@ -7,6 +7,7 @@ import visualizerThumbnailImg from '../assets/images/visualizer_thumbnail.webp';
 import moodboardImg from '../assets/images/Mood.webp';
 import sillowMillLogoUrl from '../assets/images/Sillowmilllogo.webp';
 import amlemiOrbitalImg from '../assets/images/amlemi_renders/01-orbital.webp';
+import akinoyaHeroBg from '../assets/images/akinoya_hero_bg.webp';
 import dnVideo from '../assets/videos/DNN.mp4';
 import dnThumbnailImg from '../assets/images/dn_thumbnail.webp';
 import dontNeedVideo from '../assets/videos/DNN.mp4';
@@ -2434,13 +2435,13 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                       </span>
                     </div>
 
-                    {/* Integrated Comic-to-World Callout Block (Directly Below Comic Cover) */}
-                    <div className="w-full rounded-xl bg-gradient-to-br from-amber-950/50 via-[#091224] to-cyan-950/40 border border-amber-400/45 p-3.5 text-left space-y-1 shadow-[0_0_20px_rgba(245,158,11,0.12)]">
-                      <div className="flex items-center gap-1.5 text-xs font-display font-extrabold text-amber-300 leading-snug">
-                        <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                    {/* Integrated Comic-to-World Light-Blue Callout Block (Directly Below Comic Cover) */}
+                    <div className="w-full rounded-xl bg-gradient-to-br from-sky-950/65 via-[#07162e] to-cyan-950/50 border border-sky-400/45 p-3.5 text-left space-y-1 shadow-[0_0_20px_rgba(56,189,248,0.16)]">
+                      <div className="flex items-center gap-1.5 text-xs font-display font-extrabold text-sky-200 leading-snug">
+                        <Sparkles className="w-3.5 h-3.5 text-sky-300 shrink-0" />
                         <span>Catch your comic to create your world</span>
                       </div>
-                      <p className="text-[11px] font-sans text-white/80 leading-relaxed">
+                      <p className="text-[11px] font-sans text-sky-100/80 leading-relaxed">
                         Includes planet creation unlocked exclusively via the QR code on the final page of your physical comic (account-verified).
                       </p>
                     </div>
@@ -2504,18 +2505,36 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                               </span>
                             </li>
                             <li className="flex items-start gap-2">
-                              <span className="text-amber-400 mt-1 shrink-0 text-sm leading-none">•</span>
-                              <span>
-                                <strong className="text-amber-300 font-semibold">Exclusive Planet &amp; World Creation (Final Page QR):</strong> Planet and world creation is unlocked <strong>exclusively</strong> via the QR code on the final page of your physical <em>Bingäa</em> comic book upon signing in with the buyer account — not sold separately.
-                              </span>
-                            </li>
-                            <li className="flex items-start gap-2">
                               <span className="text-cyan-400 mt-1 shrink-0 text-sm leading-none">•</span>
                               <span>
                                 <strong className="text-white font-medium">Äkinoya Pass Access:</strong> Embedded QR code verification protocol grants priority access to confidential lore, animated visualizers ("Don't Need" &amp; "Bingäa"), unreleased music, and future wave drops.
                               </span>
                             </li>
                           </ul>
+
+                          {/* Dedicated Final-Page QR Code & Planet Artwork Callout (Always Visible on Mobile & Desktop) */}
+                          <div className="mt-3.5 rounded-2xl bg-gradient-to-r from-[#0a1d3a] via-[#07152c] to-[#051024] border border-sky-400/45 p-3.5 sm:p-4 shadow-[0_0_24px_rgba(56,189,248,0.15)]">
+                            <div className="flex flex-col sm:flex-row sm:items-center gap-3.5">
+                              <div className="w-full sm:w-32 md:w-36 shrink-0 rounded-xl overflow-hidden border border-sky-300/50 shadow-[0_0_16px_rgba(56,189,248,0.25)]">
+                                <img
+                                  src={akinoyaHeroBg}
+                                  alt="Äkinoya Custom Planet Creation — Final Page QR Code"
+                                  className="w-full aspect-[16/10] object-cover"
+                                  loading="lazy"
+                                  decoding="async"
+                                />
+                              </div>
+                              <div className="space-y-1 min-w-0 flex-1 text-left">
+                                <div className="inline-flex items-center gap-1.5 text-[10px] font-mono font-extrabold uppercase tracking-wider text-sky-300">
+                                  <QrCode className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+                                  <span>Final Page QR Code · Exclusive Planet Creation</span>
+                                </div>
+                                <p className="text-xs sm:text-[13px] font-sans text-sky-100/90 leading-relaxed">
+                                  Planet and world creation is unlocked <strong className="text-white">exclusively</strong> via the <strong className="text-sky-200">QR code on the final page</strong> of your physical <em>Bingäa</em> comic book upon signing in with your buyer account — not sold separately.
+                                </p>
+                              </div>
+                            </div>
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -2564,10 +2583,10 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                           <div className="flex flex-wrap items-baseline gap-2 mt-1">
                             <span className="text-2xl sm:text-3xl font-display font-extrabold text-white tracking-tight whitespace-nowrap inline-flex items-baseline gap-1">
                               <span>€</span>
-                              <span>14.99</span>
+                              <span>19,99</span>
                             </span>
-                            <span className="text-[11px] font-mono text-white/50">
-                              Free Global Shipping • Incl. VAT
+                            <span className="text-[11px] font-mono text-sky-200/80">
+                              incl. VAT · Free Global Shipping
                             </span>
                           </div>
                         </div>
@@ -2580,17 +2599,17 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                                 title: "Sillow Mill — Bingäa (Collector's Graphic Novel)",
                                 subtitle: "Bingäa Issue #01 — Collector's Print",
                                 badge: "PHYSICAL PRINT · COLLECTOR'S ITEM",
-                                priceValue: "14.99",
+                                priceValue: "19.99",
                                 isPhysical: true,
                                 image: bingaaComicCover,
                                 allocationNotice: "Wave 2 Allocation · QR Code Verified",
                                 deliveryNotice: "Free Global Shipping • Incl. VAT",
                               });
                             }}
-                            className="flex-1 py-3.5 px-6 rounded-xl text-xs sm:text-sm font-mono font-semibold bg-cyan-500 hover:bg-cyan-400 text-black transition-all cursor-pointer min-h-[44px] shadow-[0_0_20px_rgba(56,189,248,0.35)] flex items-center justify-center gap-2 group hover:scale-[1.01]"
+                            className="flex-1 py-3.5 px-6 rounded-xl text-xs sm:text-sm font-mono font-extrabold bg-gradient-to-r from-sky-400 via-cyan-400 to-sky-300 hover:from-sky-300 hover:to-cyan-200 text-slate-950 transition-all cursor-pointer min-h-[48px] shadow-[0_0_20px_rgba(56,189,248,0.35)] flex items-center justify-center gap-2 group hover:scale-[1.01]"
                           >
-                            <ShoppingBag className="w-4 h-4 text-black group-hover:scale-110 transition-transform" />
-                            <span>ORDER NOW — €14.99</span>
+                            <ShoppingBag className="w-4 h-4 text-slate-950 group-hover:scale-110 transition-transform" />
+                            <span>ORDER NOW — €19,99</span>
                           </button>
                           <button
                             type="button"

@@ -394,7 +394,7 @@ export const BingaaBookWidget: React.FC<BingaaBookWidgetProps> = ({
               className="flex-1 sm:flex-initial px-4 sm:px-6 py-2.5 sm:py-3 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-yellow-300 text-black font-mono font-black text-xs sm:text-sm shadow-[0_0_20px_rgba(245,158,11,0.4)] transition-all cursor-pointer flex items-center justify-center gap-2 active:scale-[0.98]"
             >
               <ShoppingBag className="w-4 h-4 fill-black text-black shrink-0" />
-              <span>Order Physical (€ 14.99)</span>
+              <span>Order Physical (€19,99)</span>
             </button>
 
             {/* Read Digital Action Button */}
