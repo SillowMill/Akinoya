@@ -221,17 +221,16 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
         deliveryNotice: 'Instant Digital Access • Incl. VAT',
       };
     } else if (productId === 'world-synthesis') {
-      productDetails = {
-        id: 'world-synthesis',
-        title: 'Sillow Mill — Synthesize & Feature Your World',
-        subtitle: "Synthesize your custom planet, cover full 3D rendering & video trailer generation costs, and secure your official co-creation spot to feature directly in a future cinematic visualizer once all 11 visualizers are released",
-        badge: 'CO-CREATION PASS · LIMITED SECTOR EXPANSION',
-        priceValue: '14.99',
-        isPhysical: false,
-        image: akinoyaHeroBg,
-        deliveryNotice: 'Instant Digital Access • Incl. VAT',
-        allocationNotice: '5-Photo 4K Dossier · 9:16 Video Loop · Visualizer Slot',
-      };
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('akinoya-navigate-edition'));
+        try {
+          window.history.pushState({}, '', '/#edition');
+          window.dispatchEvent(new PopStateEvent('popstate'));
+        } catch {
+          window.location.assign('/#edition');
+        }
+      }
+      return;
     } else {
       // Default / Folder 1 -> Workflow add-on (€29.99, digital)
       productDetails = {

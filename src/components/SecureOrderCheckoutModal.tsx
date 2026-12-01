@@ -120,6 +120,22 @@ export const SecureOrderCheckoutModal: React.FC<SecureOrderCheckoutModalProps> =
   );
 
   const handleOpenCheckout = (prod?: Partial<CheckoutProductInfo>) => {
+    if (
+      prod?.id === 'world-synthesis' ||
+      prod?.id === 'world-pass' ||
+      prod?.id === 'pioneer-world-pass'
+    ) {
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('akinoya-navigate-edition'));
+        try {
+          window.history.pushState({}, '', '/#edition');
+          window.dispatchEvent(new PopStateEvent('popstate'));
+        } catch {
+          window.location.assign('/#edition');
+        }
+      }
+      return;
+    }
     if (prod) {
       const isPhys = isPhysicalProduct(prod);
       setCheckoutProduct((prev) => ({

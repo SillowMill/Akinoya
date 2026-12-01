@@ -12,4 +12,4 @@
 export const PRELAUNCH_GENERATION_LOCKED =
   String((import.meta as any).env?.VITE_FAL_GENERATION_ENABLED || '').trim().toLowerCase() !== 'true';
 
-export const PRELAUNCH_MESSAGE = 'Your world is synthesized! To activate your planet on the live Galaxy Navigator, unlock full 4K visuals, and secure your official co-creation collaboration with Mill, upgrade to the Annual Member Pass.';
+export const PRELAUNCH_MESSAGE = 'Your world is synthesized and bound to your account! Your planetary specs are safely stored in your Vault and queued for the upcoming Monday morning Galaxy Navigator cluster update.';

@@ -48,6 +48,9 @@ export interface AuthUserRecord {
   worldPassCount?: number;
   worldCreationSlots?: number;
   hasWorldSynthesis?: boolean;
+  hasVerifiedComicPurchase?: boolean;
+  comicOrderId?: string | null;
+  planetClaimed?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -380,6 +383,9 @@ function recordToProfile(u: AuthUserRecord): Profile {
     claimed_sector: u.claimedSector || null,
     world_creation_slots: u.worldCreationSlots || u.worldPassCount || 0,
     has_world_synthesis: Boolean(u.hasWorldSynthesis || (u.worldCreationSlots && u.worldCreationSlots > 0)),
+    has_verified_comic_purchase: Boolean(u.hasVerifiedComicPurchase),
+    comic_order_id: u.comicOrderId || null,
+    planet_claimed: Boolean(u.planetClaimed),
     created_at: u.createdAt,
     updated_at: u.updatedAt,
   };
@@ -546,6 +552,116 @@ export function getUserWorldCreationSlots(email: string): number {
   _userStore = loadUsersStore();
   const user = _userStore.users[cleanEmail];
   return user?.worldCreationSlots || 0;
+}
+
+/**
+ * Checks if an email belongs to an authorized Sillow Mill owner / admin account
+ * (used for admin-only self-testing on /qr-synthesis-gate).
+ */
+export function isOwnerAdminEmail(email?: string | null): boolean {
+  const clean = (email || '').trim().toLowerCase();
+  if (!clean) return false;
+  return (
+    isFounderEmail(clean) ||
+    clean === 'odi@sillowmill.com' ||
+    clean === 'sillowmill@gmail.com' ||
+    clean === 'odi.selis3@gmail.com'
+  );
+}
+
+/**
+ * Marks a user account as having a verified physical Bingäa comic purchase
+ * (unlocks the exclusive 1-slot planet creator on /qr-synthesis-gate).
+ */
+export function markUserVerifiedComicPurchase(email: string, orderId?: string): boolean {
+  const cleanEmail = (email || '').trim().toLowerCase();
+  if (!cleanEmail) return false;
+
+  _userStore = loadUsersStore();
+  let user = _userStore.users[cleanEmail];
+  const now = new Date().toISOString();
+
+  if (!user) {
+    const userId = `usr_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+    const namePart = cleanEmail.split('@')[0] || 'Collector';
+    const { salt, hash } = hashPassword(crypto.randomBytes(16).toString('hex'));
+
+    user = {
+      id: userId,
+      email: cleanEmail,
+      firstName: namePart,
+      lastName: '',
+      fullName: namePart,
+      salt,
+      passwordHash: hash,
+      role: 'FREE',
+      hasVipPass: false,
+      subscriptionStatus: 'inactive',
+      isPioneer: true,
+      pioneerBadge: '[PIONEER-2027]',
+      hasVerifiedComicPurchase: true,
+      comicOrderId: orderId || null,
+      planetClaimed: false,
+      createdAt: now,
+      updatedAt: now,
+    };
+  } else {
+    user.hasVerifiedComicPurchase = true;
+    if (orderId) user.comicOrderId = orderId;
+    if (user.planetClaimed === undefined) user.planetClaimed = false;
+    user.updatedAt = now;
+  }
+
+  _userStore.users[cleanEmail] = user;
+  saveUsersStore(_userStore);
+  return true;
+}
+
+/**
+ * Marks a user's physical comic planet slot as claimed and binds the planet name.
+ */
+export function markUserPlanetClaimed(email: string, planetName: string): boolean {
+  const cleanEmail = (email || '').trim().toLowerCase();
+  if (!cleanEmail) return false;
+
+  _userStore = loadUsersStore();
+  const user = _userStore.users[cleanEmail];
+  const now = new Date().toISOString();
+
+  if (user) {
+    user.planetClaimed = true;
+    user.claimedSector = planetName || user.claimedSector || null;
+    user.updatedAt = now;
+    _userStore.users[cleanEmail] = user;
+    saveUsersStore(_userStore);
+    return true;
+  }
+
+  // Create minimal record if user only existed in Supabase auth
+  const userId = `usr_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+  const namePart = cleanEmail.split('@')[0] || 'Collector';
+  const { salt, hash } = hashPassword(crypto.randomBytes(16).toString('hex'));
+  _userStore.users[cleanEmail] = {
+    id: userId,
+    email: cleanEmail,
+    firstName: namePart,
+    lastName: '',
+    fullName: namePart,
+    salt,
+    passwordHash: hash,
+    role: 'FREE',
+    hasVipPass: false,
+    subscriptionStatus: 'inactive',
+    isPioneer: true,
+    pioneerBadge: '[PIONEER-2027]',
+    hasVerifiedComicPurchase: true,
+    planetClaimed: true,
+    claimedSector: planetName || null,
+    createdAt: now,
+    updatedAt: now,
+  };
+  saveUsersStore(_userStore);
+  return true;
 }
 
 

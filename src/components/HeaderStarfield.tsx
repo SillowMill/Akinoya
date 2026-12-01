@@ -225,7 +225,7 @@ export const HeaderStarfield: React.FC = () => {
 
       width = newW;
       height = newH;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = Math.min(window.devicePixelRatio || 1, window.innerWidth < 768 ? 1.5 : 2);
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
 

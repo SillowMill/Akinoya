@@ -23,6 +23,9 @@ export interface Profile {
   unlocked_assets?: string[];
   world_creation_slots?: number;
   has_world_synthesis?: boolean;
+  has_verified_comic_purchase?: boolean;
+  comic_order_id?: string | null;
+  planet_claimed?: boolean;
   contest_submission_id?: string | null;
   has_submitted_contest?: boolean;
   // Creator Portfolios & Artist Verification

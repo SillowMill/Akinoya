@@ -2,7 +2,11 @@ import Stripe from 'stripe';
 import fs from 'fs';
 import path from 'path';
 import dotenv from 'dotenv';
-import { updateUserSubscription, grantWorldCreationSlot } from './authVoteService';
+import {
+  updateUserSubscription,
+  markUserVerifiedComicPurchase,
+} from './authVoteService';
+import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { dispatchGelatoOrder } from './gelatoService';
 // @ts-ignore
 import { appendOrderShippingToGoogleSheets } from '../../api/nfc/_googleSheetsSync.js';
@@ -35,6 +39,7 @@ export function getStripe(): Stripe {
 }
 
 const ORDERS_FILE = path.resolve(process.cwd(), 'data/orders.json');
+const TMP_ORDERS_FILE = '/tmp/sillow_orders.json';
 const INITIAL_WAVE_INVENTORY = 100;
 
 export interface ComicOrder {
@@ -61,28 +66,99 @@ export interface ComicOrder {
 }
 
 export function loadOrders(): ComicOrder[] {
-  try {
-    if (fs.existsSync(ORDERS_FILE)) {
-      const data = fs.readFileSync(ORDERS_FILE, 'utf-8');
-      return JSON.parse(data);
+  const byId = new Map<string, ComicOrder>();
+  for (const file of [ORDERS_FILE, TMP_ORDERS_FILE]) {
+    try {
+      if (fs.existsSync(file)) {
+        const data = fs.readFileSync(file, 'utf-8');
+        const parsed = JSON.parse(data);
+        if (Array.isArray(parsed)) {
+          for (const order of parsed) {
+            if (order?.id) byId.set(order.id, order);
+          }
+        }
+      }
+    } catch (err) {
+      console.warn('[StripeService] Could not read orders file:', err);
     }
-  } catch (err) {
-    console.warn('[StripeService] Could not read orders file:', err);
   }
-  return [];
+  return Array.from(byId.values());
 }
 
 export function saveOrders(orders: ComicOrder[]): void {
-  try {
-    const dir = path.dirname(ORDERS_FILE);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
+  const json = JSON.stringify(orders, null, 2);
+  for (const file of [TMP_ORDERS_FILE, ORDERS_FILE]) {
+    try {
+      const dir = path.dirname(file);
+      if (!fs.existsSync(dir)) {
+        fs.mkdirSync(dir, { recursive: true });
+      }
+      fs.writeFileSync(file, json, 'utf-8');
+    } catch {
+      // Expected on serverless read-only project root; /tmp persists within container
     }
-    fs.writeFileSync(ORDERS_FILE, JSON.stringify(orders, null, 2), 'utf-8');
-  } catch (err) {
-    // Expected on serverless environments where filesystem is read-only
-    console.warn('[StripeService] Read-only filesystem, skipped file write:', err);
   }
+}
+
+export function isPhysicalComicOrderProduct(product?: string | null, title?: string | null): boolean {
+  const prod = (product || '').trim().toLowerCase();
+  const titleLower = (title || '').trim().toLowerCase();
+  if (prod === 'comic' || prod === 'comic-physical') return true;
+  if (prod === 'comic-digital' || prod === 'workflow' || prod === 'vocal' || prod === 'membership') return false;
+  if (titleLower.includes('bing') && !titleLower.includes('digital')) return true;
+  return false;
+}
+
+/**
+ * Authoritatively checks whether an email address holds a confirmed, paid physical Bingäa comic order
+ * across local/serverless order logs and (when configured) Stripe Checkout Sessions directly.
+ */
+export async function verifyPhysicalComicPurchaseViaStripe(
+  email: string
+): Promise<{ verified: boolean; orderId?: string; source?: string }> {
+  const cleanEmail = (email || '').trim().toLowerCase();
+  if (!cleanEmail) return { verified: false };
+
+  // 1. Fast check: persisted orders.json / /tmp/sillow_orders.json
+  const localOrders = loadOrders();
+  const matchedLocal = localOrders.find(
+    (o) =>
+      o.status === 'paid' &&
+      (o.customerEmail || '').trim().toLowerCase() === cleanEmail &&
+      isPhysicalComicOrderProduct(o.product, o.productTitle)
+  );
+  if (matchedLocal) {
+    return { verified: true, orderId: matchedLocal.id, source: 'orders_store' };
+  }
+
+  // 2. Authoritative live Stripe Checkout Session lookup (survives serverless cold starts)
+  const key =
+    process.env.STRIPE_SECRET_KEY ||
+    process.env.STRIPE_API_KEY ||
+    process.env.STRIPE_KEY ||
+    '';
+  if (!key) return { verified: false };
+
+  try {
+    const stripe = getStripe();
+    const sessions = await stripe.checkout.sessions.list({
+      customer_details: { email: cleanEmail },
+      limit: 25,
+    });
+    for (const s of sessions.data) {
+      if (s.payment_status !== 'paid') continue;
+      const prod = s.metadata?.product || '';
+      const prodTitle = s.metadata?.product_title || '';
+      if (isPhysicalComicOrderProduct(prod, prodTitle)) {
+        markUserVerifiedComicPurchase(cleanEmail, s.id);
+        return { verified: true, orderId: s.id, source: 'stripe_live_sessions' };
+      }
+    }
+  } catch (err) {
+    console.warn('[StripeService] Stripe physical comic verification notice:', err);
+  }
+
+  return { verified: false };
 }
 
 export function getInventoryStatus() {
@@ -176,11 +252,9 @@ export async function createStripeCheckoutSession(params: {
     productDescription = 'Complete graphic novel with interactive dual-page flipbook reader & DRM-free 4K download. Instantly unlocked and securely stored in your Asset Vault inside the Hub upon purchase.';
     unitAmount = params.amount ? Math.round(params.amount * 100) : 999;
   } else if (productId === 'world-synthesis' || productId === 'world-pass' || productId === 'pioneer-world-pass') {
-    productName = 'Äkinoya Pioneer World Pass';
-    productDescription =
-      "Synthesize your custom planet, cover full 3D rendering & video trailer generation costs, and secure your official co-creation spot to feature directly in a future cinematic visualizer once all 11 visualizers are released. Instantly unlocked and securely stored in your Asset Vault inside the Hub upon purchase.";
-    unitAmount = 1499; // €14.99 per world instance
-    productImage = `${baseUrl}/images/akinoya_hero_bg-CiYAZVRx.jpg`;
+    throw new Error(
+      'Planet creation is exclusively unlocked with the physical Bingäa comic — not sold separately. Catch your comic at /#edition.'
+    );
   } else if (productId === 'membership') {
     productName = 'Sillow Mill - Annual Pioneer Member Pass (All-Inclusive)';
     productDescription = 'Annual Pioneer Member Pass with All Digital Extras & Continuous Vault Hub Access instantly unlocked and securely stored in your Asset Vault inside the Hub upon purchase.';
@@ -397,16 +471,27 @@ export async function processCompletedCheckout(session: Stripe.Checkout.Session)
     console.warn('[StripeService] Error constructing shipping sheet payload:', sheetSyncErr);
   }
 
-  // Grant world creation slot / token on verified World Pass purchase (€14.99)
-  if (
-    productId === 'world-synthesis' ||
-    productId === 'world-pass' ||
-    productId === 'pioneer-world-pass'
-  ) {
+  // Record verified physical Bingäa comic purchase for exclusive QR Synthesis Gate unlock
+  if (isPhysicalComicOrderProduct(productId, newOrder.productTitle)) {
     try {
-      grantWorldCreationSlot(email, session.id);
-    } catch (wErr) {
-      console.warn('[StripeService] World pass slot grant notice:', wErr);
+      markUserVerifiedComicPurchase(email, session.id);
+      if (isSupabaseConfigured) {
+        supabase
+          .from('profiles')
+          .update({
+            has_verified_comic_purchase: true,
+            comic_order_id: session.id,
+            updated_at: new Date().toISOString(),
+          })
+          .ilike('email', email)
+          .then(({ error }) => {
+            if (error) {
+              console.warn('[StripeService] Supabase comic purchase sync warning:', error.message);
+            }
+          });
+      }
+    } catch (cErr) {
+      console.warn('[StripeService] Physical comic verification record notice:', cErr);
     }
   }
 

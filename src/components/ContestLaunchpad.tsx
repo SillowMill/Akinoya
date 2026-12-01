@@ -407,14 +407,9 @@ export const ContestLaunchpad: React.FC<ContestLaunchpadProps> = ({
     return () => unsubscribe();
   }, [isAuthenticated, user?.id, user?.email, profile?.id, profile?.contest_submission_id]);
 
-  // Handle launch button: Mandate World Synthesis modal first (€14.99 per world instance, unlimited worlds permitted)
+  // Comic-First Funnel: All planet creation is exclusively unlocked via the physical Bingäa comic QR code
   const handleStartWorldbuilding = () => {
-    if (!isAuthenticated) {
-      soundManager.playTone(330, 0.08);
-      openAuthModal('signup');
-      return;
-    }
-    soundManager.playTone(660, 0.08);
+    soundManager.playTone(620, 0.06);
     openClaimWorldModal();
   };
 
@@ -1178,23 +1173,17 @@ export const ContestLaunchpad: React.FC<ContestLaunchpadProps> = ({
                       );
                     }
                     return (
-                      <div className="space-y-2">
-                        <button
-                          type="button"
-                          onClick={() => triggerWorldPassCheckout(activeSubmission?.planetName)}
-                          className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-600 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white font-mono font-extrabold text-xs transition-all cursor-pointer flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(56,189,248,0.4)]"
-                        >
-                          <Sparkles className="w-3.5 h-3.5" />
-                          <span>Buy €14.99 World Pass to Activate →</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={triggerMemberPassCheckout}
-                          className="w-full min-h-[38px] py-2 px-3 rounded-xl bg-amber-400/10 hover:bg-amber-400/20 border border-amber-400/40 text-amber-300 font-mono font-bold text-xs transition-all cursor-pointer flex items-center justify-center gap-1.5"
-                        >
-                          <span>Unlock via Member Pass →</span>
-                        </button>
-                      </div>
+                      <a
+                        href="/#edition"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          openClaimWorldModal();
+                        }}
+                        className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-300 hover:from-amber-300 hover:to-yellow-200 text-black font-mono font-extrabold text-xs transition-all cursor-pointer flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(245,158,11,0.35)]"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>Catch your comic to create your world</span>
+                      </a>
                     );
                   })()}
 
@@ -1220,24 +1209,21 @@ export const ContestLaunchpad: React.FC<ContestLaunchpadProps> = ({
                 </div>
               ) : (
                 <div className="space-y-3">
-                  <div className="text-xs text-white/70 font-sans leading-relaxed">
-                    {isAuthenticated
-                      ? `Welcome ${userDisplayName}! You hold 1 Golden Ticket to synthesize your planetary territory.`
-                      : 'Sign in to claim your 1 Golden Ticket and launch your planet with Mill.'}
+                  <div className="text-xs text-white/75 font-sans leading-relaxed">
+                    Planet creation is exclusively unlocked with the physical <strong>Bingäa</strong> comic — not sold separately. Get access to your world via the QR code on the last page of your physical comic once delivered.
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={handleStartWorldbuilding}
+                  <a
+                    href="/#edition"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      handleStartWorldbuilding();
+                    }}
                     className="w-full min-h-[48px] py-3 px-4 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-yellow-300 text-black font-mono font-bold text-xs transition-all cursor-pointer flex items-center justify-center gap-2 shadow-[0_0_25px_rgba(245,158,11,0.4)] active:scale-[0.98]"
                   >
-                    <Sparkles className="w-4 h-4 fill-black" />
-                    <span>
-                      {isAuthenticated
-                        ? 'Start Worldbuilding with Mill'
-                        : 'Sign In to Enter Contest'}
-                    </span>
-                  </button>
+                    <Sparkles className="w-4 h-4 fill-black shrink-0" />
+                    <span>Catch your comic to create your world</span>
+                  </a>
                 </div>
               )}
 

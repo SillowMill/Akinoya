@@ -4,7 +4,7 @@ import { motion } from 'motion/react';
 import { Sparkles, ShieldCheck, ArrowRight, Zap, Calendar, CheckCircle2 } from 'lucide-react';
 import { PlanetSubmission } from '../types/contest';
 import { isLiveGalaxyWorld } from '../data/contest';
-import { triggerMemberPassCheckout, triggerWorldPassCheckout, hasWorldSynthesisPass } from '../utils/pioneer';
+import { navigateToComicEdition, hasWorldSynthesisPass } from '../utils/pioneer';
 import { useAuth } from '../context/AuthContext';
 
 interface WorldReleaseStatusBannerProps {
@@ -69,13 +69,13 @@ export const WorldReleaseStatusBanner: React.FC<WorldReleaseStatusBannerProps> =
             <h3 className="text-sm sm:text-base font-display font-black text-white tracking-wide">
               {hasPass
                 ? 'World Verified & Queued for Deployment'
-                : 'Activate Your World & Secure Visualizer Co-Creation'}
+                : 'Catch your comic to create your world'}
             </h3>
 
             <p className="text-[11.5px] sm:text-xs text-amber-100/90 font-sans leading-relaxed max-w-2xl font-medium">
               {hasPass
-                ? 'Your planetary specs and visualizer feature slot are locked. Your world will be processed and deployed to the live Galaxy Navigator during the upcoming Monday morning cluster update.'
-                : 'The Galaxy Navigator is updated every Monday morning with new custom sector batches. Your draft planetary specs are stored in your Vault. Activate with the €14.99 World Pass to process full 4K renders, lock your official co-creation spot in a future cinematic visualizer, and queue your world for the upcoming Monday deployment.'}
+                ? 'Your planetary specs are locked and bound to your account. Your world will be processed and deployed to the live Galaxy Navigator during the upcoming Monday morning cluster update.'
+                : 'Planet creation is exclusively unlocked with the physical Bingäa comic — not sold separately. Get access to your world via the QR code on the last page of your physical comic once delivered.'}
             </p>
           </div>
         </div>
@@ -87,23 +87,18 @@ export const WorldReleaseStatusBanner: React.FC<WorldReleaseStatusBannerProps> =
               <span>Queued for Monday Batch ✓</span>
             </div>
           ) : (
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-              <button
-                type="button"
-                onClick={() => triggerWorldPassCheckout(dossier?.planetName)}
-                className="w-full sm:w-auto px-5 py-3 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-600 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white font-mono font-extrabold text-xs shadow-[0_0_20px_rgba(56,189,248,0.4)] transition-all cursor-pointer flex items-center justify-center gap-2 min-h-[44px]"
-              >
-                <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                <span>Buy €14.99 World Pass to Activate →</span>
-              </button>
-              <button
-                type="button"
-                onClick={triggerMemberPassCheckout}
-                className="w-full sm:w-auto px-4 py-3 rounded-xl bg-amber-400/10 hover:bg-amber-400/20 border border-amber-400/40 text-amber-300 font-mono font-bold text-xs transition-all cursor-pointer flex items-center justify-center min-h-[44px]"
-              >
-                <span>Unlock via Member Pass →</span>
-              </button>
-            </div>
+            <a
+              href="/#edition"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateToComicEdition();
+              }}
+              className="w-full sm:w-auto px-5 py-3 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-300 hover:from-amber-300 hover:to-yellow-200 text-black font-mono font-extrabold text-xs shadow-[0_0_20px_rgba(245,158,11,0.4)] transition-all cursor-pointer flex items-center justify-center gap-2 min-h-[44px]"
+            >
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+              <span>Catch your comic to create your world</span>
+              <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+            </a>
           )}
         </div>
       </div>

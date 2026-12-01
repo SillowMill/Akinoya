@@ -548,7 +548,10 @@ __export(authVoteService_exports, {
   getVotesSummary: () => getVotesSummary,
   grantWorldCreationSlot: () => grantWorldCreationSlot,
   hashPassword: () => hashPassword,
+  isOwnerAdminEmail: () => isOwnerAdminEmail,
   loginUserCredentials: () => loginUserCredentials,
+  markUserPlanetClaimed: () => markUserPlanetClaimed,
+  markUserVerifiedComicPurchase: () => markUserVerifiedComicPurchase,
   registerUserCredentials: () => registerUserCredentials,
   resetTestAccountData: () => resetTestAccountData,
   saveSubmissionRecord: () => saveSubmissionRecord,
@@ -819,6 +822,9 @@ function recordToProfile(u) {
     claimed_sector: u.claimedSector || null,
     world_creation_slots: u.worldCreationSlots || u.worldPassCount || 0,
     has_world_synthesis: Boolean(u.hasWorldSynthesis || u.worldCreationSlots && u.worldCreationSlots > 0),
+    has_verified_comic_purchase: Boolean(u.hasVerifiedComicPurchase),
+    comic_order_id: u.comicOrderId || null,
+    planet_claimed: Boolean(u.planetClaimed),
     created_at: u.createdAt,
     updated_at: u.updatedAt
   };
@@ -947,6 +953,89 @@ function getUserWorldCreationSlots(email) {
   _userStore = loadUsersStore();
   const user = _userStore.users[cleanEmail];
   return user?.worldCreationSlots || 0;
+}
+function isOwnerAdminEmail(email) {
+  const clean = (email || "").trim().toLowerCase();
+  if (!clean) return false;
+  return isFounderEmail(clean) || clean === "odi@sillowmill.com" || clean === "sillowmill@gmail.com" || clean === "odi.selis3@gmail.com";
+}
+function markUserVerifiedComicPurchase(email, orderId) {
+  const cleanEmail = (email || "").trim().toLowerCase();
+  if (!cleanEmail) return false;
+  _userStore = loadUsersStore();
+  let user = _userStore.users[cleanEmail];
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  if (!user) {
+    const userId = `usr_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`;
+    const namePart = cleanEmail.split("@")[0] || "Collector";
+    const { salt, hash } = hashPassword(crypto.randomBytes(16).toString("hex"));
+    user = {
+      id: userId,
+      email: cleanEmail,
+      firstName: namePart,
+      lastName: "",
+      fullName: namePart,
+      salt,
+      passwordHash: hash,
+      role: "FREE",
+      hasVipPass: false,
+      subscriptionStatus: "inactive",
+      isPioneer: true,
+      pioneerBadge: "[PIONEER-2027]",
+      hasVerifiedComicPurchase: true,
+      comicOrderId: orderId || null,
+      planetClaimed: false,
+      createdAt: now,
+      updatedAt: now
+    };
+  } else {
+    user.hasVerifiedComicPurchase = true;
+    if (orderId) user.comicOrderId = orderId;
+    if (user.planetClaimed === void 0) user.planetClaimed = false;
+    user.updatedAt = now;
+  }
+  _userStore.users[cleanEmail] = user;
+  saveUsersStore(_userStore);
+  return true;
+}
+function markUserPlanetClaimed(email, planetName) {
+  const cleanEmail = (email || "").trim().toLowerCase();
+  if (!cleanEmail) return false;
+  _userStore = loadUsersStore();
+  const user = _userStore.users[cleanEmail];
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  if (user) {
+    user.planetClaimed = true;
+    user.claimedSector = planetName || user.claimedSector || null;
+    user.updatedAt = now;
+    _userStore.users[cleanEmail] = user;
+    saveUsersStore(_userStore);
+    return true;
+  }
+  const userId = `usr_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`;
+  const namePart = cleanEmail.split("@")[0] || "Collector";
+  const { salt, hash } = hashPassword(crypto.randomBytes(16).toString("hex"));
+  _userStore.users[cleanEmail] = {
+    id: userId,
+    email: cleanEmail,
+    firstName: namePart,
+    lastName: "",
+    fullName: namePart,
+    salt,
+    passwordHash: hash,
+    role: "FREE",
+    hasVipPass: false,
+    subscriptionStatus: "inactive",
+    isPioneer: true,
+    pioneerBadge: "[PIONEER-2027]",
+    hasVerifiedComicPurchase: true,
+    planetClaimed: true,
+    claimedSector: planetName || null,
+    createdAt: now,
+    updatedAt: now
+  };
+  saveUsersStore(_userStore);
+  return true;
 }
 async function registerUserCredentials(params) {
   const cleanEmail = params.email.trim().toLowerCase();
@@ -2841,7 +2930,7 @@ var init_certificateService = __esm({
 import express from "express";
 
 // src/server/falKillSwitch.ts
-var PRELAUNCH_MESSAGE = "Your world is synthesized! To activate your planet on the live Galaxy Navigator, unlock full 4K visuals, and secure your official co-creation collaboration with Mill, upgrade to the Annual Member Pass.";
+var PRELAUNCH_MESSAGE = "Your world is synthesized and bound to your account! Your planetary specs are safely stored in your Vault and queued for the upcoming Monday morning Galaxy Navigator cluster update.";
 var isFalGenerationBlocked = () => {
   const flag = String(process.env.FAL_GENERATION_ENABLED || "").trim().toLowerCase();
   return flag !== "true";
@@ -2896,6 +2985,7 @@ installFalNetworkGuard();
 
 // src/server/stripeService.ts
 init_authVoteService();
+init_supabase();
 import Stripe from "stripe";
 import fs3 from "fs";
 import path3 from "path";
@@ -3050,28 +3140,79 @@ function getStripe() {
   return _stripeInstance;
 }
 var ORDERS_FILE = path3.resolve(process.cwd(), "data/orders.json");
+var TMP_ORDERS_FILE = "/tmp/sillow_orders.json";
 var INITIAL_WAVE_INVENTORY = 100;
 function loadOrders() {
-  try {
-    if (fs3.existsSync(ORDERS_FILE)) {
-      const data = fs3.readFileSync(ORDERS_FILE, "utf-8");
-      return JSON.parse(data);
+  const byId = /* @__PURE__ */ new Map();
+  for (const file of [ORDERS_FILE, TMP_ORDERS_FILE]) {
+    try {
+      if (fs3.existsSync(file)) {
+        const data = fs3.readFileSync(file, "utf-8");
+        const parsed = JSON.parse(data);
+        if (Array.isArray(parsed)) {
+          for (const order of parsed) {
+            if (order?.id) byId.set(order.id, order);
+          }
+        }
+      }
+    } catch (err) {
+      console.warn("[StripeService] Could not read orders file:", err);
     }
-  } catch (err) {
-    console.warn("[StripeService] Could not read orders file:", err);
   }
-  return [];
+  return Array.from(byId.values());
 }
 function saveOrders(orders) {
-  try {
-    const dir = path3.dirname(ORDERS_FILE);
-    if (!fs3.existsSync(dir)) {
-      fs3.mkdirSync(dir, { recursive: true });
+  const json = JSON.stringify(orders, null, 2);
+  for (const file of [TMP_ORDERS_FILE, ORDERS_FILE]) {
+    try {
+      const dir = path3.dirname(file);
+      if (!fs3.existsSync(dir)) {
+        fs3.mkdirSync(dir, { recursive: true });
+      }
+      fs3.writeFileSync(file, json, "utf-8");
+    } catch {
     }
-    fs3.writeFileSync(ORDERS_FILE, JSON.stringify(orders, null, 2), "utf-8");
-  } catch (err) {
-    console.warn("[StripeService] Read-only filesystem, skipped file write:", err);
   }
+}
+function isPhysicalComicOrderProduct(product, title) {
+  const prod = (product || "").trim().toLowerCase();
+  const titleLower = (title || "").trim().toLowerCase();
+  if (prod === "comic" || prod === "comic-physical") return true;
+  if (prod === "comic-digital" || prod === "workflow" || prod === "vocal" || prod === "membership") return false;
+  if (titleLower.includes("bing") && !titleLower.includes("digital")) return true;
+  return false;
+}
+async function verifyPhysicalComicPurchaseViaStripe(email) {
+  const cleanEmail = (email || "").trim().toLowerCase();
+  if (!cleanEmail) return { verified: false };
+  const localOrders = loadOrders();
+  const matchedLocal = localOrders.find(
+    (o) => o.status === "paid" && (o.customerEmail || "").trim().toLowerCase() === cleanEmail && isPhysicalComicOrderProduct(o.product, o.productTitle)
+  );
+  if (matchedLocal) {
+    return { verified: true, orderId: matchedLocal.id, source: "orders_store" };
+  }
+  const key = process.env.STRIPE_SECRET_KEY || process.env.STRIPE_API_KEY || process.env.STRIPE_KEY || "";
+  if (!key) return { verified: false };
+  try {
+    const stripe = getStripe();
+    const sessions = await stripe.checkout.sessions.list({
+      customer_details: { email: cleanEmail },
+      limit: 25
+    });
+    for (const s of sessions.data) {
+      if (s.payment_status !== "paid") continue;
+      const prod = s.metadata?.product || "";
+      const prodTitle = s.metadata?.product_title || "";
+      if (isPhysicalComicOrderProduct(prod, prodTitle)) {
+        markUserVerifiedComicPurchase(cleanEmail, s.id);
+        return { verified: true, orderId: s.id, source: "stripe_live_sessions" };
+      }
+    }
+  } catch (err) {
+    console.warn("[StripeService] Stripe physical comic verification notice:", err);
+  }
+  return { verified: false };
 }
 function getInventoryStatus() {
   try {
@@ -3134,10 +3275,9 @@ async function createStripeCheckoutSession(params) {
     productDescription = "Complete graphic novel with interactive dual-page flipbook reader & DRM-free 4K download. Instantly unlocked and securely stored in your Asset Vault inside the Hub upon purchase.";
     unitAmount = params.amount ? Math.round(params.amount * 100) : 999;
   } else if (productId === "world-synthesis" || productId === "world-pass" || productId === "pioneer-world-pass") {
-    productName = "\xC4kinoya Pioneer World Pass";
-    productDescription = "Synthesize your custom planet, cover full 3D rendering & video trailer generation costs, and secure your official co-creation spot to feature directly in a future cinematic visualizer once all 11 visualizers are released. Instantly unlocked and securely stored in your Asset Vault inside the Hub upon purchase.";
-    unitAmount = 1499;
-    productImage = `${baseUrl}/images/akinoya_hero_bg-CiYAZVRx.jpg`;
+    throw new Error(
+      "Planet creation is exclusively unlocked with the physical Bing\xE4a comic \u2014 not sold separately. Catch your comic at /#edition."
+    );
   } else if (productId === "membership") {
     productName = "Sillow Mill - Annual Pioneer Member Pass (All-Inclusive)";
     productDescription = "Annual Pioneer Member Pass with All Digital Extras & Continuous Vault Hub Access instantly unlocked and securely stored in your Asset Vault inside the Hub upon purchase.";
@@ -3339,11 +3479,22 @@ async function processCompletedCheckout(session) {
   } catch (sheetSyncErr) {
     console.warn("[StripeService] Error constructing shipping sheet payload:", sheetSyncErr);
   }
-  if (productId === "world-synthesis" || productId === "world-pass" || productId === "pioneer-world-pass") {
+  if (isPhysicalComicOrderProduct(productId, newOrder.productTitle)) {
     try {
-      grantWorldCreationSlot(email, session.id);
-    } catch (wErr) {
-      console.warn("[StripeService] World pass slot grant notice:", wErr);
+      markUserVerifiedComicPurchase(email, session.id);
+      if (isSupabaseConfigured) {
+        supabase.from("profiles").update({
+          has_verified_comic_purchase: true,
+          comic_order_id: session.id,
+          updated_at: (/* @__PURE__ */ new Date()).toISOString()
+        }).ilike("email", email).then(({ error }) => {
+          if (error) {
+            console.warn("[StripeService] Supabase comic purchase sync warning:", error.message);
+          }
+        });
+      }
+    } catch (cErr) {
+      console.warn("[StripeService] Physical comic verification record notice:", cErr);
     }
   }
   if (isSubscription || productId === "membership") {
@@ -5808,6 +5959,7 @@ async function checkAndResolveDynamicVideo(params) {
 // src/server/apiRouter.ts
 init_vipTokens2();
 init_authVoteService();
+init_supabase();
 var apiApp = express();
 var apiRouter = express.Router();
 apiRouter.get("/", (_req, res) => {
@@ -5940,6 +6092,14 @@ apiRouter.post("/create-checkout-session", async (req, res) => {
       isPhysical
     } = req.body || {};
     const origin = req.headers.origin || (req.headers.referer ? new URL(req.headers.referer).origin : void 0);
+    const normalizedProdId = String(productId || "").trim().toLowerCase();
+    if (normalizedProdId === "world-synthesis" || normalizedProdId === "world-pass" || normalizedProdId === "pioneer-world-pass") {
+      res.status(410).json({
+        error: "Planet creation is exclusively unlocked with the physical Bing\xE4a comic \u2014 not sold separately. Catch your comic at /#edition.",
+        redirectTo: "/#edition"
+      });
+      return;
+    }
     if (customerPassword && customerPassword.length >= 6 && customerEmail) {
       try {
         const parts = (customerName || "").trim().split(" ");
@@ -6544,7 +6704,7 @@ apiRouter.all(["/sync-sheets", "/auth/sync-sheets"], async (req, res) => {
       vipSync,
       prelaunchSync,
       tab: "Subscribers",
-      message: "Your world is synthesized! To activate your planet on the live Galaxy Navigator, unlock full 4K visuals, and secure your official co-creation collaboration with Mill, upgrade to the Annual Member Pass."
+      message: PRELAUNCH_MESSAGE
     });
   } catch (err) {
     console.error("[API] sync-sheets error:", err);
@@ -6895,7 +7055,7 @@ apiRouter.post(["/dossier/submission", "/submission"], async (req, res) => {
     });
     res.status(result.success ? 200 : 400).json({
       ...result,
-      message: "Your world is synthesized! To activate your planet on the live Galaxy Navigator, unlock full 4K visuals, and secure your official co-creation collaboration with Mill, upgrade to the Annual Member Pass."
+      message: PRELAUNCH_MESSAGE
     });
   } catch (err) {
     res.status(500).json({ success: false, error: err?.message || "Failed to save submission" });
@@ -6907,14 +7067,14 @@ apiRouter.post(["/prelaunch/submission", "/worldbuilding/submission"], async (re
     const result = await appendPrelaunchWorldSubmissionToGoogleSheets(record);
     res.status(200).json({
       ...result,
-      message: "Your world is synthesized! To activate your planet on the live Galaxy Navigator, unlock full 4K visuals, and secure your official co-creation collaboration with Mill, upgrade to the Annual Member Pass."
+      message: PRELAUNCH_MESSAGE
     });
   } catch (err) {
     console.warn("[API Prelaunch Submission] Error:", err);
     res.status(200).json({
       success: true,
       savedLocally: true,
-      message: "Your world is synthesized! To activate your planet on the live Galaxy Navigator, unlock full 4K visuals, and secure your official co-creation collaboration with Mill, upgrade to the Annual Member Pass.",
+      message: PRELAUNCH_MESSAGE,
       error: err?.message
     });
   }
@@ -7068,6 +7228,246 @@ apiRouter.all(["/video-pipeline/status", "/generate-planet/video-check"], async 
       pipelineMode: "FALLBACK_SLIDESHOW_MONTAGE",
       status: "FALLBACK_MONTAGE",
       error: err?.message || "Pipeline check fallback"
+    });
+  }
+});
+async function resolveQrGateVerification(req) {
+  const rawAuthHeader = String(req.headers.authorization || "").trim();
+  const bearerToken = rawAuthHeader.toLowerCase().startsWith("bearer ") ? rawAuthHeader.slice(7).trim() : "";
+  let userId = String(req.body?.user_id || req.body?.userId || req.query.user_id || req.query.userId || "").trim() || null;
+  let email = String(req.body?.email || req.query.email || "").trim().toLowerCase() || null;
+  let roleFromProfile = null;
+  if (bearerToken) {
+    const localSession = await getUserFromSessionToken(bearerToken).catch(() => null);
+    const localEmail = localSession?.profile?.email || localSession?.user?.email;
+    if (localSession?.success && localEmail) {
+      userId = localSession.user?.id || localSession.profile?.id || userId;
+      email = String(localEmail).trim().toLowerCase();
+      roleFromProfile = localSession.profile?.role || null;
+    } else if (isSupabaseConfigured) {
+      try {
+        const { data } = await supabase.auth.getUser(bearerToken);
+        if (data?.user) {
+          userId = data.user.id || userId;
+          email = (data.user.email || email || "").trim().toLowerCase() || null;
+        }
+      } catch {
+      }
+    }
+  }
+  if (!userId && !email) {
+    return {
+      authenticated: false,
+      user_id: null,
+      email: null,
+      has_verified_comic_purchase: false,
+      planet_claimed: false,
+      can_create_planet: false,
+      is_admin: false,
+      comic_order_id: null,
+      existing_planet: null,
+      verification_sources: []
+    };
+  }
+  const sources = [];
+  let hasVerifiedComicPurchase = false;
+  let comicOrderId = null;
+  let planetClaimed = false;
+  let existingPlanet = null;
+  const localUser = email ? getUserByEmail(email) : null;
+  if (localUser) {
+    if (!userId) userId = localUser.id;
+    roleFromProfile = roleFromProfile || localUser.role || null;
+    if (localUser.hasVerifiedComicPurchase) {
+      hasVerifiedComicPurchase = true;
+      comicOrderId = localUser.comicOrderId || comicOrderId;
+      sources.push("auth_store");
+    }
+    if (localUser.planetClaimed) {
+      planetClaimed = true;
+    }
+  }
+  if (email && !hasVerifiedComicPurchase) {
+    const stripeCheck = await verifyPhysicalComicPurchaseViaStripe(email);
+    if (stripeCheck.verified) {
+      hasVerifiedComicPurchase = true;
+      comicOrderId = stripeCheck.orderId || comicOrderId;
+      if (stripeCheck.source) sources.push(stripeCheck.source);
+    }
+  }
+  if (isSupabaseConfigured) {
+    try {
+      const profileQuery = userId ? supabase.from("profiles").select("*").eq("id", userId).maybeSingle() : supabase.from("profiles").select("*").ilike("email", email || "").maybeSingle();
+      const { data: supaProfile } = await profileQuery;
+      if (supaProfile) {
+        if (!roleFromProfile && supaProfile.role) roleFromProfile = supaProfile.role;
+        if (supaProfile.has_verified_comic_purchase === true) {
+          hasVerifiedComicPurchase = true;
+          comicOrderId = supaProfile.comic_order_id || comicOrderId;
+          sources.push("supabase_profiles");
+        }
+        if (supaProfile.planet_claimed === true) {
+          planetClaimed = true;
+        }
+      }
+    } catch {
+    }
+    try {
+      if (userId) {
+        const { data: dossierById } = await supabase.from("user_dossiers").select("id, planet_name, created_at, status").eq("user_id", userId).maybeSingle();
+        if (dossierById) {
+          planetClaimed = true;
+          existingPlanet = {
+            id: dossierById.id,
+            planetName: dossierById.planet_name,
+            createdAt: dossierById.created_at,
+            status: dossierById.status
+          };
+        }
+      }
+      if (!existingPlanet && email) {
+        const { data: dossierByEmail } = await supabase.from("user_dossiers").select("id, planet_name, created_at, status").ilike("author_email", email).maybeSingle();
+        if (dossierByEmail) {
+          planetClaimed = true;
+          existingPlanet = {
+            id: dossierByEmail.id,
+            planetName: dossierByEmail.planet_name,
+            createdAt: dossierByEmail.created_at,
+            status: dossierByEmail.status
+          };
+        }
+      }
+    } catch {
+    }
+  }
+  if (!existingPlanet) {
+    const allSubs = getAllSubmissionRecords();
+    const matchedSub = allSubs.find((s) => {
+      const subUid = String(s?.userId || s?.user_id || "").trim();
+      const subEmail = String(s?.authorEmail || s?.author_email || "").trim().toLowerCase();
+      return Boolean(userId && subUid && subUid === userId || email && subEmail && subEmail === email);
+    });
+    if (matchedSub) {
+      planetClaimed = true;
+      existingPlanet = {
+        id: matchedSub.id,
+        planetName: matchedSub.planetName || matchedSub.planet_name || "Your World",
+        createdAt: matchedSub.createdAt || matchedSub.created_at,
+        status: matchedSub.status || "SUBMITTED"
+      };
+    }
+  }
+  const isAdmin = Boolean(isOwnerAdminEmail(email) || roleFromProfile === "CREATOR");
+  return {
+    authenticated: true,
+    user_id: userId,
+    email,
+    has_verified_comic_purchase: hasVerifiedComicPurchase,
+    planet_claimed: planetClaimed,
+    can_create_planet: hasVerifiedComicPurchase && !planetClaimed,
+    is_admin: isAdmin,
+    comic_order_id: comicOrderId,
+    existing_planet: existingPlanet,
+    verification_sources: sources
+  };
+}
+apiRouter.all(["/qr-synthesis-gate/verify", "/qr-synthesis-gate/status"], async (req, res) => {
+  try {
+    const status = await resolveQrGateVerification(req);
+    res.status(200).json({ success: true, ...status });
+  } catch (err) {
+    console.error("[API QR Gate Verify] Error:", err);
+    res.status(500).json({
+      success: false,
+      authenticated: false,
+      has_verified_comic_purchase: false,
+      planet_claimed: false,
+      can_create_planet: false,
+      is_admin: false,
+      error: err?.message || "Unable to verify comic purchase right now."
+    });
+  }
+});
+apiRouter.post("/qr-synthesis-gate/claim", async (req, res) => {
+  try {
+    const status = await resolveQrGateVerification(req);
+    const isAdminPreview = Boolean(req.body?.adminPreview && status.is_admin);
+    if (!status.authenticated) {
+      res.status(401).json({
+        success: false,
+        error: "Authentication required to bind your planet."
+      });
+      return;
+    }
+    if (!isAdminPreview) {
+      if (!status.has_verified_comic_purchase) {
+        res.status(403).json({
+          success: false,
+          code: "COMIC_PURCHASE_REQUIRED",
+          error: "This gate is exclusively unlocked for verified owners of the physical Bing\xE4a comic book."
+        });
+        return;
+      }
+      if (status.planet_claimed) {
+        res.status(409).json({
+          success: false,
+          code: "PLANET_ALREADY_CLAIMED",
+          error: "Your physical comic planet slot has already been claimed and bound to your account.",
+          existing_planet: status.existing_planet
+        });
+        return;
+      }
+    }
+    const submission = req.body?.submission;
+    if (!submission || !submission.planetName) {
+      res.status(400).json({
+        success: false,
+        error: "Missing planet dossier submission payload."
+      });
+      return;
+    }
+    const saveRes = saveSubmissionRecord({
+      ...submission,
+      userId: status.user_id || submission.userId,
+      authorEmail: status.email || submission.authorEmail,
+      isVerifiedQueued: true,
+      comicOrderId: status.comic_order_id || void 0
+    });
+    if (!isAdminPreview && status.email) {
+      markUserPlanetClaimed(status.email, submission.planetName);
+      if (isSupabaseConfigured) {
+        try {
+          await supabase.from("profiles").update({
+            planet_claimed: true,
+            claimed_sector: submission.planetName,
+            has_submitted_contest: true,
+            contest_submission_id: submission.id,
+            updated_at: (/* @__PURE__ */ new Date()).toISOString()
+          }).ilike("email", status.email);
+        } catch {
+        }
+      }
+    }
+    appendPrelaunchWorldSubmissionToGoogleSheets({
+      ...submission,
+      email: status.email || submission.authorEmail,
+      worldName: submission.planetName,
+      status: isAdminPreview ? "Admin Self-Test Preview \xB7 QR Gate" : "Verified Physical Comic Owner \xB7 QR Gate"
+    }).catch((sheetErr) => {
+      console.warn("[API QR Gate Claim] Sheet sync notice:", sheetErr);
+    });
+    res.status(200).json({
+      success: saveRes.success,
+      planet_claimed: !isAdminPreview,
+      admin_preview: isAdminPreview,
+      submission: saveRes.submission || submission,
+      message: "Your planet has been bound to your account and queued for the Galaxy Navigator."
+    });
+  } catch (err) {
+    console.error("[API QR Gate Claim] Error:", err);
+    res.status(500).json({
+      success: false,
+      error: err?.message || "Failed to bind planet to account."
     });
   }
 });

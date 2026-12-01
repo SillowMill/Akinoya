@@ -116,7 +116,7 @@ export const PlanetCardStarfield: React.FC<PlanetCardStarfieldProps> = ({
       height = rect.height;
       if (width === 0 || height === 0) return;
 
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = Math.min(window.devicePixelRatio || 1, window.innerWidth < 768 ? 1.5 : 2);
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
 

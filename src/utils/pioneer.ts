@@ -129,29 +129,53 @@ export const hasWorldSynthesisPass = (
   return false;
 };
 
-export const triggerWorldPassCheckout = (planetName?: string) => {
-  soundManager.playTone(660, 0.08);
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(
-      new CustomEvent('akinoya-open-checkout', {
-        detail: {
-          id: 'world-synthesis',
-          productId: 'world-synthesis',
-          title: 'Äkinoya Pioneer World Pass',
-          subtitle: planetName
-            ? `Synthesize ${planetName} & Lock Visualizer Co-Creation`
-            : 'Synthesize World & Lock Visualizer Co-Creation Slot',
-          badge: 'PIONEER WORLD PASS · €14.99',
-          priceValue: '14.99',
-          amount: 14.99,
-          currency: 'eur',
-          isPhysical: false,
-          allocationNotice: '5-Photo 4K Dossier · 9:16 Video Loop · Visualizer Slot',
-          deliveryNotice: 'Instant Digital Access • Incl. VAT',
-        },
-      })
-    );
+/**
+ * Navigates directly to the physical Bingäa comic edition section (/#edition).
+ * Single comic-first funnel destination across the entire site.
+ */
+export const navigateToComicEdition = () => {
+  soundManager.playTone(620, 0.05);
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem('akinoya_public_unlocked', 'true');
+    sessionStorage.setItem('akinoya_public_unlocked', 'true');
+    sessionStorage.setItem('akinoya_portal_active_tab', 'edition');
+    sessionStorage.removeItem('akinoya_portal_pass_subview');
+  } catch {
+    // ignore
   }
+  window.dispatchEvent(new CustomEvent('akinoya-navigate-edition'));
+  const currentPath = window.location.pathname.toLowerCase();
+  if (currentPath !== '/' && currentPath !== '') {
+    try {
+      window.history.pushState({}, '', '/#edition');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    } catch {
+      window.location.assign('/#edition');
+      return;
+    }
+  } else {
+    try {
+      if (window.location.hash !== '#edition') {
+        window.history.pushState({}, '', '/#edition');
+      }
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    } catch {
+      window.location.hash = '#edition';
+    }
+  }
+  setTimeout(() => {
+    const el = document.getElementById('edition') || document.getElementById('comic');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, 80);
+};
+
+export const triggerWorldPassCheckout = (_planetName?: string) => {
+  navigateToComicEdition();
 };
 
 export const triggerMemberPassCheckout = () => {
@@ -162,11 +186,11 @@ export const triggerMemberPassCheckout = () => {
         detail: {
           id: 'membership',
           title: 'Sillow Mill — Annual Pioneer Member Pass',
-          subtitle: 'Activate World on Galaxy Navigator & Unlock Full 4K Visuals',
+          subtitle: 'Annual Pioneer Member Pass · All Digital Extras',
           badge: 'ANNUAL ALL-INCLUSIVE PASS · €60/YR',
           priceValue: '60.00',
           isPhysical: true,
-          allocationNotice: 'Wave 2 Physical Booklet & Collector Pass Card Included',
+          allocationNotice: 'All Digital Production Packs, Vocal Stems & 4K Vault Included',
           deliveryNotice: 'Instant Digital Access • Incl. VAT',
         },
       })
@@ -175,9 +199,7 @@ export const triggerMemberPassCheckout = () => {
 };
 
 export const openClaimWorldModal = () => {
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('akinoya-open-claim-world'));
-  }
+  navigateToComicEdition();
 };
 
 export const openMembershipGateModal = () => {

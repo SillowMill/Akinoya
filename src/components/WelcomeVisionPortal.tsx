@@ -24,7 +24,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { soundManager } from '../utils/audio';
-import { openClaimWorldModal } from '../utils/pioneer';
+import { navigateToComicEdition } from '../utils/pioneer';
 
 import akinoyaVistaImg from '../assets/images/akinoya_twilight_world_1790852640934.webp';
 import akinoyaPlanetImg from '../assets/images/akinoya_exact_planet_1790853678690.webp';
@@ -59,7 +59,7 @@ export const WelcomeVisionPortal: React.FC<WelcomeVisionPortalProps> = ({
 
   const handleClaimPlanetClick = () => {
     soundManager.playTone(520, 0.05);
-    openClaimWorldModal();
+    navigateToComicEdition();
   };
 
   return (
@@ -330,14 +330,17 @@ export const WelcomeVisionPortal: React.FC<WelcomeVisionPortalProps> = ({
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={handleClaimPlanetClick}
+            <a
+              href="/#edition"
+              onClick={(e) => {
+                e.preventDefault();
+                handleClaimPlanetClick();
+              }}
               className="pt-2 text-xs font-mono font-bold text-amber-300 hover:text-amber-100 flex items-center gap-1.5 transition-colors cursor-pointer group"
             >
-              <Globe2 className="w-3.5 h-3.5 text-amber-400 group-hover:scale-110 transition-transform" />
-              <span>Synthesize Your World [€14.99] →</span>
-            </button>
+              <Globe2 className="w-3.5 h-3.5 text-amber-400 group-hover:scale-110 transition-transform shrink-0" />
+              <span>Catch your comic to create your world →</span>
+            </a>
           </div>
         </div>
 
@@ -392,22 +395,25 @@ export const WelcomeVisionPortal: React.FC<WelcomeVisionPortalProps> = ({
             </button>
 
             {/* CTA 3 */}
-            <button
-              type="button"
-              onClick={handleClaimPlanetClick}
-              className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-amber-500/25 via-yellow-500/20 to-amber-500/25 hover:from-amber-500/35 hover:to-yellow-500/30 border border-amber-400/60 text-amber-300 font-mono font-bold text-xs sm:text-sm transition-all cursor-pointer flex flex-col items-center justify-center gap-2 group hover:scale-[1.02] shadow-[0_0_20px_rgba(245,158,11,0.2)]"
+            <a
+              href="/#edition"
+              onClick={(e) => {
+                e.preventDefault();
+                handleClaimPlanetClick();
+              }}
+              className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-amber-500/25 via-yellow-500/20 to-amber-500/25 hover:from-amber-500/35 hover:to-yellow-500/30 border border-amber-400/60 text-amber-300 font-mono font-bold text-xs sm:text-sm transition-all cursor-pointer flex flex-col items-center justify-center gap-2 group hover:scale-[1.02] shadow-[0_0_20px_rgba(245,158,11,0.2)] text-center"
             >
               <div className="flex items-center gap-1.5">
-                <Globe2 className="w-5 h-5 text-amber-400 animate-pulse" />
-                <span className="text-[11px] px-2 py-0.5 rounded bg-amber-400/20 border border-amber-400/40 text-amber-300 font-mono font-extrabold">
-                  [PIONEER-2027]
+                <Globe2 className="w-5 h-5 text-amber-400 shrink-0" />
+                <span className="text-[10px] px-2 py-0.5 rounded bg-amber-400/20 border border-amber-400/40 text-amber-300 font-mono font-extrabold uppercase">
+                  Physical Comic Exclusive
                 </span>
               </div>
-              <span>Synthesize Your World [€14.99] →</span>
+              <span>Catch your comic to create your world</span>
               <span className="text-[10px] font-sans font-normal text-amber-200/80">
-                Pioneer World Pass · Unlimited Custom Worlds
+                Get your comic to generate your planet via the final page QR code
               </span>
-            </button>
+            </a>
           </div>
 
           {/* Quick Sub-Links to Chat & Leaderboard */}

@@ -1225,29 +1225,25 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
 
                         <div className="space-y-2 px-1 my-auto">
                           <div className="text-[11px] font-mono font-extrabold text-amber-300 uppercase tracking-wider">
-                            MONDAY BATCH DEPLOYMENT
+                            PHYSICAL COMIC EXCLUSIVE
                           </div>
                           <p className="text-xs sm:text-[12.5px] text-amber-100/95 font-sans leading-relaxed font-medium">
-                            The Galaxy Navigator is updated every Monday morning with new custom sector batches. Your draft planetary specs are stored in your Vault. Activate with the €14.99 World Pass to process full 4K renders, lock your official co-creation spot in a future cinematic visualizer, and queue your world for the upcoming Monday deployment.
+                            Get your comic to generate your planet. Get access to your world via the QR code on the last page of your physical comic — exclusively unlocked with the physical Bingäa comic, not sold separately.
                           </p>
                         </div>
 
                         <div className="w-full pb-2 space-y-2">
-                          <button
-                            type="button"
-                            onClick={() => triggerWorldPassCheckout(dossier?.planetName)}
-                            className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-600 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white font-mono font-extrabold text-xs tracking-wide transition-all cursor-pointer shadow-[0_0_25px_rgba(56,189,248,0.5)] flex items-center justify-center gap-2"
+                          <a
+                            href="/#edition"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              triggerWorldPassCheckout(dossier?.planetName);
+                            }}
+                            className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-300 hover:from-amber-300 hover:to-yellow-200 text-black font-mono font-extrabold text-xs tracking-wide transition-all cursor-pointer shadow-[0_0_25px_rgba(245,158,11,0.45)] flex items-center justify-center gap-2 min-h-[48px]"
                           >
                             <Sparkles className="w-4 h-4 shrink-0" />
-                            <span>Buy €14.99 World Pass to Activate →</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={triggerMemberPassCheckout}
-                            className="w-full py-2 px-3 rounded-xl bg-amber-400/10 hover:bg-amber-400/20 border border-amber-400/40 text-amber-300 font-mono font-bold text-[11px] tracking-wide transition-all cursor-pointer flex items-center justify-center gap-1.5"
-                          >
-                            <span>Unlock via Member Pass →</span>
-                          </button>
+                            <span>Catch your comic to create your world</span>
+                          </a>
                         </div>
                       </div>
                     )}
@@ -1327,21 +1323,17 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                   <div className="space-y-2.5 pt-1">
                     {isPendingActivation ? (
                       <div className="space-y-2">
-                        <button
-                          type="button"
-                          onClick={() => triggerWorldPassCheckout(dossier?.planetName)}
-                          className="w-full px-5 py-3.5 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-600 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white font-mono text-xs font-extrabold tracking-wide transition-all cursor-pointer flex items-center justify-center gap-2.5 shadow-[0_0_30px_rgba(56,189,248,0.4)] min-h-[46px]"
+                        <a
+                          href="/#edition"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            triggerWorldPassCheckout(dossier?.planetName);
+                          }}
+                          className="w-full px-5 py-3.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-300 hover:from-amber-300 hover:to-yellow-200 text-black font-mono text-xs font-extrabold tracking-wide transition-all cursor-pointer flex items-center justify-center gap-2.5 shadow-[0_0_25px_rgba(245,158,11,0.4)] min-h-[48px]"
                         >
                           <Sparkles className="w-4 h-4 shrink-0" />
-                          <span>Buy €14.99 World Pass to Activate →</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={triggerMemberPassCheckout}
-                          className="w-full py-2 px-3 rounded-xl bg-amber-400/10 hover:bg-amber-400/20 border border-amber-400/40 text-amber-300 font-mono font-bold text-[11px] cursor-pointer flex items-center justify-center gap-1"
-                        >
-                          <span>Unlock via Member Pass →</span>
-                        </button>
+                          <span>Catch your comic to create your world</span>
+                        </a>
                       </div>
                     ) : (
                       <button
@@ -1380,15 +1372,15 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
       {isSimulationMode && (
         <div className="relative z-10 p-3.5 rounded-xl bg-amber-950/40 border border-amber-400/35 flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left">
           <div className="text-xs font-mono text-amber-200">
-            <strong className="text-amber-300 uppercase font-bold">GUEST SIMULATION PREVIEW:</strong> Exploring Odi&apos;s verified benchmark assets. Synthesize your own sector with 1 Golden Ticket to mint personal assets.
+            <strong className="text-amber-300 uppercase font-bold">GUEST SIMULATION PREVIEW:</strong> Exploring Odi&apos;s verified benchmark assets. Get access to your world via the QR code on the last page of your physical comic — exclusively unlocked with the physical Bingäa comic, not sold separately.
           </div>
           {onUnlockSimulation && (
             <button
               type="button"
               onClick={onUnlockSimulation}
-              className="px-3.5 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-black font-mono text-xs font-extrabold shrink-0 cursor-pointer shadow-md"
+              className="px-3.5 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-black font-mono text-xs font-extrabold shrink-0 cursor-pointer shadow-md min-h-[42px]"
             >
-              SYNTHESIZE YOUR WORLD →
+              Catch your comic to create your world
             </button>
           )}
         </div>
@@ -1577,29 +1569,25 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
 
                         <div className="space-y-2 px-1 my-auto">
                           <div className="text-[11px] font-mono font-extrabold text-amber-300 uppercase tracking-wider">
-                            MONDAY BATCH DEPLOYMENT
+                            PHYSICAL COMIC EXCLUSIVE
                           </div>
                           <p className="text-xs sm:text-[12.5px] text-amber-100/95 font-sans leading-relaxed font-medium">
-                            The Galaxy Navigator is updated every Monday morning with new custom sector batches. Your draft planetary specs are stored in your Vault. Activate with the €14.99 World Pass to process full 4K renders, lock your official co-creation spot in a future cinematic visualizer, and queue your world for the upcoming Monday deployment.
+                            Get your comic to generate your planet. Get access to your world via the QR code on the last page of your physical comic — exclusively unlocked with the physical Bingäa comic, not sold separately.
                           </p>
                         </div>
 
                         <div className="w-full pb-2 space-y-2">
-                          <button
-                            type="button"
-                            onClick={() => triggerWorldPassCheckout(dossier?.planetName)}
-                            className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-600 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white font-mono font-extrabold text-xs tracking-wide transition-all cursor-pointer shadow-[0_0_25px_rgba(56,189,248,0.5)] flex items-center justify-center gap-2"
+                          <a
+                            href="/#edition"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              triggerWorldPassCheckout(dossier?.planetName);
+                            }}
+                            className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-300 hover:from-amber-300 hover:to-yellow-200 text-black font-mono font-extrabold text-xs tracking-wide transition-all cursor-pointer shadow-[0_0_25px_rgba(245,158,11,0.45)] flex items-center justify-center gap-2 min-h-[48px]"
                           >
                             <Sparkles className="w-4 h-4 shrink-0" />
-                            <span>Buy €14.99 World Pass to Activate →</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={triggerMemberPassCheckout}
-                            className="w-full py-2 px-3 rounded-xl bg-amber-400/10 hover:bg-amber-400/20 border border-amber-400/40 text-amber-300 font-mono font-bold text-[11px] tracking-wide transition-all cursor-pointer flex items-center justify-center gap-1.5"
-                          >
-                            <span>Unlock via Member Pass →</span>
-                          </button>
+                            <span>Catch your comic to create your world</span>
+                          </a>
                         </div>
                       </div>
                     )}
@@ -1664,27 +1652,18 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                   {fullscreenSlide === 'video_trailer' && (
                     isPendingActivation ? (
                       <div className="flex items-center gap-2 flex-1 sm:flex-none">
-                        <button
-                          type="button"
-                          onClick={() => {
+                        <a
+                          href="/#edition"
+                          onClick={(e) => {
+                            e.preventDefault();
                             setIsFullscreenModalOpen(false);
                             triggerWorldPassCheckout(dossier?.planetName);
                           }}
-                          className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-600 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white font-mono text-xs font-extrabold tracking-wide transition-all cursor-pointer flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(56,189,248,0.4)] min-h-[42px]"
+                          className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-300 hover:from-amber-300 hover:to-yellow-200 text-black font-mono text-xs font-extrabold tracking-wide transition-all cursor-pointer flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(245,158,11,0.4)] min-h-[44px]"
                         >
                           <Sparkles className="w-4 h-4 shrink-0" />
-                          <span>Buy €14.99 World Pass to Activate →</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setIsFullscreenModalOpen(false);
-                            triggerMemberPassCheckout();
-                          }}
-                          className="px-3 py-2.5 rounded-xl bg-amber-400/10 hover:bg-amber-400/20 border border-amber-400/40 text-amber-300 font-mono text-xs font-bold transition-all cursor-pointer flex items-center justify-center min-h-[42px]"
-                        >
-                          <span>Unlock via Member Pass →</span>
-                        </button>
+                          <span>Catch your comic to create your world</span>
+                        </a>
                       </div>
                     ) : (
                       <button

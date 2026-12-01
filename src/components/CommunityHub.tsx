@@ -88,7 +88,7 @@ const HubModuleLoading: React.FC<{ label?: string }> = ({ label = 'LOADING MODUL
 );
 import { getStoredCreators } from '../data/creators';
 import {
-  openClaimWorldModal,
+  navigateToComicEdition,
   isPostLaunch,
   openMembershipGateModal,
   hasPaidMembership,
@@ -1412,17 +1412,16 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
                       );
                     })}
 
-                    {/* Retain Exclusively Claim Your World in Swipable Tray */}
+                    {/* Comic-First Funnel CTA in Swipable Tray (/#edition) */}
                     <button
                       type="button"
                       {...getHubNavTouchHandlers('claim-world', () => {
-                        soundManager.playTone(520, 0.05);
-                        openClaimWorldModal();
+                        navigateToComicEdition();
                       })}
                       className="scifi-nav-item shrink-0 flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-amber-500/15 border border-amber-400/45 text-amber-300 font-mono text-xs font-bold tracking-wider cursor-pointer whitespace-nowrap min-h-[46px]"
                     >
                       <Globe2 className="w-4 h-4 text-[#ffb700] shrink-0" />
-                      <span>CLAIM YOUR WORLD</span>
+                      <span>Catch your comic to create your world</span>
                     </button>
                   </div>
                 </nav>,
@@ -1709,7 +1708,7 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
             <React.Suspense fallback={<HubModuleLoading label="LOADING GOVERNANCE PORTAL..." />}>
               <LoreGovernancePortal
                 onNavigateToContest={() => {
-                  window.location.href = '/contest';
+                  navigateToComicEdition();
                 }}
                 onOpenCreator={(u) => {
                   setSelectedCreatorUsername(u);

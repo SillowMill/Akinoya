@@ -88,6 +88,7 @@ import {
   isVipAccount,
   triggerMemberPassCheckout,
   triggerWorldPassCheckout,
+  navigateToComicEdition,
 } from '../utils/pioneer';
 import { PlanetDossierModal } from './PlanetDossierModal';
 import { VisualizerPlayerModal } from './VisualizerPlayerModal';
@@ -1024,6 +1025,42 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
         const hash = window.location.hash.toLowerCase().replace('#', '');
         const savedSubview = sessionStorage.getItem('akinoya_portal_pass_subview');
 
+        // Priority 0: Comic-first funnel destination (/#edition or /#comic) always wins
+        if (params.get('tab') === 'edition' || hash === 'edition' || hash === 'comic') {
+          try {
+            sessionStorage.setItem('akinoya_portal_active_tab', 'edition');
+            sessionStorage.removeItem('akinoya_portal_pass_subview');
+          } catch {}
+          setActiveTab('edition');
+          setTimeout(() => {
+            const el = document.getElementById('edition') || document.getElementById('comic');
+            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }, 80);
+          return;
+        }
+
+        // Priority 0b: Direct /#pass anchor always resets subview to overview and focuses Pass / Add-Ons
+        if (
+          params.get('tab') === 'pass-perks' ||
+          params.get('tab') === 'pass' ||
+          hash === 'pass-perks' ||
+          hash === 'pass'
+        ) {
+          try {
+            sessionStorage.setItem('akinoya_portal_active_tab', 'pass');
+            sessionStorage.setItem('akinoya_portal_pass_subview', 'overview');
+          } catch {}
+          setActiveTab('pass');
+          setPassSubView('overview');
+          if (hash === 'pass' || hash === 'pass-perks') {
+            setTimeout(() => {
+              const el = document.getElementById('pass');
+              if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }, 80);
+          }
+          return;
+        }
+
         // Priority 1: Visualizer Hub retention on refresh & direct links
         if (
           params.get('subview') === 'hub' ||
@@ -1057,10 +1094,17 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
           setActiveTab('assets');
         } else if (params.get('tab') === 'my-world' || hash === 'my-world') {
           setActiveTab('my-world');
-        } else if (params.get('tab') === 'edition' || hash === 'edition' || hash === 'comic') {
-          setActiveTab('edition');
         }
       }
+    };
+
+    const handleNavigateEdition = () => {
+      setActiveTab('edition');
+      setPassSubView('overview');
+      try {
+        sessionStorage.setItem('akinoya_portal_active_tab', 'edition');
+        sessionStorage.removeItem('akinoya_portal_pass_subview');
+      } catch {}
     };
 
     const handleAutoScrollVisualizerArchive = () => {
@@ -1093,6 +1137,7 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
     window.addEventListener('akinoya-open-visualizer-hub', handleOpenHub);
     window.addEventListener('akinoya-navigate-passperks-home', handleNavigatePassperksHome);
     window.addEventListener('akinoya-navigate-my-world', handleNavigateMyWorld);
+    window.addEventListener('akinoya-navigate-edition', handleNavigateEdition);
     window.addEventListener('akinoya-auto-scroll-visualizer-archive', handleAutoScrollVisualizerArchive);
     window.addEventListener('popstate', checkUrlParams);
     window.addEventListener('hashchange', checkUrlParams);
@@ -1100,6 +1145,7 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
       window.removeEventListener('akinoya-open-visualizer-hub', handleOpenHub);
       window.removeEventListener('akinoya-navigate-passperks-home', handleNavigatePassperksHome);
       window.removeEventListener('akinoya-navigate-my-world', handleNavigateMyWorld);
+      window.removeEventListener('akinoya-navigate-edition', handleNavigateEdition);
       window.removeEventListener('akinoya-auto-scroll-visualizer-archive', handleAutoScrollVisualizerArchive);
       window.removeEventListener('popstate', checkUrlParams);
       window.removeEventListener('hashchange', checkUrlParams);
@@ -1996,16 +2042,18 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                   </div>
 
                   {/* HOMEPAGE PRICING SECTION: TWO VISUAL COLUMNS (English) */}
-                  <TwoColumnPricingSection
-                    onSelectComicTab={() => {
-                      handleSelectTab("edition");
-                    }}
-                    onOpenComicReader={() => setShowComicReader(true)}
-                    onJoinMemberPass={handlePerksStripeCheckout}
-                    onOpenCheckout={handleOpenCheckout}
-                    isMembershipLaunchLocked={isMembershipLaunchLocked}
-                    onNavigateToCommunity={onNavigateToCommunity}
-                  />
+                  <div id="pass" className="scroll-mt-24">
+                    <TwoColumnPricingSection
+                      onSelectComicTab={() => {
+                        handleSelectTab("edition");
+                      }}
+                      onOpenComicReader={() => setShowComicReader(true)}
+                      onJoinMemberPass={handlePerksStripeCheckout}
+                      onOpenCheckout={handleOpenCheckout}
+                      isMembershipLaunchLocked={isMembershipLaunchLocked}
+                      onNavigateToCommunity={onNavigateToCommunity}
+                    />
+                  </div>
                 </motion.div>
               ) : (
                 /* Unlocked Visualizer Hub View */
@@ -2240,7 +2288,7 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
           {activeTab === 'edition' && (
             <motion.div
               key="edition-view"
-              id="comic"
+              id="edition"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -2253,9 +2301,9 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                 WebkitBackfaceVisibility: 'hidden',
                 overflowAnchor: 'none',
               }}
-              className="space-y-4 lg:space-y-6"
+              className="space-y-4 lg:space-y-6 scroll-mt-24"
             >
-              <div className="bg-[#060a14] border border-white/15 rounded-2xl p-5 sm:p-7 lg:p-8 xl:p-9 relative overflow-hidden shadow-xl">
+              <div id="comic" className="bg-[#060a14] border border-white/15 rounded-2xl p-5 sm:p-7 lg:p-8 xl:p-9 relative overflow-hidden shadow-xl">
                 {/* Ambient Twinkling White Stars Across Product Showcase Container (CSS-Only, GPU-Composited) */}
                 <div className="absolute inset-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
                   <svg
@@ -2386,6 +2434,17 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                       </span>
                     </div>
 
+                    {/* Integrated Comic-to-World Callout Block (Directly Below Comic Cover) */}
+                    <div className="w-full rounded-xl bg-gradient-to-br from-amber-950/50 via-[#091224] to-cyan-950/40 border border-amber-400/45 p-3.5 text-left space-y-1 shadow-[0_0_20px_rgba(245,158,11,0.12)]">
+                      <div className="flex items-center gap-1.5 text-xs font-display font-extrabold text-amber-300 leading-snug">
+                        <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                        <span>Catch your comic to create your world</span>
+                      </div>
+                      <p className="text-[11px] font-sans text-white/80 leading-relaxed">
+                        Includes planet creation unlocked exclusively via the QR code on the final page of your physical comic (account-verified).
+                      </p>
+                    </div>
+
                     {/* Technical details note */}
                     <div className="flex items-center justify-center gap-1.5 text-[11px] font-mono text-white/50 pt-0.5">
                       <ShieldCheck className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
@@ -2442,6 +2501,12 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                               <span className="text-cyan-400 mt-1 shrink-0 text-sm leading-none">•</span>
                               <span>
                                 <strong className="text-white font-medium">Integrated Lore:</strong> Explains the foundational lore driving all upcoming EPs and animated releases.
+                              </span>
+                            </li>
+                            <li className="flex items-start gap-2">
+                              <span className="text-amber-400 mt-1 shrink-0 text-sm leading-none">•</span>
+                              <span>
+                                <strong className="text-amber-300 font-semibold">Exclusive Planet &amp; World Creation (Final Page QR):</strong> Planet and world creation is unlocked <strong>exclusively</strong> via the QR code on the final page of your physical <em>Bingäa</em> comic book upon signing in with the buyer account — not sold separately.
                               </span>
                             </li>
                             <li className="flex items-start gap-2">
@@ -2830,27 +2895,18 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                         <span>Äkinoya Galaxy</span>
                       </button>
 
-                      {/* Button 2: Create Your World */}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!isAuthenticated) {
-                            soundManager.playTone(330, 0.08);
-                            openAuthModal('signup');
-                            return;
-                          }
-                          soundManager.playTone(660, 0.05);
-                          if (onNavigateToContest) {
-                            onNavigateToContest();
-                          } else if (typeof window !== 'undefined') {
-                            window.location.href = '/contest';
-                          }
+                      {/* Button 2: Comic-First Funnel CTA (/#edition) */}
+                      <a
+                        href="/#edition"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          navigateToComicEdition();
                         }}
-                        className="flex-1 sm:flex-initial px-3 sm:px-6 py-2 sm:py-3.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-yellow-300 text-black font-mono font-extrabold text-[11px] sm:text-xs md:text-sm shadow-[0_0_30px_rgba(245,158,11,0.5)] transition-all duration-200 cursor-pointer flex items-center justify-center gap-1.5 sm:gap-2.5 min-h-[38px] sm:min-h-[48px]"
+                        className="flex-1 sm:flex-initial px-3 sm:px-6 py-2 sm:py-3.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-yellow-300 text-black font-mono font-extrabold text-[10.5px] sm:text-xs md:text-sm shadow-[0_0_30px_rgba(245,158,11,0.5)] transition-all duration-200 cursor-pointer flex items-center justify-center gap-1.5 sm:gap-2 min-h-[42px] sm:min-h-[48px] text-center"
                       >
-                        <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-black text-black shrink-0" />
-                        <span>Create World</span>
-                      </button>
+                        <BookOpen className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-black shrink-0" />
+                        <span>Catch your comic to create your world</span>
+                      </a>
                     </div>
                   </div>
 
@@ -3339,36 +3395,28 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                     </div>
                     <div className="space-y-2 max-w-xl mx-auto">
                       <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-mono font-bold tracking-widest uppercase bg-amber-400/15 text-amber-300 border border-amber-400/35">
-                        READY TO MINT YOUR OWN SECTOR?
+                        EXCLUSIVELY UNLOCKED WITH THE PHYSICAL BINGÄA COMIC — NOT SOLD SEPARATELY
                       </span>
                       <h3 className="text-xl sm:text-2xl font-display font-extrabold text-white tracking-wide">
-                        Claim Your 1 Golden Ticket &amp; Synthesize Your World
+                        Catch your comic to create your world
                       </h3>
                       <p className="text-xs sm:text-sm text-white/65 font-sans leading-relaxed">
-                        Answer Mill&apos;s 5 personality questions to generate your personal 5-photo 4K sci-fi archive, claim your unique world edition number, and unlock your downloadable 9:16 Story Verification Badge &amp; MP4 Trailer in <strong className="text-amber-300">My Assets</strong>.
+                        Get your comic to generate your planet. Get access to your world via the QR code on the last page of your physical comic once delivered, then sign in with your buyer account to mint your planet into <strong className="text-amber-300">My Assets</strong>.
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!isAuthenticated) {
-                            soundManager.playTone(330, 0.08);
-                            openAuthModal('signup');
-                            return;
-                          }
-                          soundManager.playTone(660, 0.05);
-                          if (onNavigateToContest) {
-                            onNavigateToContest();
-                          } else if (typeof window !== 'undefined') {
-                            window.location.href = '/contest';
-                          }
+                      <a
+                        href="/#edition"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          navigateToComicEdition();
                         }}
-                        className="inline-flex items-center gap-2.5 px-7 py-3.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-yellow-300 text-black font-mono font-extrabold text-xs sm:text-sm shadow-[0_0_30px_rgba(245,158,11,0.4)] transition-all cursor-pointer"
+                        className="inline-flex items-center gap-2.5 px-7 py-3.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-yellow-300 text-black font-mono font-extrabold text-xs sm:text-sm shadow-[0_0_30px_rgba(245,158,11,0.4)] transition-all cursor-pointer min-h-[48px]"
                       >
-                        <Sparkles className="w-4 h-4 fill-black" />
-                        <span>LAUNCH MILL WIZARD →</span>
-                      </button>
+                        <BookOpen className="w-4 h-4 text-black shrink-0" />
+                        <span>Catch your comic to create your world</span>
+                        <ArrowRight className="w-4 h-4 text-black shrink-0" />
+                      </a>
                     </div>
                   </div>
                 )}
@@ -3429,12 +3477,7 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                     editionRank={accountBoundRank > 0 ? accountBoundRank : (isEstherUser ? 2 : 1)}
                     isSimulationMode={!isEstherUser && !isOdiUser && !hasUserCreatedWorld}
                     onUnlockSimulation={() => {
-                      soundManager.playTone(660, 0.05);
-                      if (onNavigateToContest) {
-                        onNavigateToContest();
-                      } else if (typeof window !== 'undefined') {
-                        window.location.href = '/contest';
-                      }
+                      navigateToComicEdition();
                     }}
                     onNavigateToGalaxy={onNavigateToGalaxy}
                   />

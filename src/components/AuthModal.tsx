@@ -165,7 +165,10 @@ export const AuthModal: React.FC = () => {
             sessionStorage.setItem('akinoya_portal_active_tab', 'pass');
             sessionStorage.setItem('akinoya_portal_pass_subview', 'overview');
           } catch {}
-          if (typeof window !== 'undefined' && window.location.pathname !== '/') {
+          const onQrGate =
+            typeof window !== 'undefined' &&
+            window.location.pathname.toLowerCase().replace(/\/+$/, '') === '/qr-synthesis-gate';
+          if (typeof window !== 'undefined' && !onQrGate && window.location.pathname !== '/') {
             window.history.pushState({}, '', '/');
             window.dispatchEvent(new CustomEvent('akinoya-navigate-home'));
             window.dispatchEvent(new PopStateEvent('popstate'));
@@ -214,7 +217,10 @@ export const AuthModal: React.FC = () => {
             sessionStorage.setItem('akinoya_portal_active_tab', 'pass');
             sessionStorage.setItem('akinoya_portal_pass_subview', 'overview');
           } catch {}
-          if (typeof window !== 'undefined' && window.location.pathname !== '/') {
+          const onQrGate =
+            typeof window !== 'undefined' &&
+            window.location.pathname.toLowerCase().replace(/\/+$/, '') === '/qr-synthesis-gate';
+          if (typeof window !== 'undefined' && !onQrGate && window.location.pathname !== '/') {
             window.history.pushState({}, '', '/');
             window.dispatchEvent(new CustomEvent('akinoya-navigate-home'));
             window.dispatchEvent(new PopStateEvent('popstate'));

@@ -105,15 +105,6 @@ export const MembershipCard: React.FC<MembershipCardProps> = ({
               ✓
             </span>
             <span>
-              <strong className="text-white">Synthesize &amp; Feature Your World:</strong> Custom planet co-creation, 4K render dossier, video trailer loop &amp; future cinematic visualizer co-creation feature slot included.
-            </span>
-          </li>
-
-          <li className="flex items-start gap-2.5">
-            <span className="w-4 h-4 rounded-full bg-amber-400/20 border border-amber-400/70 text-amber-300 flex items-center justify-center shrink-0 mt-0.5 text-[10px] font-black">
-              ✓
-            </span>
-            <span>
               <strong className="text-white">Vocal Acapella &amp; Remix Pack:</strong> Studio stems and WAV multi-tracks.
             </span>
           </li>

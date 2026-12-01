@@ -104,15 +104,25 @@ export const CreatorLeaderboard: React.FC<CreatorLeaderboardProps> = ({
               No Worlds Synthesized Yet
             </h4>
             <p className="text-xs text-white/50 font-mono max-w-md mx-auto">
-              Be the first creator to synthesize a planetary world and lead the community leaderboard.
+              Get your comic to generate your planet — exclusively unlocked with the physical Bingäa comic via the QR code on the final page.
             </p>
           </div>
           <a
-            href="/contest"
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-400 hover:from-amber-300 hover:to-yellow-300 text-black font-mono font-bold text-xs shadow-[0_0_20px_rgba(245,158,11,0.35)] transition-all cursor-pointer"
+            href="/#edition"
+            onClick={(e) => {
+              e.preventDefault();
+              window.dispatchEvent(new CustomEvent('akinoya-navigate-edition'));
+              try {
+                window.history.pushState({}, '', '/#edition');
+                window.dispatchEvent(new PopStateEvent('popstate'));
+              } catch {
+                window.location.assign('/#edition');
+              }
+            }}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-400 hover:from-amber-300 hover:to-yellow-300 text-black font-mono font-bold text-xs shadow-[0_0_20px_rgba(245,158,11,0.35)] transition-all cursor-pointer min-h-[44px]"
           >
             <Trophy className="w-4 h-4 text-black shrink-0" />
-            <span>CLAIM &amp; SYNTHESIZE A WORLD →</span>
+            <span>Catch your comic to create your world</span>
           </a>
         </div>
       ) : (

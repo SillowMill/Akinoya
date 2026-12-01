@@ -236,21 +236,17 @@ export const MyWorld: React.FC<MyWorldProps> = React.memo(({
         <div className="hidden sm:flex items-center gap-2.5 flex-wrap shrink-0">
           {isPendingActivation ? (
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => triggerWorldPassCheckout(dossier?.planetName)}
-                className="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-600 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white text-xs font-mono font-extrabold flex items-center gap-1.5 shadow-[0_0_20px_rgba(56,189,248,0.4)] cursor-pointer min-h-[40px]"
+              <a
+                href="/#edition"
+                onClick={(e) => {
+                  e.preventDefault();
+                  triggerWorldPassCheckout(dossier?.planetName);
+                }}
+                className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-300 hover:from-amber-300 hover:to-yellow-200 text-black text-xs font-mono font-extrabold flex items-center gap-1.5 shadow-[0_0_20px_rgba(245,158,11,0.4)] cursor-pointer min-h-[40px]"
               >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Buy €14.99 World Pass to Activate →</span>
-              </button>
-              <button
-                type="button"
-                onClick={triggerMemberPassCheckout}
-                className="px-3.5 py-2 rounded-xl bg-amber-400/10 hover:bg-amber-400/20 border border-amber-400/40 text-amber-300 text-xs font-mono font-bold flex items-center gap-1.5 cursor-pointer min-h-[40px]"
-              >
-                <span>Unlock via Member Pass →</span>
-              </button>
+                <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                <span>Catch your comic to create your world</span>
+              </a>
             </div>
           ) : isVerifiedQueued ? (
             <div className="flex items-center gap-2.5">
@@ -412,52 +408,44 @@ export const MyWorld: React.FC<MyWorldProps> = React.memo(({
 
                 <div className="space-y-2 px-1 my-auto">
                   <div className="text-[10.5px] font-mono font-extrabold text-amber-300 uppercase tracking-wider">
-                    MONDAY BATCH DEPLOYMENT
+                    PHYSICAL COMIC EXCLUSIVE
                   </div>
                   <p className="text-[11px] sm:text-xs text-amber-100/90 font-sans leading-relaxed font-medium">
-                    The Galaxy Navigator is updated every Monday morning with new custom sector batches. Your draft planetary specs are stored in your Vault. Activate with the €14.99 World Pass to process full 4K renders, lock your official co-creation spot in a future cinematic visualizer, and queue your world for the upcoming Monday deployment.
+                    Get your comic to generate your planet. Get access to your world via the QR code on the last page of your physical comic — exclusively unlocked with the physical Bingäa comic, not sold separately.
                   </p>
                 </div>
 
                 <div className="w-full pb-1 space-y-2">
-                  <button
-                    type="button"
-                    onClick={() => triggerWorldPassCheckout(dossier?.planetName)}
-                    className="w-full py-3 px-3 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-600 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white font-mono font-extrabold text-[11px] tracking-wide transition-all cursor-pointer shadow-[0_0_20px_rgba(56,189,248,0.45)] flex items-center justify-center gap-1.5"
+                  <a
+                    href="/#edition"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      triggerWorldPassCheckout(dossier?.planetName);
+                    }}
+                    className="w-full py-3 px-3 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-300 hover:from-amber-300 hover:to-yellow-200 text-black font-mono font-extrabold text-[11px] tracking-wide transition-all cursor-pointer shadow-[0_0_20px_rgba(245,158,11,0.45)] flex items-center justify-center gap-1.5 min-h-[44px]"
                   >
                     <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                    <span>Buy €14.99 World Pass to Activate →</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={triggerMemberPassCheckout}
-                    className="w-full py-2 px-3 rounded-xl bg-amber-400/10 hover:bg-amber-400/20 border border-amber-400/40 text-amber-300 font-mono font-bold text-[10px] tracking-wide transition-all cursor-pointer flex items-center justify-center gap-1"
-                  >
-                    <span>Unlock via Member Pass →</span>
-                  </button>
+                    <span>Catch your comic to create your world</span>
+                  </a>
                 </div>
               </div>
             )}
           </div>
 
-          {/* Action Button: World Pass Activation (Unpaid) or Download (Paid) */}
+          {/* Action Button: Comic-First Funnel (Unverified) or Download (Verified) */}
           {isPendingActivation ? (
             <div className="w-full space-y-2">
-              <button
-                type="button"
-                onClick={() => triggerWorldPassCheckout(dossier?.planetName)}
-                className="w-full py-3 px-4 rounded-xl font-mono text-xs font-extrabold bg-gradient-to-r from-cyan-500 via-blue-600 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white shadow-[0_0_20px_rgba(56,189,248,0.4)] cursor-pointer flex items-center justify-center gap-2"
+              <a
+                href="/#edition"
+                onClick={(e) => {
+                  e.preventDefault();
+                  triggerWorldPassCheckout(dossier?.planetName);
+                }}
+                className="w-full py-3 px-4 rounded-xl font-mono text-xs font-extrabold bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-300 hover:from-amber-300 hover:to-yellow-200 text-black shadow-[0_0_20px_rgba(245,158,11,0.4)] cursor-pointer flex items-center justify-center gap-2 min-h-[44px]"
               >
                 <Sparkles className="w-4 h-4 shrink-0" />
-                <span>Buy €14.99 World Pass to Activate →</span>
-              </button>
-              <button
-                type="button"
-                onClick={triggerMemberPassCheckout}
-                className="w-full py-2 px-3 rounded-xl bg-amber-400/10 hover:bg-amber-400/20 border border-amber-400/40 text-amber-300 font-mono font-bold text-[11px] cursor-pointer flex items-center justify-center gap-1"
-              >
-                <span>Unlock via Member Pass →</span>
-              </button>
+                <span>Catch your comic to create your world</span>
+              </a>
             </div>
           ) : (
             <button

@@ -26,4 +26,6 @@ User-agent: Bytespider
 Disallow: /
 
 User-agent: *
+Disallow: /qr-synthesis-gate
+Disallow: /qr-synthesis-gate/
 Allow: /

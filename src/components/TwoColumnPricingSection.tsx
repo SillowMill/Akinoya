@@ -21,7 +21,7 @@ import {
   Users,
 } from 'lucide-react';
 import { soundManager } from '../utils/audio';
-import { openMembershipGateModal } from '../utils/pioneer';
+import { openMembershipGateModal, navigateToComicEdition } from '../utils/pioneer';
 import { useAuth } from '../context/AuthContext';
 import bingaaComicCover from '../assets/images/bingaa_comic_cover.jpg';
 import akinoyaPassCard from '../assets/images/akinoya_pass_card_1790852652003.jpg';
@@ -106,25 +106,6 @@ const ADDON_PRODUCTS: AddonProduct[] = [
       '24-bit / 48kHz uncompressed WAV stems',
     ],
     thumbnailImg: vocalAcapellaImg,
-  },
-  {
-    id: 'world-synthesis',
-    title: 'Synthesize & Feature Your World',
-    badge: 'CO-CREATION PASS · LIMITED SECTOR EXPANSION',
-    priceValue: '14.99',
-    category: 'CO-CREATION PASS · LIMITED SECTOR EXPANSION',
-    subtitle: "Synthesize your custom planet, cover full 3D rendering & video trailer generation costs, and secure your official co-creation spot to feature directly in a future cinematic visualizer once all 11 visualizers are released.",
-    description: "Synthesize your custom planet, cover full 3D rendering & video trailer generation costs, and secure your official co-creation spot to feature directly in a future cinematic visualizer once all 11 visualizers are released. Includes 5-photo 4K architectural dossier synthesis, 9:16 vertical video trailer loop, and queue priority for the Monday batch deployment on the live Galaxy Navigator.",
-    features: [
-      'Future Visualizer Inclusion: Direct eligibility to be featured in upcoming Äkinoya visualizers upon full 11-track rollout.',
-      'Instant Access: Direct 5-question Mill wizard co-creation access',
-      'Full 4K planetary render generation (5-photo architectural dossier)',
-      '9:16 vertical viral video trailer loop with synchronized audio',
-      'Deterministic sector coordinates & lore registration in the Äkinoya universe',
-      'Queue priority for the upcoming Monday batch deployment on the live Galaxy Navigator',
-      'Collaboration with Mill: official co-creator accreditation in the cosmology',
-    ],
-    thumbnailImg: akinoyaHeroBg,
   },
   {
     id: 'comic-digital',
@@ -214,18 +195,7 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
     if (onSelectComicTab) {
       onSelectComicTab();
     }
-    if (typeof window !== 'undefined') {
-      try {
-        window.location.hash = '#comic';
-        window.dispatchEvent(new HashChangeEvent('hashchange'));
-        const el = document.getElementById('comic') || document.getElementById('edition') || document.getElementById('akinoya-tabs-section');
-        if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }
-      } catch {
-        window.location.hash = '#comic';
-      }
-    }
+    navigateToComicEdition();
   };
 
   const toggleExpandAddon = (id: string) => {
@@ -462,8 +432,59 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
               </div>
             </div>
 
-            {/* 2. INDIVIDUAL DIGITAL ADD-ONS: 3 Distinct Cards with Clean Inline Drawer Expansion (Bingäa-Style Architecture) */}
+            {/* 2. INDIVIDUAL DIGITAL ADD-ONS + COMIC-EXCLUSIVE PLANET CREATION CALLOUT */}
             <div className="space-y-3.5">
+              {/* Comic-First Informational Card (replaces standalone planet sales) */}
+              <div className="rounded-2xl bg-gradient-to-b from-[#0b1630] via-[#071124] to-[#040a18] border-2 border-amber-400/50 hover:border-amber-300/80 p-4 sm:p-5 shadow-[0_10px_30px_rgba(0,0,0,0.5),0_0_24px_rgba(245,158,11,0.14)] relative overflow-hidden group transition-all">
+                <div className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-amber-400/70 to-transparent pointer-events-none" />
+                <div
+                  className="absolute inset-0 bg-cover bg-center opacity-15 pointer-events-none scale-105 transition-opacity duration-500 group-hover:opacity-20"
+                  style={{ backgroundImage: `url(${akinoyaHeroBg})` }}
+                />
+                <div className="absolute inset-0 bg-gradient-to-b from-[#0b1630]/85 via-[#071124]/92 to-[#040a18] pointer-events-none" />
+
+                <div className="relative z-10 flex flex-col sm:flex-row sm:items-center gap-4">
+                  <div className="shrink-0 rounded-xl overflow-hidden shadow-[0_0_20px_rgba(245,158,11,0.25)] hidden sm:block">
+                    <img
+                      src={akinoyaHeroBg}
+                      alt="Äkinoya World Synthesis via Physical Bingäa Comic"
+                      className="w-36 md:w-40 lg:w-36 xl:w-44 h-auto aspect-[16/9] rounded-xl object-cover border border-amber-400/50 group-hover:scale-105 transition-transform duration-300"
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  </div>
+
+                  <div className="space-y-2 min-w-0 flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-[9px] sm:text-[9.5px] font-mono font-extrabold uppercase px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/50 tracking-wider">
+                        PHYSICAL COMIC EXCLUSIVE · NOT SOLD SEPARATELY
+                      </span>
+                    </div>
+
+                    <h4 className="text-sm sm:text-base font-display font-black text-white tracking-wide leading-snug">
+                      Catch your comic to create your world
+                    </h4>
+
+                    <p className="text-xs font-sans text-white/80 leading-relaxed">
+                      Get your comic to generate your planet and get access to your world through the QR code on the final page once delivered.
+                    </p>
+
+                    <a
+                      href="/#edition"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        handleComicClick();
+                      }}
+                      className="w-full mt-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-300 hover:from-amber-300 hover:to-yellow-200 text-black font-mono font-extrabold text-xs shadow-[0_0_18px_rgba(245,158,11,0.35)] transition-all cursor-pointer flex items-center justify-center gap-2 min-h-[44px] transform-gpu hover:scale-[1.01] active:scale-[0.99]"
+                    >
+                      <BookOpen className="w-3.5 h-3.5 text-black shrink-0" />
+                      <span>Catch your comic to create your world</span>
+                      <ArrowRight className="w-3.5 h-3.5 text-black shrink-0" />
+                    </a>
+                  </div>
+                </div>
+              </div>
+
               {ADDON_PRODUCTS.map((addon) => {
                 const isExpanded = expandedAddonId === addon.id;
                 const isComic = addon.id === 'comic-digital';
@@ -482,135 +503,8 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                     />
                     <div className="absolute inset-0 bg-gradient-to-b from-[#09152b]/90 via-[#061122]/95 to-[#040c1a] pointer-events-none" />
 
-                    {/* Card Content: Bingäa-Style Horizontal Flex / Grid (With Mobile-Only Responsive Stack for World Synthesis) */}
-                    {addon.id === 'world-synthesis' ? (
-                      <>
-                        {/* 1. Desktop & Tablet Layout (>= 768px): Completely Untouched */}
-                        <div className="synthesize-card-desktop-tablet relative z-10 flex flex-col sm:flex-row sm:items-center gap-3.5 sm:gap-4">
-                          <div className="flex items-center gap-3 xs:gap-3.5 sm:gap-4 flex-1 min-w-0">
-                            {/* Left Column: Fixed, prominent width full-bleed artwork */}
-                            <div className="shrink-0 rounded-xl overflow-hidden text-left shadow-[0_0_20px_rgba(56,189,248,0.25)]">
-                              <img
-                                src={addon.thumbnailImg}
-                                alt={addon.title}
-                                className="w-24 xs:w-28 sm:w-36 md:w-40 lg:w-36 xl:w-44 h-auto aspect-[16/9] rounded-xl object-cover border border-cyan-400/60 group-hover:scale-105 transition-transform duration-300"
-                                loading="lazy"
-                                decoding="async"
-                              />
-                            </div>
-
-                            {/* Right Column: Category Badge, Title, Subtitle, Dedicated Price Tag, and Desktop CTA Button */}
-                            <div className="space-y-1 sm:space-y-1.5 min-w-0 flex-1">
-                              <div className="flex items-center gap-1.5 sm:gap-2.5 flex-wrap">
-                                <span className="text-[9px] sm:text-[9.5px] font-mono font-extrabold uppercase px-1.5 sm:px-2 py-0.5 rounded-full bg-cyan-400/20 text-cyan-300 border border-cyan-400/40 tracking-wider">
-                                  {addon.category}
-                                </span>
-                              </div>
-
-                              <div className="space-y-0.5 sm:space-y-1">
-                                <h4 className="text-[13px] xs:text-[13.5px] sm:text-base font-display font-black text-white tracking-wide leading-tight sm:leading-snug group-hover:text-cyan-200 transition-colors">
-                                  {addon.title}
-                                </h4>
-                                <p className="text-[11px] sm:text-xs font-sans text-white/75 sm:text-white/70 leading-relaxed">
-                                  {addon.subtitle}
-                                </p>
-                              </div>
-
-                              <div className="flex flex-wrap items-baseline gap-2 pt-0.5">
-                                <span className="text-base sm:text-lg font-display font-black text-cyan-300 drop-shadow-[0_0_10px_rgba(56,189,248,0.4)] whitespace-nowrap inline-flex items-baseline gap-0.5 sm:gap-1">
-                                  <span>€</span>
-                                  <span>{addon.priceValue}</span>
-                                </span>
-                                <span className="text-[10px] sm:text-[11px] font-mono text-emerald-300/90">
-                                  Instant Digital Access • Incl. VAT
-                                </span>
-                              </div>
-
-                              <button
-                                type="button"
-                                onClick={() => toggleExpandAddon(addon.id)}
-                                className={`hidden sm:flex w-full mt-1 py-2 px-4 rounded-xl border font-mono font-extrabold text-xs transition-all cursor-pointer items-center justify-center gap-2 min-h-[38px] transform-gpu hover:scale-[1.01] ${
-                                  isExpanded
-                                    ? 'bg-cyan-500/25 border-cyan-400 text-cyan-200 shadow-[0_0_15px_rgba(56,189,248,0.35)]'
-                                    : 'bg-gradient-to-r from-cyan-950/70 via-[#0a1829] to-cyan-950/70 hover:from-cyan-900/80 hover:to-[#0c1f38] text-cyan-200 hover:text-white border-cyan-400/40 hover:border-cyan-300 shadow-[0_0_12px_rgba(56,189,248,0.2)]'
-                                }`}
-                              >
-                                <span>{isExpanded ? 'Hide Details' : 'Details & Synthesize World →'}</span>
-                                {isExpanded ? (
-                                  <ChevronUp className="w-3.5 h-3.5 shrink-0" />
-                                ) : (
-                                  <ChevronDown className="w-3.5 h-3.5 shrink-0" />
-                                )}
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* 2. Mobile & Tablet Responsive Stack (< 1024px): Enforced Vertical Column Direction & Centering */}
-                        <div className="synthesize-card-mobile-container relative z-10 flex flex-col items-center text-center w-full gap-3 py-1 box-border">
-                          {/* 1. Top Badge */}
-                          <div className="flex items-center justify-center w-full">
-                            <span className="text-[9.5px] sm:text-[10.5px] font-mono font-extrabold uppercase px-2.5 sm:px-3 py-1 rounded-full bg-cyan-400/20 text-cyan-300 border border-cyan-400/40 tracking-wider">
-                              {addon.category}
-                            </span>
-                          </div>
-
-                          {/* 2. Card Title */}
-                          <h4 className="text-base xs:text-lg sm:text-xl font-display font-black text-white tracking-wide leading-snug text-center group-hover:text-cyan-200 transition-colors px-1 whitespace-normal break-words">
-                            {addon.title}
-                          </h4>
-
-                          {/* 3. Full Description Paragraph */}
-                          <p className="text-xs sm:text-[13px] text-white/80 font-sans leading-relaxed text-center px-2 xs:px-4 sm:px-6 max-w-xl mx-auto">
-                            {addon.subtitle}
-                          </p>
-
-                          {/* 4. Thumbnail Image (akinoya_hero_bg-CiYAZVRx.jpg) */}
-                          <div className="w-full max-w-[280px] xs:max-w-[320px] sm:max-w-sm md:max-w-md aspect-[16/9] rounded-xl sm:rounded-2xl overflow-hidden border border-cyan-400/60 shadow-[0_0_20px_rgba(56,189,248,0.25)] my-1.5 mx-auto shrink-0">
-                            <img
-                              src={addon.thumbnailImg}
-                              alt={addon.title}
-                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                              loading="lazy"
-                              decoding="async"
-                            />
-                          </div>
-
-                          {/* 5. Price Tag */}
-                          <div className="flex flex-col items-center gap-0.5 pt-0.5">
-                            <span className="text-xl xs:text-2xl sm:text-3xl font-display font-black text-cyan-300 drop-shadow-[0_0_12px_rgba(56,189,248,0.45)] whitespace-nowrap inline-flex items-baseline gap-1">
-                              <span>€</span>
-                              <span>{addon.priceValue}</span>
-                            </span>
-                            <span className="text-[10px] sm:text-[11px] font-mono text-cyan-300/80 tracking-wide">
-                              Instant Digital Access • Incl. VAT
-                            </span>
-                          </div>
-
-                          {/* 6. Action CTA Button */}
-                          <button
-                            type="button"
-                            onClick={() => toggleExpandAddon(addon.id)}
-                            className={`w-full sm:max-w-md mx-auto mt-1 py-3 px-5 rounded-xl border font-mono font-extrabold text-xs sm:text-sm transition-all cursor-pointer flex items-center justify-center gap-2 min-h-[44px] active:scale-[0.99] shadow-[0_0_15px_rgba(56,189,248,0.25)] ${
-                              isExpanded
-                                ? 'bg-cyan-500/25 border-cyan-400 text-cyan-200 shadow-[0_0_15px_rgba(56,189,248,0.35)]'
-                                : 'bg-gradient-to-r from-cyan-950/80 via-[#0a1829] to-cyan-950/80 active:from-cyan-900 active:to-[#0c1f38] text-cyan-200 active:text-white border-cyan-400/40 active:border-cyan-300'
-                            }`}
-                          >
-                            <span>
-                              {isExpanded ? 'Hide Details' : 'Details & Synthesize World →'}
-                            </span>
-                            {isExpanded ? (
-                              <ChevronUp className="w-4 h-4 shrink-0" />
-                            ) : (
-                              <ChevronDown className="w-4 h-4 shrink-0" />
-                            )}
-                          </button>
-                        </div>
-                      </>
-                    ) : (
-                      /* Default Layout for Standard Addon Cards */
-                      <div className="relative z-10 flex flex-col sm:flex-row sm:items-center gap-3.5 sm:gap-4">
+                    {/* Default Layout for Standard Addon Cards */}
+                    <div className="relative z-10 flex flex-col sm:flex-row sm:items-center gap-3.5 sm:gap-4">
                         {/* Top Row on Mobile / Left Column on Desktop: Fixed Prominent Artwork Thumbnail */}
                         <div className="flex items-center gap-3 xs:gap-3.5 sm:gap-4 flex-1 min-w-0">
                           {/* Left Column: Fixed, prominent width full-bleed artwork */}
@@ -708,7 +602,6 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                           )}
                         </button>
                       </div>
-                    )}
 
                     {/* Inline Expandable Drawer: Clean, in-place, zero-modal popup */}
                     <AnimatePresence>
@@ -746,9 +639,7 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                                 Instant Access · Hub Delivery:
                               </strong>
                               <span>
-                                {addon.id === 'world-synthesis'
-                                  ? 'Instantly unlocked and securely stored in your Asset Vault inside the Hub upon purchase. Unlocks the 5-question personality wizard, 4K planetary render generation, 9:16 viral video trailer loop, and queue priority for the upcoming Monday batch deployment.'
-                                  : 'Instantly unlocked and securely stored in your Asset Vault inside the Hub upon purchase. Stream or download anytime across desktop, tablet, and mobile with zero expiration.'}
+                                Instantly unlocked and securely stored in your Asset Vault inside the Hub upon purchase. Stream or download anytime across desktop, tablet, and mobile with zero expiration.
                               </span>
                             </div>
                           </div>
@@ -760,9 +651,7 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                               <span>Smart Choice: Bundled with Member Pass</span>
                             </div>
                             <p className="text-white/70 font-sans text-[11.5px]">
-                              {addon.id === 'world-synthesis'
-                                ? 'Get this co-creation pass plus all 4 digital production packs, unreleased audio masters, and complete vault access bundled into the Annual Member Pass (€60 per year) at no extra cost.'
-                                : 'Get this pack plus all digital extras, stems, and complete vault access bundled into the Annual Member Pass (€60 per year) at a lower overall price.'}
+                              Get this pack plus all digital extras, stems, and complete vault access bundled into the Annual Member Pass (€60 per year) at a lower overall price.
                             </p>
                           </div>
 
@@ -797,9 +686,7 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                                     isPhysical: false,
                                     image: addon.thumbnailImg,
                                     allocationNotice:
-                                      addon.id === 'world-synthesis'
-                                        ? '5-Photo 4K Dossier · 9:16 Video Loop · Monday Batch Priority'
-                                        : addon.id === 'vocal'
+                                      addon.id === 'vocal'
                                         ? 'Instant Master Stems · 24-bit / 48kHz WAV'
                                         : addon.id === 'workflow' || addon.id === 'logic-visualizer'
                                         ? 'Complete Äkinoya Workflow · Blender Previs & Logic Pro Template'
@@ -825,9 +712,7 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                               }}
                               className="py-2.5 px-4 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-white font-mono text-xs cursor-pointer text-center min-h-[40px] whitespace-nowrap inline-flex items-center justify-center gap-1"
                             >
-                              <span>
-                                {addon.id === 'world-synthesis' ? 'Synthesize & Order (' : 'Order Pack Only ('}
-                              </span>
+                              <span>Order Pack Only (</span>
                               <span>€</span>
                               <span>{addon.priceValue})</span>
                             </button>
@@ -850,7 +735,7 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                 <Sparkles className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
                 <div className="text-[11.5px] sm:text-xs">
                   <strong className="text-white font-medium">Why buy separately? </strong>
-                  Get <strong className="text-amber-300">EVERYTHING</strong> unlocked instantly—including all 4 digital production packs, world synthesis, unreleased audio masters, visualizer workflows, and full vault access for just <strong className="text-white">€60 per year</strong> (Save €29.95+ on day one!).
+                  Get <strong className="text-amber-300">EVERYTHING</strong> digital unlocked instantly—including all digital production packs, unreleased audio masters, visualizer workflows, and full vault access for just <strong className="text-white">€60 per year</strong>.
                 </div>
               </div>
 
@@ -980,15 +865,6 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                     ✓
                   </span>
                   <span>
-                    <strong className="text-white">Synthesize &amp; Feature Your World</strong> (Custom planet co-creation, 4K render dossier, video trailer loop &amp; future cinematic visualizer co-creation feature slot included)
-                  </span>
-                </li>
-
-                <li className="flex items-start gap-2.5">
-                  <span className="w-4 h-4 rounded-full bg-amber-400/20 border border-amber-400/70 text-amber-300 flex items-center justify-center shrink-0 mt-0.5 text-[10px] font-black">
-                    ✓
-                  </span>
-                  <span>
                     <strong className="text-white">Vocal Acapella &amp; Remix Pack</strong> (Included in pass)
                   </span>
                 </li>
@@ -1071,7 +947,7 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
               </div>
 
               <div className="p-3 rounded-xl bg-white/[0.03] border border-white/5 text-[11px] font-sans text-amber-200/70 italic">
-                * All digital extras are fully all-inclusive (excluding physical shipping of the comic book).
+                * All digital extras are fully all-inclusive (physical Bingäa comic &amp; QR planet creation are exclusively unlocked with the physical comic at /#edition).
               </div>
             </div>
 

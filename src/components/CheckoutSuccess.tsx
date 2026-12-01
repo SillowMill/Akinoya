@@ -189,25 +189,12 @@ export const CheckoutSuccess: React.FC<CheckoutSuccessProps> = ({ onEnterPortal,
               </p>
             </div>
             <div className="pt-1 flex items-center gap-2.5 flex-wrap">
-              <button
-                type="button"
-                onClick={() => {
-                  try {
-                    sessionStorage.setItem('akinoya_start_mill', 'true');
-                  } catch {}
-                  window.location.href = '/contest';
-                }}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-400 hover:from-amber-300 hover:to-yellow-300 text-black font-mono font-bold text-xs transition-all shadow-[0_0_15px_rgba(245,158,11,0.4)] cursor-pointer"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>LAUNCH CREATION WIZARD</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
               <a
-                href="/assets"
+                href="/#my-world"
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-mono font-semibold text-xs transition-all border border-white/15 cursor-pointer"
               >
                 <span>VIEW IN MY ASSETS</span>
+                <ArrowRight className="w-3.5 h-3.5" />
               </a>
             </div>
           </div>
@@ -243,16 +230,16 @@ export const CheckoutSuccess: React.FC<CheckoutSuccessProps> = ({ onEnterPortal,
             <div className="flex items-center justify-between text-xs font-mono">
               <span className="flex items-center gap-2 font-bold text-cyan-300">
                 <ShieldCheck className="w-4 h-4 text-cyan-400" />
-                <span>DIGITAL OWNERSHIP CERTIFICATE</span>
+                <span>PHYSICAL COMIC &amp; EXCLUSIVE QR PLANET UNLOCK</span>
               </span>
               <span className="px-2 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-500/30 text-[9px] font-semibold">
-                AUTHENTICITY KEY
+                FINAL PAGE QR
               </span>
             </div>
             <p className="text-xs font-sans text-cyan-100/90 leading-relaxed">
               {isAuthenticated
-                ? "Your official Certificate of Authenticity has been bound to your active account profile."
-                : "Create an account to link your purchase to your official digital ownership certificate."}
+                ? "Your physical Bingäa comic order and Certificate of Authenticity are bound to your account. Once your comic arrives, scan the QR code on the final page and sign in with this account to unlock planet creation."
+                : "Create an account with your checkout email to link your purchase. Once your physical comic arrives, scan the QR code on the final page and sign in to unlock planet creation."}
             </p>
             {!isAuthenticated && (
               <div className="pt-1">

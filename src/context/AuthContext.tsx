@@ -581,8 +581,9 @@ const clearAllAuthSessionStorage = () => {
     sessionStorage.removeItem('akinoya_patron_name');
     sessionStorage.removeItem('akinoya_vip_route_active');
 
-    // Safe redirect / reset to public root URL (/)
-    if (window.location.pathname !== '/' || window.location.search) {
+    // Safe redirect / reset to public root URL (/), except when staying on /qr-synthesis-gate
+    const normalizedLogoutPath = window.location.pathname.toLowerCase().replace(/\/+$/, '');
+    if (normalizedLogoutPath !== '/qr-synthesis-gate' && (window.location.pathname !== '/' || window.location.search)) {
       window.history.replaceState({}, '', '/');
     }
     window.dispatchEvent(new CustomEvent('akinoya-auth-logout'));
@@ -1004,9 +1005,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const signInWithGoogle = async (): Promise<{ data?: any; error?: any }> => {
     soundManager.playTone(660, 0.08);
 
+    const normalizedOauthPath =
+      typeof window !== 'undefined'
+        ? window.location.pathname.toLowerCase().replace(/\/+$/, '')
+        : '';
     const redirectTo =
       typeof window !== 'undefined' && window.location.origin
-        ? `${window.location.origin}/`
+        ? normalizedOauthPath === '/qr-synthesis-gate'
+          ? `${window.location.origin}/qr-synthesis-gate`
+          : `${window.location.origin}/`
         : 'https://www.sillowmill.com/';
 
     if (isSupabaseConfigured) {

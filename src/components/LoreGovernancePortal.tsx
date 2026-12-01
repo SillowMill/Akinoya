@@ -171,15 +171,25 @@ export const LoreGovernancePortal: React.FC<LoreGovernancePortalProps> = ({
                 No worlds synthesized yet
               </h3>
               <p className="text-xs sm:text-sm font-sans text-white/60 leading-relaxed">
-                No worlds synthesized yet. Be the first creator to claim a world! Answer the 5 personality questions in the Mill Wizard to forge your cinematic trailer, unique verification story card, and 5-photo sci-fi dossier.
+                Get your comic to generate your planet. Planet creation is exclusively unlocked with the physical Bingäa comic — not sold separately. Get access to your world via the QR code on the last page of your physical comic.
               </p>
             </div>
             <a
-              href="/contest"
-              className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-400 hover:from-amber-300 hover:to-yellow-300 text-black font-mono font-bold text-xs shadow-[0_0_20px_rgba(245,158,11,0.35)] transition-all cursor-pointer"
+              href="/#edition"
+              onClick={(e) => {
+                e.preventDefault();
+                window.dispatchEvent(new CustomEvent('akinoya-navigate-edition'));
+                try {
+                  window.history.pushState({}, '', '/#edition');
+                  window.dispatchEvent(new PopStateEvent('popstate'));
+                } catch {
+                  window.location.assign('/#edition');
+                }
+              }}
+              className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-400 hover:from-amber-300 hover:to-yellow-300 text-black font-mono font-bold text-xs shadow-[0_0_20px_rgba(245,158,11,0.35)] transition-all cursor-pointer min-h-[44px]"
             >
               <Trophy className="w-4 h-4 text-black shrink-0" />
-              <span>CLAIM &amp; SYNTHESIZE A WORLD →</span>
+              <span>Catch your comic to create your world</span>
             </a>
           </div>
         ) : (

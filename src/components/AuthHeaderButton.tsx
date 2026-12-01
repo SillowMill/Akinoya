@@ -17,7 +17,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { soundManager } from '../utils/audio';
 import { getUserStatusConfig } from '../utils/statusPill';
-import { openClaimWorldModal } from '../utils/pioneer';
+import { navigateToComicEdition } from '../utils/pioneer';
 import { useIsBelowWidth } from '../utils/performance';
 import { AccountBillingModal } from './AccountBillingModal';
 
@@ -133,9 +133,8 @@ export const AuthHeaderButton: React.FC = () => {
   const handleClaimWorld = (e: React.MouseEvent | React.TouchEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    soundManager.playTone(540, 0.05);
-    openClaimWorldModal();
     setIsDropdownOpen(false);
+    navigateToComicEdition();
   };
 
   const handleCommunityNav = (e: React.MouseEvent | React.TouchEvent) => {
@@ -228,20 +227,18 @@ export const AuthHeaderButton: React.FC = () => {
         )}
       </div>
 
-      {/* Direct Synthesize Your World Modal Trigger */}
-      <button
-        type="button"
+      {/* Comic-First World Creation Funnel Trigger (/#edition) */}
+      <a
+        href="/#edition"
         onClick={handleClaimWorld}
-        className="w-full p-2.5 rounded-xl bg-amber-950/40 hover:bg-amber-950/60 active:bg-amber-900/80 border border-amber-500/30 text-amber-300 font-mono text-[11px] font-semibold transition-colors cursor-pointer flex items-center justify-between min-h-[48px] select-none"
+        className="w-full p-2.5 rounded-xl bg-amber-950/40 hover:bg-amber-950/60 active:bg-amber-900/80 border border-amber-500/30 text-amber-300 font-mono text-[11px] font-semibold transition-colors cursor-pointer flex items-center justify-between gap-2 min-h-[48px] select-none"
       >
-        <span className="flex items-center gap-2">
-          <Globe2 className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
-          <span>Synthesize Your World [€14.99]</span>
+        <span className="flex items-center gap-2 min-w-0">
+          <Globe2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+          <span className="leading-snug">Catch your comic to create your world</span>
         </span>
-        <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-amber-400 text-black font-extrabold uppercase shrink-0">
-          [PIONEER-2027]
-        </span>
-      </button>
+        <ChevronRight className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+      </a>
 
       {/* Account & Billing Settings (Stripe & Retention Flow) */}
       <button

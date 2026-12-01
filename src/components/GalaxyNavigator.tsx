@@ -1789,16 +1789,24 @@ export const GalaxyNavigator: React.FC<GalaxyNavigatorProps> = ({
 
         {/* Global Navigation Links */}
         <div className="flex items-center gap-2 shrink-0">
-          {onNavigateToContest && (
-            <button
-              type="button"
-              onClick={onNavigateToContest}
-              className="px-3 py-1.5 rounded-xl bg-amber-400/10 hover:bg-amber-400/20 border border-amber-400/30 text-amber-300 text-xs font-mono transition-colors cursor-pointer flex items-center gap-1.5 min-h-[40px]"
-            >
-              <Trophy className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">Contest Showcase</span>
-            </button>
-          )}
+          <a
+            href="/#edition"
+            onClick={(e) => {
+              e.preventDefault();
+              window.dispatchEvent(new CustomEvent('akinoya-navigate-edition'));
+              try {
+                window.history.pushState({}, '', '/#edition');
+                window.dispatchEvent(new PopStateEvent('popstate'));
+              } catch {
+                window.location.assign('/#edition');
+              }
+            }}
+            className="px-3 py-1.5 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/40 text-amber-300 text-xs font-mono font-bold transition-colors cursor-pointer flex items-center gap-1.5 min-h-[40px]"
+          >
+            <Trophy className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden md:inline">Catch your comic to create your world</span>
+            <span className="md:hidden">Catch Comic</span>
+          </a>
 
           {onNavigateToCommunity && (
             <button

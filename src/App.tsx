@@ -41,8 +41,8 @@ const KycVerification = React.lazy(() =>
 const CheckoutSuccess = React.lazy(() =>
   import('./components/CheckoutSuccess').then((m) => ({ default: m.CheckoutSuccess }))
 );
-const ClaimYourWorldModal = React.lazy(() =>
-  import('./components/ClaimYourWorldModal').then((m) => ({ default: m.ClaimYourWorldModal }))
+const QrSynthesisGate = React.lazy(() =>
+  import('./components/QrSynthesisGate').then((m) => ({ default: m.QrSynthesisGate }))
 );
 const MembershipGateModal = React.lazy(() =>
   import('./components/MembershipGateModal').then((m) => ({ default: m.MembershipGateModal }))
@@ -129,7 +129,6 @@ function prefetchFullSiteSecondaryViews() {
     const primaryTier = [
       () => import('./components/CommunityHub'),
       () => import('./components/GalaxyNavigator'),
-      () => import('./components/ClaimYourWorldModal'),
       () => import('./components/MembershipGateModal'),
       () => import('./components/SecureOrderCheckoutModal'),
     ];
@@ -186,6 +185,7 @@ import { hasAnyStoredCertificate } from './utils/certificate';
 import { soundManager } from './utils/audio';
 import { scrollToVisualizerHub } from './utils/scroll';
 import { checkIsInAppBrowser } from './utils/performance';
+import { navigateToComicEdition } from './utils/pioneer';
 
 export default function App() {
   const { user, profile, role, isAuthenticated, isVip, hasPendingVipInvitation, openAuthModal, isLoading } = useAuth();
@@ -228,6 +228,37 @@ export default function App() {
         hash === 'visualizers' ||
         sessionStorage.getItem('akinoya_portal_pass_subview') === 'hub';
 
+      const isEditionHash =
+        hash === 'edition' ||
+        hash === 'comic' ||
+        searchParams.get('tab') === 'edition';
+
+      const isPassHash =
+        hash === 'pass' ||
+        hash === 'pass-perks' ||
+        searchParams.get('tab') === 'pass' ||
+        searchParams.get('tab') === 'pass-perks';
+
+      if (isEditionHash) {
+        try {
+          localStorage.setItem('akinoya_public_unlocked', 'true');
+          sessionStorage.setItem('akinoya_public_unlocked', 'true');
+          sessionStorage.setItem('akinoya_portal_active_tab', 'edition');
+          sessionStorage.removeItem('akinoya_portal_pass_subview');
+        } catch {}
+        return true;
+      }
+
+      if (isPassHash) {
+        try {
+          localStorage.setItem('akinoya_public_unlocked', 'true');
+          sessionStorage.setItem('akinoya_public_unlocked', 'true');
+          sessionStorage.setItem('akinoya_portal_active_tab', 'pass');
+          sessionStorage.setItem('akinoya_portal_pass_subview', 'overview');
+        } catch {}
+        return true;
+      }
+
       if (isHub) {
         try {
           localStorage.setItem('akinoya_public_unlocked', 'true');
@@ -247,14 +278,26 @@ export default function App() {
   });
 
   // Intelligent Background Prefetching (Full Site Hydration):
-  // Preloads all secondary views the exact millisecond the app shell mounts
+  // Skipped on hidden /qr-synthesis-gate so initial FCP remains ultra-lightweight (< 1s)
   useEffect(() => {
+    if (
+      typeof window !== 'undefined' &&
+      window.location.pathname.toLowerCase().replace(/\/+$/, '') === '/qr-synthesis-gate'
+    ) {
+      return;
+    }
     prefetchFullSiteSecondaryViews();
   }, []);
 
-  // Listen to global logout event & reset state to public landing view
+  // Listen to global logout event & reset state to public landing view (except on /qr-synthesis-gate)
   useEffect(() => {
     const handleLogoutSync = () => {
+      const onQrGate =
+        typeof window !== 'undefined' &&
+        window.location.pathname.toLowerCase().replace(/\/+$/, '') === '/qr-synthesis-gate';
+      if (onQrGate) {
+        return;
+      }
       setPublicUnlocked(false);
       setViewMode('orbit');
       setRoute('home');
@@ -309,7 +352,6 @@ export default function App() {
 
   // VIP Sub-view inside /verify route: 'passport' (HUD Certificate) | 'portal' (Personalized VIP Unlocked Portal)
   const [vipSubView, setVipSubView] = useState<'passport' | 'portal'>('passport');
-  const [isClaimWorldOpen, setIsClaimWorldOpen] = useState<boolean>(false);
 
   const [creatorUsername, setCreatorUsername] = useState<string>(() => {
     if (typeof window !== 'undefined') {
@@ -322,9 +364,11 @@ export default function App() {
     return 'odi';
   });
 
-  const [route, setRoute] = useState<'home' | 'privacy' | 'licensing' | 'kyc' | 'success' | 'verify' | 'community' | 'creators' | 'contest' | 'galaxy'>(() => {
+  const [route, setRoute] = useState<'home' | 'privacy' | 'licensing' | 'kyc' | 'success' | 'verify' | 'community' | 'creators' | 'contest' | 'galaxy' | 'qr-synthesis-gate'>(() => {
     if (typeof window !== 'undefined') {
       const path = window.location.pathname.toLowerCase();
+      const normalizedPath = path.replace(/\/+$/, '');
+      if (normalizedPath === '/qr-synthesis-gate') return 'qr-synthesis-gate';
       const searchParams = new URLSearchParams(window.location.search);
       const isSupabaseAuth = Boolean(
         searchParams.get('type') ||
@@ -394,6 +438,11 @@ export default function App() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const path = window.location.pathname.toLowerCase();
+    const normalizedPath = path.replace(/\/+$/, '');
+    if (normalizedPath === '/qr-synthesis-gate') {
+      setRoute('qr-synthesis-gate');
+      return;
+    }
     const searchParams = new URLSearchParams(window.location.search);
     const isSupabaseAuth = Boolean(
       searchParams.get('type') ||
@@ -431,6 +480,11 @@ export default function App() {
   useEffect(() => {
     const handlePopState = () => {
       const path = window.location.pathname.toLowerCase();
+      const normalizedPath = path.replace(/\/+$/, '');
+      if (normalizedPath === '/qr-synthesis-gate') {
+        setRoute('qr-synthesis-gate');
+        return;
+      }
       const searchParams = new URLSearchParams(window.location.search);
       const isSupabaseAuth = Boolean(
         searchParams.get('type') ||
@@ -534,17 +588,31 @@ export default function App() {
     }
   }, [route, isUserVip]);
 
-  // Listen for global Claim World modal open requests
+  // Global comic-first funnel listeners: redirect any legacy claim-world or edition events directly to /#edition
   useEffect(() => {
-    const handleOpenClaim = () => {
-      setIsClaimWorldOpen(true);
+    const handleNavigateEdition = () => {
+      try {
+        localStorage.setItem('akinoya_public_unlocked', 'true');
+        sessionStorage.setItem('akinoya_public_unlocked', 'true');
+        sessionStorage.setItem('akinoya_portal_active_tab', 'edition');
+        sessionStorage.removeItem('akinoya_portal_pass_subview');
+      } catch {}
+      setPublicUnlocked(true);
+      setRoute('home');
     };
-    window.addEventListener('akinoya-open-claim-world', handleOpenClaim);
-    return () => window.removeEventListener('akinoya-open-claim-world', handleOpenClaim);
+    const handleLegacyOpenClaim = () => {
+      navigateToComicEdition();
+    };
+    window.addEventListener('akinoya-navigate-edition', handleNavigateEdition);
+    window.addEventListener('akinoya-open-claim-world', handleLegacyOpenClaim);
+    return () => {
+      window.removeEventListener('akinoya-navigate-edition', handleNavigateEdition);
+      window.removeEventListener('akinoya-open-claim-world', handleLegacyOpenClaim);
+    };
   }, []);
 
   const navigateTo = (
-    newRoute: 'home' | 'privacy' | 'licensing' | 'kyc' | 'success' | 'verify' | 'community' | 'creators' | 'contest' | 'galaxy',
+    newRoute: 'home' | 'privacy' | 'licensing' | 'kyc' | 'success' | 'verify' | 'community' | 'creators' | 'contest' | 'galaxy' | 'qr-synthesis-gate',
     path: string
   ) => {
     try {
@@ -701,6 +769,24 @@ export default function App() {
   const isCanvasUnlocked = route === 'verify' ? true : isSiteUnlocked;
   const isVipRoute = route === 'verify';
 
+  // Dedicated Hidden QR Synthesis Gate Route (/qr-synthesis-gate & /qr-synthesis-gate/)
+  // Ultra-lightweight shell: no heavy planet canvas, no video preload, no public navigation leakage
+  if (route === 'qr-synthesis-gate') {
+    return (
+      <ErrorBoundary>
+        <React.Suspense
+          fallback={
+            <div className="min-h-[100dvh] w-full bg-[#040712] text-white flex items-center justify-center p-4">
+              <div className="w-8 h-8 rounded-full border-2 border-cyan-400 border-t-transparent animate-spin" />
+            </div>
+          }
+        >
+          <QrSynthesisGate onNavigateHome={handleNavigateToPassperksHome} />
+        </React.Suspense>
+      </ErrorBoundary>
+    );
+  }
+
   return (
     <main className="app-shell relative min-h-[100dvh] w-full bg-[#050505] text-white flex flex-col justify-between selection:bg-cyan-500/30 selection:text-cyan-200">
       {/* Mobile In-App Browser (TikTok/Instagram) Recommendation Notice */}
@@ -737,7 +823,7 @@ export default function App() {
       {isSiteUnlocked && route !== 'galaxy' && (
         <PioneerCampaignBanner
           isUnlocked={isSiteUnlocked}
-          onOpenClaimModal={() => setIsClaimWorldOpen(true)}
+          onOpenClaimModal={navigateToComicEdition}
         />
       )}
 
@@ -991,13 +1077,6 @@ export default function App() {
 
       {/* Dynamic Modals (Code-Split via Suspense) */}
       <React.Suspense fallback={null}>
-        {isClaimWorldOpen && (
-          <ClaimYourWorldModal
-            isOpen={isClaimWorldOpen}
-            onClose={() => setIsClaimWorldOpen(false)}
-            onNavigateToContest={() => navigateTo('contest', '/contest')}
-          />
-        )}
         <MembershipGateModal />
         <SecureOrderCheckoutModal />
       </React.Suspense>
