@@ -815,6 +815,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 id: authUser.id,
                 email: authUser.email,
                 user_metadata: authUser.user_metadata,
+                app_metadata: authUser.app_metadata,
               })
             );
 
@@ -928,6 +929,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               id: authUser.id,
               email: authUser.email,
               user_metadata: authUser.user_metadata,
+              app_metadata: authUser.app_metadata,
             })
           );
 

@@ -155,38 +155,29 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
     }
   };
 
+  const openProductCheckout = (payload: CheckoutProductPayload) => {
+    if (onOpenCheckout) {
+      onOpenCheckout(payload);
+      return;
+    }
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('akinoya-open-checkout', { detail: payload }));
+    }
+  };
+
   const handleJoinPassClick = () => {
     soundManager.playTone(660, 0.08);
-    if (onOpenCheckout) {
-      onOpenCheckout({
-        id: 'membership',
-        title: 'Sillow Mill — Annual Pioneer Member Pass',
-        subtitle: 'Annual Pioneer Member Pass · All Digital Extras',
-        badge: 'ANNUAL ALL-INCLUSIVE PASS · €60/YR',
-        priceValue: '60.00',
-        isPhysical: true,
-        image: akinoyaPassCard,
-        allocationNotice: 'All Digital Production Packs, Vocal Stems & 4K Vault Included',
-        deliveryNotice: 'Instant Digital Access • Incl. VAT',
-      });
-      return;
-    }
-    if (!isAuthenticated) {
-      if (onOpenAuthModal) {
-        onOpenAuthModal();
-      } else {
-        openAuthModal(
-          'signup',
-          'Create your account to secure your purchases with our Never Lose Your Files guarantee.'
-        );
-      }
-      return;
-    }
-    if (onJoinMemberPass) {
-      onJoinMemberPass();
-    } else {
-      openMembershipGateModal();
-    }
+    openProductCheckout({
+      id: 'membership',
+      title: 'Sillow Mill — Annual Pioneer Member Pass',
+      subtitle: 'Annual Pioneer Member Pass · All Digital Extras',
+      badge: 'ANNUAL ALL-INCLUSIVE PASS · €60/YR',
+      priceValue: '60.00',
+      isPhysical: true,
+      image: akinoyaPassCard,
+      allocationNotice: 'All Digital Production Packs, Vocal Stems & 4K Vault Included',
+      deliveryNotice: 'Instant Digital Access • Incl. VAT',
+    });
   };
 
   const handleComicClick = () => {
@@ -657,39 +648,22 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                               type="button"
                               onClick={() => {
                                 soundManager.playTone(540, 0.05);
-                                if (onOpenCheckout) {
-                                  onOpenCheckout({
-                                    id: addon.id,
-                                    title: `Sillow Mill — ${addon.title}`,
-                                    subtitle: addon.subtitle,
-                                    badge: addon.badge,
-                                    priceValue: addon.priceValue,
-                                    isPhysical: false,
-                                    image: addon.thumbnailImg,
-                                    allocationNotice:
-                                      addon.id === 'vocal'
-                                        ? 'Instant Master Stems · 24-bit / 48kHz WAV'
-                                        : addon.id === 'workflow' || addon.id === 'logic-visualizer'
-                                        ? 'Complete Äkinoya Workflow · Blender Previs & Logic Pro Template'
-                                        : 'Pristine 4K Resolution · Web Reader + Offline PDF',
-                                    deliveryNotice: 'Instant Digital Access • Incl. VAT',
-                                  });
-                                  return;
-                                }
-                                if (!isAuthenticated) {
-                                  if (onOpenAuthModal) onOpenAuthModal();
-                                  else {
-                                    openAuthModal(
-                                      'signup',
-                                      'Create your account to secure your purchases with our Never Lose Your Files guarantee.'
-                                    );
-                                  }
-                                  return;
-                                }
-                                setReservationNotice(
-                                  `${addon.title} (€ ${addon.priceValue}) has been reserved and linked to your account with our 'Never Lose Your Files' guarantee. Complete download bundle unlocks instantly in your Vault.`
-                                );
-                                setTimeout(() => setReservationNotice(null), 6000);
+                                openProductCheckout({
+                                  id: addon.id,
+                                  title: `Sillow Mill — ${addon.title}`,
+                                  subtitle: addon.subtitle,
+                                  badge: addon.badge,
+                                  priceValue: addon.priceValue,
+                                  isPhysical: false,
+                                  image: addon.thumbnailImg,
+                                  allocationNotice:
+                                    addon.id === 'vocal'
+                                      ? 'Instant Master Stems · 24-bit / 48kHz WAV'
+                                      : addon.id === 'workflow' || addon.id === 'logic-visualizer'
+                                      ? 'Complete Äkinoya Workflow · Blender Previs & Logic Pro Template'
+                                      : 'Pristine 4K Resolution · Web Reader + Offline PDF',
+                                  deliveryNotice: 'Instant Digital Access • Incl. VAT',
+                                });
                               }}
                               className="py-2.5 px-4 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-white font-mono text-xs cursor-pointer text-center min-h-[40px] whitespace-nowrap inline-flex items-center justify-center gap-1"
                             >

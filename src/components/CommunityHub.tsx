@@ -53,6 +53,7 @@ import akinoyaVistaImg from '../assets/images/akinoya_twilight_world_17908526409
 import visualizerThumbnailImg from '../assets/images/visualizer_thumbnail.webp';
 import moodboardImg from '../assets/images/Mood.webp';
 import { BINGAA_PDF_URL, BINGAA_PDF_FILENAME, BINGAA_COVER_URL, BINGAA_COVER_FILENAME } from '../utils/certificate';
+import { triggerMemberPassCheckout } from '../utils/pioneer';
 import { useAuth } from '../context/AuthContext';
 import { AuthHeaderButton } from './AuthHeaderButton';
 import { SiteFooter } from './SiteFooter';
@@ -997,35 +998,9 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
       setUpgradeNotice('The Annual Member Pass (€60/year) officially launches on January 9, 2027.');
       return;
     }
-    setIsSubscribing(true);
-    soundManager.playTone(660, 0.08);
     setUpgradeNotice(null);
-
-    try {
-      const res = await fetch('/api/create-checkout-session', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          plan: 'membership',
-          product: 'community_membership',
-          customerName: patronName || 'Community Member',
-        }),
-      });
-
-      const data = await res.json().catch(() => ({}));
-      if (data?.url) {
-        window.location.href = data.url;
-        return;
-      }
-
-      if (data?.error) {
-        setUpgradeNotice(`Checkout Notice: ${data.error}`);
-      }
-    } catch {
-      setUpgradeNotice('Initializing Stripe subscription checkout...');
-    } finally {
-      setIsSubscribing(false);
-    }
+    setIsUpgradeModalOpen(false);
+    triggerMemberPassCheckout();
   };
 
   // Asset Vault Action Handler (Navigates internally to Drive Asset Vault)

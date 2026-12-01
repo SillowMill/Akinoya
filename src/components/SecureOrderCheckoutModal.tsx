@@ -80,12 +80,78 @@ export const getResolvedProductEmoji = (product: CheckoutProductInfo): string =>
   return '💎';
 };
 
+const PENDING_CHECKOUT_STORAGE_KEY = 'sillow_pending_checkout_product';
+const PENDING_CHECKOUT_TTL_MS = 30 * 60 * 1000;
+
+interface PendingCheckoutPayload {
+  product: CheckoutProductInfo;
+  savedAt: number;
+  returnHash?: string;
+}
+
+const clearPendingCheckout = () => {
+  if (typeof window === 'undefined') return;
+  try {
+    sessionStorage.removeItem(PENDING_CHECKOUT_STORAGE_KEY);
+    localStorage.removeItem(PENDING_CHECKOUT_STORAGE_KEY);
+  } catch {}
+};
+
+const consumePendingCheckout = (): PendingCheckoutPayload | null => {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw =
+      sessionStorage.getItem(PENDING_CHECKOUT_STORAGE_KEY) ||
+      localStorage.getItem(PENDING_CHECKOUT_STORAGE_KEY);
+    clearPendingCheckout();
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as PendingCheckoutPayload;
+    if (!parsed?.product?.id) return null;
+    if (typeof parsed.savedAt === 'number' && Date.now() - parsed.savedAt > PENDING_CHECKOUT_TTL_MS) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    clearPendingCheckout();
+    return null;
+  }
+};
+
+const GoogleLogoIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4 shrink-0' }) => (
+  <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
+    <path
+      fill="#4285F4"
+      d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+    />
+    <path
+      fill="#34A853"
+      d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+    />
+    <path
+      fill="#FBBC05"
+      d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
+    />
+    <path
+      fill="#EA4335"
+      d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
+    />
+  </svg>
+);
+
 export const SecureOrderCheckoutModal: React.FC<SecureOrderCheckoutModalProps> = ({
   isOpen: controlledIsOpen,
   onClose: controlledOnClose,
   product: controlledProduct,
 }) => {
-  const { user, profile, isAuthenticated, signUpWithEmail } = useAuth();
+  const {
+    user,
+    profile,
+    isAuthenticated,
+    isLoading: isAuthLoading,
+    signUpWithEmail,
+    signInWithGoogle,
+    openAuthModal,
+  } = useAuth();
 
   const [internalIsOpen, setInternalIsOpen] = useState(false);
   const isCheckoutOpen = controlledIsOpen !== undefined ? controlledIsOpen : internalIsOpen;
@@ -113,11 +179,85 @@ export const SecureOrderCheckoutModal: React.FC<SecureOrderCheckoutModalProps> =
   const [showCheckoutConfirmPassword, setShowCheckoutConfirmPassword] = useState(false);
   const [checkoutError, setCheckoutError] = useState("");
   const [isOrderProcessing, setIsOrderProcessing] = useState(false);
+  const [isGoogleAuthLoading, setIsGoogleAuthLoading] = useState(false);
+
+  const resolvedAuthEmail = (profile?.email || user?.email || '').trim().toLowerCase();
+  const resolvedAuthName = (
+    profile?.full_name ||
+    [profile?.first_name, profile?.last_name].filter(Boolean).join(' ') ||
+    user?.user_metadata?.full_name ||
+    user?.user_metadata?.name ||
+    [
+      user?.user_metadata?.first_name || user?.user_metadata?.given_name,
+      user?.user_metadata?.last_name || user?.user_metadata?.family_name,
+    ]
+      .filter(Boolean)
+      .join(' ') ||
+    (resolvedAuthEmail ? resolvedAuthEmail.split('@')[0] : '') ||
+    'Sillow Mill Member'
+  ).trim();
+
+  const isGoogleAccount = Boolean(
+    user?.app_metadata?.provider === 'google' ||
+    (Array.isArray(user?.app_metadata?.providers) && user.app_metadata.providers.includes('google')) ||
+    (Array.isArray(user?.identities) && user.identities.some((id: any) => id?.provider === 'google')) ||
+    String(user?.user_metadata?.iss || '').toLowerCase().includes('google') ||
+    String(profile?.avatar_url || user?.user_metadata?.avatar_url || '').toLowerCase().includes('googleusercontent.com')
+  );
 
   const isPasswordReady = Boolean(
     isAuthenticated ||
     (checkoutPassword.length >= 6 && checkoutPassword === checkoutConfirmPassword)
   );
+
+  const savePendingCheckoutForAuth = (prod: CheckoutProductInfo) => {
+    if (typeof window === 'undefined') return;
+    try {
+      const payload: PendingCheckoutPayload = {
+        product: { ...prod, isPhysical: isPhysicalProduct(prod) },
+        savedAt: Date.now(),
+        returnHash: window.location.hash || '',
+      };
+      const serialized = JSON.stringify(payload);
+      sessionStorage.setItem(PENDING_CHECKOUT_STORAGE_KEY, serialized);
+      localStorage.setItem(PENDING_CHECKOUT_STORAGE_KEY, serialized);
+
+      if (checkoutAddress.trim()) localStorage.setItem('sillow_checkout_address', checkoutAddress.trim());
+      if (checkoutCity.trim()) localStorage.setItem('sillow_checkout_city', checkoutCity.trim());
+      if (checkoutAptBus.trim()) localStorage.setItem('sillow_checkout_apt_bus', checkoutAptBus.trim());
+    } catch {}
+  };
+
+  const handleCheckoutGoogleSignIn = async () => {
+    setCheckoutError("");
+    setIsGoogleAuthLoading(true);
+    savePendingCheckoutForAuth(checkoutProduct);
+    try {
+      const res = await signInWithGoogle();
+      if (res?.error) {
+        clearPendingCheckout();
+        setCheckoutError(res.error.message || 'Could not start Google sign-in. Please try again.');
+        setIsGoogleAuthLoading(false);
+        soundManager.playError();
+      }
+    } catch (err: any) {
+      clearPendingCheckout();
+      setCheckoutError(err?.message || 'Could not start Google sign-in. Please try again.');
+      setIsGoogleAuthLoading(false);
+      soundManager.playError();
+    }
+  };
+
+  const handleExistingAccountSignIn = () => {
+    soundManager.playTone(580, 0.05);
+    savePendingCheckoutForAuth(checkoutProduct);
+    if (controlledOnClose) {
+      controlledOnClose();
+    } else {
+      setInternalIsOpen(false);
+    }
+    openAuthModal('signin');
+  };
 
   const handleOpenCheckout = (prod?: Partial<CheckoutProductInfo>) => {
     if (
@@ -152,17 +292,10 @@ export const SecureOrderCheckoutModal: React.FC<SecureOrderCheckoutModalProps> =
     const savedCity = (typeof window !== 'undefined' ? localStorage.getItem('sillow_checkout_city') : '') || '';
     const savedAptBus = (typeof window !== 'undefined' ? localStorage.getItem('sillow_checkout_apt_bus') : '') || '';
 
-    const uName = (
-      profile?.full_name ||
-      (user?.user_metadata?.first_name ? `${user.user_metadata.first_name} ${user.user_metadata?.last_name || ''}`.trim() : user?.user_metadata?.full_name) ||
-      ''
-    ).trim();
-    const uEmail = (profile?.email || user?.email || '').trim();
-
-    const finalEmail = uEmail || savedEmail;
+    const finalEmail = resolvedAuthEmail || savedEmail;
     if (finalEmail) setCheckoutEmail(finalEmail);
 
-    const finalName = uName || savedName;
+    const finalName = (isAuthenticated ? resolvedAuthName : '') || savedName;
     if (finalName) setCheckoutName(finalName);
 
     if (savedAddress) setCheckoutAddress(savedAddress);
@@ -171,12 +304,15 @@ export const SecureOrderCheckoutModal: React.FC<SecureOrderCheckoutModalProps> =
 
     setCheckoutError("");
     setIsOrderProcessing(false);
+    setIsGoogleAuthLoading(false);
     setInternalIsOpen(true);
     soundManager.playTone(660, 0.08);
   };
 
   const handleResetCheckout = () => {
+    clearPendingCheckout();
     setIsOrderProcessing(false);
+    setIsGoogleAuthLoading(false);
     setCheckoutError("");
     if (controlledOnClose) {
       controlledOnClose();
@@ -185,16 +321,38 @@ export const SecureOrderCheckoutModal: React.FC<SecureOrderCheckoutModalProps> =
     }
   };
 
+  // Keep signed-in account details synced and restore pending checkout automatically after Google OAuth / Sign-In
+  useEffect(() => {
+    if (isAuthenticated) {
+      if (resolvedAuthEmail) setCheckoutEmail(resolvedAuthEmail);
+      if (resolvedAuthName) setCheckoutName(resolvedAuthName);
+      setCheckoutPassword("");
+      setCheckoutConfirmPassword("");
+      setIsGoogleAuthLoading(false);
+
+      if (!isAuthLoading) {
+        const pending = consumePendingCheckout();
+        if (pending?.product) {
+          if (pending.returnHash === '#edition' && typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('akinoya-navigate-edition'));
+          }
+          handleOpenCheckout(pending.product);
+        }
+      }
+    }
+  }, [isAuthenticated, isAuthLoading, resolvedAuthEmail, resolvedAuthName]);
+
   // Global Checkout Open Listener (routes any member pass or add-on checkout request)
   useEffect(() => {
     const handleGlobalCheckout = (e: Event) => {
       const customEvent = e as CustomEvent<Partial<CheckoutProductInfo>>;
+      clearPendingCheckout();
       handleOpenCheckout(customEvent.detail);
     };
 
     window.addEventListener('akinoya-open-checkout', handleGlobalCheckout);
     return () => window.removeEventListener('akinoya-open-checkout', handleGlobalCheckout);
-  }, [user, profile]);
+  }, [user, profile, isAuthenticated, resolvedAuthEmail, resolvedAuthName]);
 
   // Sync controlled product if provided
   useEffect(() => {
@@ -265,24 +423,28 @@ export const SecureOrderCheckoutModal: React.FC<SecureOrderCheckoutModalProps> =
     soundManager.playTone(660, 0.1);
 
     try {
-      const sanitizedEmail = checkoutEmail.trim().toLowerCase();
-      const sanitizedName = checkoutName.trim();
+      const sanitizedEmail = (isAuthenticated ? resolvedAuthEmail || checkoutEmail : checkoutEmail).trim().toLowerCase();
+      const sanitizedName = (isAuthenticated ? resolvedAuthName || checkoutName || (sanitizedEmail ? sanitizedEmail.split('@')[0] : 'Collector') : checkoutName).trim();
       const sanitizedAddress = checkoutAddress.trim();
       const sanitizedAptBus = checkoutAptBus.trim();
       const sanitizedCity = checkoutCity.trim();
 
       if (!sanitizedEmail || !sanitizedEmail.includes('@')) {
         setIsOrderProcessing(false);
-        setCheckoutError('Please enter a valid email address.');
+        setCheckoutError(
+          isAuthenticated
+            ? 'Could not detect an email address on your signed-in account. Please sign in again or contact support.'
+            : 'Please enter a valid email address.'
+        );
         return;
       }
-      if (!sanitizedName) {
+      if (!isAuthenticated && !sanitizedName) {
         setIsOrderProcessing(false);
         setCheckoutError('Please enter your full name.');
         return;
       }
 
-      // Validate embedded password setup for automated account creation
+      // Validate embedded password setup for automated account creation (guests only)
       if (!isAuthenticated) {
         if (!checkoutPassword || checkoutPassword.length < 6) {
           setIsOrderProcessing(false);
@@ -361,6 +523,7 @@ export const SecureOrderCheckoutModal: React.FC<SecureOrderCheckoutModalProps> =
       }
 
       if (res.ok && data?.url) {
+        clearPendingCheckout();
         window.location.href = data.url;
         return;
       } else {
@@ -534,7 +697,9 @@ export const SecureOrderCheckoutModal: React.FC<SecureOrderCheckoutModalProps> =
                           NEVER LOSE YOUR FILES GUARANTEE
                         </span>
                         <span className="text-emerald-100/90 font-sans text-[11.5px] block leading-normal">
-                          By entering your details below and setting up your password, a free Sillow Mill account will automatically be created. Your purchased stems, comics, and assets will be instantly and permanently linked to your profile, accessible anytime via the Drive Asset Vault.
+                          {isAuthenticated
+                            ? 'Your purchased stems, comics, and assets will be instantly and permanently linked to your signed-in Sillow Mill account, accessible anytime via the Drive Asset Vault.'
+                            : 'Sign in with Google or set up your free Sillow Mill account below. Your purchased stems, comics, and assets will be instantly and permanently linked to your profile, accessible anytime via the Drive Asset Vault.'}
                         </span>
                       </div>
                     </div>
@@ -580,115 +745,195 @@ export const SecureOrderCheckoutModal: React.FC<SecureOrderCheckoutModalProps> =
 
                     {/* Checkout Form */}
                     <form onSubmit={handlePreOrderSubmit} className="space-y-3.5">
-                      {/* Contact Details */}
+                      {/* Account Section: Compact Signed-In Summary OR One-Click Google Sign-In + Account Setup */}
                       <div className="space-y-2.5">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          <div>
-                            <label className="text-[10px] font-mono uppercase text-white/50 block mb-1">
-                              FULL NAME <span className="text-cyan-400">*</span>
-                            </label>
-                            <input
-                              type="text"
-                              required
-                              autoComplete="name"
-                              value={checkoutName}
-                              onChange={(e) => setCheckoutName(e.target.value)}
-                              placeholder="Alex Thorne"
-                              className="w-full bg-black/80 border border-white/20 focus:border-cyan-400 rounded-xl px-3 py-2 text-base sm:text-xs text-white placeholder-white/30 outline-none font-mono"
-                            />
-                          </div>
-                          <div>
-                            <label className="text-[10px] font-mono uppercase text-white/50 block mb-1">
-                              EMAIL ADDRESS <span className="text-cyan-400">*</span>
-                            </label>
-                            <input
-                              type="text"
-                              required
-                              inputMode="email"
-                              autoComplete="email"
-                              value={checkoutEmail}
-                              onChange={(e) => setCheckoutEmail(e.target.value)}
-                              placeholder="alex@example.com"
-                              className="w-full bg-black/80 border border-white/20 focus:border-cyan-400 rounded-xl px-3 py-2 text-base sm:text-xs text-white placeholder-white/30 outline-none font-mono"
-                            />
-                          </div>
-                        </div>
+                        {isAuthenticated ? (
+                          <div className="p-3 sm:p-3.5 rounded-xl bg-cyan-950/40 border border-cyan-500/35 flex items-center justify-between gap-3 shadow-[0_0_18px_rgba(56,189,248,0.12)]">
+                            <div className="flex items-center gap-3 min-w-0">
+                              {isGoogleAccount ? (
+                                <div className="w-8 h-8 rounded-full bg-white flex items-center justify-center shrink-0 shadow-sm">
+                                  <GoogleLogoIcon className="w-4 h-4 shrink-0" />
+                                </div>
+                              ) : (
+                                <div className="w-8 h-8 rounded-full bg-cyan-500/20 border border-cyan-400/40 flex items-center justify-center shrink-0">
+                                  <CheckCircle2 className="w-4 h-4 text-cyan-300" />
+                                </div>
+                              )}
+                              <div className="min-w-0">
+                                <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
+                                  <span>{isGoogleAccount ? 'SIGNED IN WITH GOOGLE' : 'ACTIVE ACCOUNT LINKED'}</span>
+                                </div>
+                                <div className="text-xs sm:text-sm font-mono font-semibold text-white truncate">
+                                  {resolvedAuthEmail || resolvedAuthName}
+                                </div>
+                                {resolvedAuthName &&
+                                  resolvedAuthEmail &&
+                                  resolvedAuthName.toLowerCase() !== resolvedAuthEmail.toLowerCase() && (
+                                    <div className="text-[10.5px] font-sans text-white/60 truncate">
+                                      {resolvedAuthName}
+                                    </div>
+                                  )}
+                              </div>
+                            </div>
 
-                        {/* Embedded Password Setup for Automated Account Creation */}
-                        {!isAuthenticated ? (
-                          <div className="space-y-2 pt-1 border-t border-white/10 mt-1">
+                            <span className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-[10px] font-mono font-semibold text-emerald-300">
+                              <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0" />
+                              <span>Vault Sync</span>
+                            </span>
+                          </div>
+                        ) : (
+                          <>
+                            {/* One-Click Sign in with Google inside Checkout (Products & Add-Ons) */}
+                            <div className="space-y-2">
+                              <button
+                                type="button"
+                                onClick={handleCheckoutGoogleSignIn}
+                                disabled={isGoogleAuthLoading || isOrderProcessing}
+                                className="w-full min-h-[48px] px-4 py-2.5 rounded-xl bg-white hover:bg-slate-100 active:bg-slate-200 disabled:opacity-60 disabled:cursor-not-allowed text-black font-sans font-semibold text-xs sm:text-sm flex items-center justify-center gap-3 transition-all cursor-pointer shadow-[0_0_20px_rgba(255,255,255,0.14)] hover:scale-[1.01] active:scale-[0.99] border border-white/20 touch-manipulation select-none"
+                              >
+                                {isGoogleAuthLoading ? (
+                                  <>
+                                    <div className="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin shrink-0" />
+                                    <span>Connecting to Google...</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <GoogleLogoIcon className="w-4 h-4 shrink-0" />
+                                    <span>Sign in with Google</span>
+                                  </>
+                                )}
+                              </button>
+
+                              <div className="flex flex-wrap items-center justify-between gap-2 px-0.5 text-[10.5px] font-mono">
+                                <span className="text-white/55">
+                                  {checkoutProduct.isPhysical
+                                    ? 'Skip passwords — link Google, then add your shipping address.'
+                                    : 'Skip all fields — link Google and continue straight to payment.'}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={handleExistingAccountSignIn}
+                                  disabled={isGoogleAuthLoading || isOrderProcessing}
+                                  className="text-cyan-300 hover:text-cyan-200 underline underline-offset-2 cursor-pointer shrink-0"
+                                >
+                                  Already have an account? Sign in
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* Minimalist Divider */}
+                            <div className="relative flex items-center justify-center py-1">
+                              <div className="absolute inset-0 flex items-center">
+                                <div className="w-full border-t border-white/10" />
+                              </div>
+                              <span className="relative px-3 bg-[#070b12] text-[10px] font-mono tracking-wider text-white/40 uppercase">
+                                OR CONTINUE WITH EMAIL &amp; PASSWORD
+                              </span>
+                            </div>
+
+                            {/* Guest Name & Email Inputs */}
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                               <div>
                                 <label className="text-[10px] font-mono uppercase text-white/50 block mb-1">
-                                  ACCOUNT PASSWORD <span className="text-cyan-400">*</span>
+                                  FULL NAME <span className="text-cyan-400">*</span>
                                 </label>
-                                <div className="relative flex items-center">
-                                  <input
-                                    type={showCheckoutPassword ? 'text' : 'password'}
-                                    required
-                                    minLength={6}
-                                    value={checkoutPassword}
-                                    onChange={(e) => setCheckoutPassword(e.target.value)}
-                                    placeholder="Min. 6 characters"
-                                    className="w-full bg-black/80 border border-white/20 focus:border-cyan-400 rounded-xl pl-3 pr-9 py-2 text-base sm:text-xs text-white placeholder-white/30 outline-none font-mono"
-                                  />
-                                  <button
-                                    type="button"
-                                    onClick={() => setShowCheckoutPassword(!showCheckoutPassword)}
-                                    className="absolute right-2.5 text-white/40 hover:text-white p-1 cursor-pointer"
-                                    aria-label={showCheckoutPassword ? 'Hide password' : 'Show password'}
-                                  >
-                                    {showCheckoutPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                                  </button>
-                                </div>
+                                <input
+                                  type="text"
+                                  required
+                                  autoComplete="name"
+                                  value={checkoutName}
+                                  onChange={(e) => setCheckoutName(e.target.value)}
+                                  placeholder="Alex Thorne"
+                                  className="w-full bg-black/80 border border-white/20 focus:border-cyan-400 rounded-xl px-3 py-2 text-base sm:text-xs text-white placeholder-white/30 outline-none font-mono"
+                                />
                               </div>
-
                               <div>
                                 <label className="text-[10px] font-mono uppercase text-white/50 block mb-1">
-                                  CONFIRM PASSWORD <span className="text-cyan-400">*</span>
+                                  EMAIL ADDRESS <span className="text-cyan-400">*</span>
                                 </label>
-                                <div className="relative flex items-center">
-                                  <input
-                                    type={showCheckoutConfirmPassword ? 'text' : 'password'}
-                                    required
-                                    minLength={6}
-                                    value={checkoutConfirmPassword}
-                                    onChange={(e) => setCheckoutConfirmPassword(e.target.value)}
-                                    placeholder="Repeat password"
-                                    className="w-full bg-black/80 border border-white/20 focus:border-cyan-400 rounded-xl pl-3 pr-9 py-2 text-base sm:text-xs text-white placeholder-white/30 outline-none font-mono"
-                                  />
-                                  <button
-                                    type="button"
-                                    onClick={() => setShowCheckoutConfirmPassword(!showCheckoutConfirmPassword)}
-                                    className="absolute right-2.5 text-white/40 hover:text-white p-1 cursor-pointer"
-                                    aria-label={showCheckoutConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
-                                  >
-                                    {showCheckoutConfirmPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                                  </button>
+                                <input
+                                  type="text"
+                                  required
+                                  inputMode="email"
+                                  autoComplete="email"
+                                  value={checkoutEmail}
+                                  onChange={(e) => setCheckoutEmail(e.target.value)}
+                                  placeholder="alex@example.com"
+                                  className="w-full bg-black/80 border border-white/20 focus:border-cyan-400 rounded-xl px-3 py-2 text-base sm:text-xs text-white placeholder-white/30 outline-none font-mono"
+                                />
+                              </div>
+                            </div>
+
+                            {/* Embedded Password Setup for Automated Account Creation */}
+                            <div className="space-y-2 pt-1 border-t border-white/10 mt-1">
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <div>
+                                  <label className="text-[10px] font-mono uppercase text-white/50 block mb-1">
+                                    ACCOUNT PASSWORD <span className="text-cyan-400">*</span>
+                                  </label>
+                                  <div className="relative flex items-center">
+                                    <input
+                                      type={showCheckoutPassword ? 'text' : 'password'}
+                                      required
+                                      minLength={6}
+                                      value={checkoutPassword}
+                                      onChange={(e) => setCheckoutPassword(e.target.value)}
+                                      placeholder="Min. 6 characters"
+                                      className="w-full bg-black/80 border border-white/20 focus:border-cyan-400 rounded-xl pl-3 pr-9 py-2 text-base sm:text-xs text-white placeholder-white/30 outline-none font-mono"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => setShowCheckoutPassword(!showCheckoutPassword)}
+                                      className="absolute right-2.5 text-white/40 hover:text-white p-1 cursor-pointer"
+                                      aria-label={showCheckoutPassword ? 'Hide password' : 'Show password'}
+                                    >
+                                      {showCheckoutPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                                    </button>
+                                  </div>
+                                </div>
+
+                                <div>
+                                  <label className="text-[10px] font-mono uppercase text-white/50 block mb-1">
+                                    CONFIRM PASSWORD <span className="text-cyan-400">*</span>
+                                  </label>
+                                  <div className="relative flex items-center">
+                                    <input
+                                      type={showCheckoutConfirmPassword ? 'text' : 'password'}
+                                      required
+                                      minLength={6}
+                                      value={checkoutConfirmPassword}
+                                      onChange={(e) => setCheckoutConfirmPassword(e.target.value)}
+                                      placeholder="Repeat password"
+                                      className="w-full bg-black/80 border border-white/20 focus:border-cyan-400 rounded-xl pl-3 pr-9 py-2 text-base sm:text-xs text-white placeholder-white/30 outline-none font-mono"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => setShowCheckoutConfirmPassword(!showCheckoutConfirmPassword)}
+                                      className="absolute right-2.5 text-white/40 hover:text-white p-1 cursor-pointer"
+                                      aria-label={showCheckoutConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                                    >
+                                      {showCheckoutConfirmPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+
+                              {/* Real-time UX Password Validation Checklist */}
+                              <div className="flex flex-wrap items-center gap-3 text-[10px] font-mono px-0.5">
+                                <div className={`flex items-center gap-1.5 transition-colors ${checkoutPassword.length >= 6 ? 'text-emerald-400 font-bold' : 'text-white/40'}`}>
+                                  {checkoutPassword.length >= 6 ? <CheckCircle2 className="w-3 h-3 text-emerald-400" /> : <span className="w-1.5 h-1.5 rounded-full bg-white/30" />}
+                                  <span>At least 6 characters</span>
+                                </div>
+                                <div className={`flex items-center gap-1.5 transition-colors ${checkoutPassword && checkoutPassword === checkoutConfirmPassword ? 'text-emerald-400 font-bold' : checkoutConfirmPassword ? 'text-rose-400 font-medium' : 'text-white/40'}`}>
+                                  {checkoutPassword && checkoutPassword === checkoutConfirmPassword ? <CheckCircle2 className="w-3 h-3 text-emerald-400" /> : <span className="w-1.5 h-1.5 rounded-full bg-white/30" />}
+                                  <span>Passwords match</span>
                                 </div>
                               </div>
                             </div>
-
-                            {/* Real-time UX Password Validation Checklist */}
-                            <div className="flex flex-wrap items-center gap-3 text-[10px] font-mono px-0.5">
-                              <div className={`flex items-center gap-1.5 transition-colors ${checkoutPassword.length >= 6 ? 'text-emerald-400 font-bold' : 'text-white/40'}`}>
-                                {checkoutPassword.length >= 6 ? <CheckCircle2 className="w-3 h-3 text-emerald-400" /> : <span className="w-1.5 h-1.5 rounded-full bg-white/30" />}
-                                <span>At least 6 characters</span>
-                              </div>
-                              <div className={`flex items-center gap-1.5 transition-colors ${checkoutPassword && checkoutPassword === checkoutConfirmPassword ? 'text-emerald-400 font-bold' : checkoutConfirmPassword ? 'text-rose-400 font-medium' : 'text-white/40'}`}>
-                                {checkoutPassword && checkoutPassword === checkoutConfirmPassword ? <CheckCircle2 className="w-3 h-3 text-emerald-400" /> : <span className="w-1.5 h-1.5 rounded-full bg-white/30" />}
-                                <span>Passwords match</span>
-                              </div>
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="p-2.5 rounded-xl bg-cyan-950/40 border border-cyan-500/30 flex items-center gap-2 text-xs font-mono text-cyan-200 mt-1">
-                            <CheckCircle2 className="w-4 h-4 text-cyan-400 shrink-0" />
-                            <span className="truncate">Active Account Linked: <strong className="text-white">{user?.email}</strong> (Vault sync active)</span>
-                          </div>
+                          </>
                         )}
 
-                        {/* Physical Shipping Fields (Strictly for Physical Deliveries: Annual Member Pass €60 & Physical Bingäa Hardcover Print €14.99) */}
+                        {/* Physical Shipping Fields (Strictly for Physical Deliveries: Annual Member Pass €60 & Physical Bingäa Print) */}
                         {checkoutProduct.isPhysical ? (
                           <div className="space-y-2.5 pt-2 border-t border-white/10">
                             <div className="text-[10px] font-mono text-cyan-300 uppercase tracking-wider font-semibold flex items-center gap-1.5">
@@ -765,7 +1010,7 @@ export const SecureOrderCheckoutModal: React.FC<SecureOrderCheckoutModalProps> =
                       {/* Submit Action Button */}
                       <button
                         type="submit"
-                        disabled={isOrderProcessing || !isPasswordReady}
+                        disabled={isOrderProcessing || isGoogleAuthLoading || !isPasswordReady}
                         className="w-full py-3.5 px-4 rounded-xl text-xs sm:text-sm font-mono font-semibold bg-cyan-500 hover:bg-cyan-400 disabled:bg-cyan-950/60 disabled:border disabled:border-cyan-500/20 disabled:text-white/30 disabled:cursor-not-allowed text-black transition-all cursor-pointer shadow-[0_0_20px_rgba(56,189,248,0.3)] flex items-center justify-center gap-2 mt-2"
                       >
                         {isOrderProcessing ? (
