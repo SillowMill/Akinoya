@@ -20,15 +20,19 @@ import {
   AlertCircle,
   ExternalLink,
   Play,
+  Lock,
+  ShieldCheck,
+  BadgeCheck,
+  Wallet,
 } from 'lucide-react';
 import { soundManager } from '../utils/audio';
 import { useAuth } from '../context/AuthContext';
 import akinoyaHeroBg from '../assets/images/akinoya_hero_bg.webp';
 
 export type ServicePackageOption =
-  | 'World-Building & Visual Direction'
-  | 'AI-Assisted Release Content Engine'
-  | 'Complete Visual Release Production'
+  | 'World-Building & Visual Direction (From €450)'
+  | 'Release Content Engine (From €850)'
+  | 'Complete Visual Release Production (From €1,950)'
   | 'Custom Inquiry';
 
 export type TimelineOption = 'Flexible' | 'Within 1 month' | '1–3 months' | 'Urgent';
@@ -36,12 +40,23 @@ export type TimelineOption = 'Flexible' | 'Within 1 month' | '1–3 months' | 'U
 interface ServiceTier {
   id: string;
   badge: string;
-  title: Exclude<ServicePackageOption, 'Custom Inquiry'>;
+  topPill?: string;
+  title: string;
+  priceAmount: string;
+  priceTerm: string;
+  packageValue: Exclude<ServicePackageOption, 'Custom Inquiry'>;
   description: string;
   bullets: string[];
   ctaLabel: string;
-  featured?: boolean;
+  popular?: boolean;
   icon: 'compass' | 'layers' | 'film';
+}
+
+interface TrustItem {
+  id: string;
+  title: string;
+  description: string;
+  icon: 'lock' | 'shield' | 'badge' | 'wallet';
 }
 
 const STUDIO_EMAIL = 'Odi@sillowmill.com';
@@ -51,55 +66,116 @@ const SERVICE_TIERS: ServiceTier[] = [
     id: 'direction',
     badge: 'PHASE 01 • DIRECTION',
     title: 'World-Building & Visual Direction',
+    priceAmount: 'From €450',
+    priceTerm: 'One-Off Blueprint',
+    packageValue: 'World-Building & Visual Direction (From €450)',
     description:
       'Complete creative direction for your release or brand. Includes visual identity, character consistency sheets, storyline arc, and a structured rollout blueprint across long-form and short-form formats.',
     bullets: [
       'Visual Universe & Style Bible',
       'Character & Environment Reference Sheets',
       'Track-by-Track Storyline & Transition Map',
-      'Multi-Format Content Rollout Plan',
+      '100% Credited Toward Full Production if You Upgrade',
     ],
     ctaLabel: 'Select Blueprint',
     icon: 'compass',
   },
   {
     id: 'content-engine',
+    topPill: 'MOST POPULAR FOR RELEASES',
     badge: 'PHASE 02 • SHORT-FORM & LYRICS',
-    title: 'AI-Assisted Release Content Engine',
+    title: 'Release Content Engine',
+    priceAmount: 'From €850',
+    priceTerm: 'Per Release Batch',
+    packageValue: 'Release Content Engine (From €850)',
     description:
-      'High-consistency short-form reels, animated lyric videos, and atmospheric loops engineered for tight pacing, locked character identity, and maximum production efficiency.',
+      'High-consistency short-form reels, animated lyric videos, and atmospheric loops engineered for tight pacing, locked character identity, and zero hidden credit fees.',
     bullets: [
-      '30–60+ Character-Locked Short-Form Reels',
+      '30+ Character-Locked Short-Form Reels',
       'Custom Animated Lyric Visuals',
-      'Clean Loop & Environment Packs',
-      'Full Quality Control & Production Management',
+      '2 Dedicated Revision Rounds Included',
+      'All-In Production & Quality Management',
     ],
     ctaLabel: 'Select Content Engine',
+    popular: true,
     icon: 'layers',
   },
   {
     id: 'full-release',
     badge: 'FULL ECOSYSTEM • END-TO-END',
     title: 'Complete Visual Release Production',
+    priceAmount: 'From €1,950',
+    priceTerm: '50/50 Milestone Split',
+    packageValue: 'Complete Visual Release Production (From €1,950)',
     description:
       'End-to-end creative direction and executive production—combining continuous cinematic visualizers, seamless track-to-track transitions, and a full short-form launch batch.',
     bullets: [
       'Continuous Long-Form Visualizer Sequence',
       'Full Short-Form & Lyric Video Ecosystem',
       'Audio/Visual Sync & Aspect-Ratio Direction',
-      'Dedicated Production Team Coordination',
+      '50% Upfront / 50% on Final Delivery',
     ],
-    ctaLabel: 'Select Full Release',
-    featured: true,
+    ctaLabel: 'Book Full Release',
     icon: 'film',
   },
 ];
 
-const PACKAGE_OPTIONS: ServicePackageOption[] = [
-  'World-Building & Visual Direction',
-  'AI-Assisted Release Content Engine',
-  'Complete Visual Release Production',
-  'Custom Inquiry',
+const ARTIST_TRUST_ITEMS: TrustItem[] = [
+  {
+    id: 'confidential',
+    title: '100% Unreleased-Safe & Confidential',
+    description:
+      'Your demos, lyrics, and concepts stay strictly private (NDA available on request) and are never shared or reused.',
+    icon: 'lock',
+  },
+  {
+    id: 'ownership',
+    title: '100% Artist Ownership',
+    description:
+      'Full commercial rights to all delivered visualizers, reels, and world assets across YouTube, Spotify, and socials.',
+    icon: 'shield',
+  },
+  {
+    id: 'transparent-pricing',
+    title: 'Transparent, All-In Pricing',
+    description:
+      'No surprise render charges or hidden credit fees—every milestone and revision round is agreed upfront.',
+    icon: 'badge',
+  },
+  {
+    id: 'payment-split',
+    title: 'Fair 50/50 Payment Split',
+    description:
+      'Start production with 50% upfront and pay the remaining 50% only when your final masters are ready.',
+    icon: 'wallet',
+  },
+];
+
+const PACKAGE_OPTIONS: Array<{
+  value: ServicePackageOption;
+  label: string;
+  priceTag: string;
+}> = [
+  {
+    value: 'World-Building & Visual Direction (From €450)',
+    label: 'World-Building & Visual Direction',
+    priceTag: 'From €450',
+  },
+  {
+    value: 'Release Content Engine (From €850)',
+    label: 'Release Content Engine',
+    priceTag: 'From €850',
+  },
+  {
+    value: 'Complete Visual Release Production (From €1,950)',
+    label: 'Complete Visual Release Production',
+    priceTag: 'From €1,950',
+  },
+  {
+    value: 'Custom Inquiry',
+    label: 'Custom Inquiry',
+    priceTag: 'Tailored Scope',
+  },
 ];
 
 const TIMELINE_OPTIONS: TimelineOption[] = ['Flexible', 'Within 1 month', '1–3 months', 'Urgent'];
@@ -118,7 +194,7 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
   const [name, setName] = useState<string>('');
   const [email, setEmail] = useState<string>('');
   const [selectedPackage, setSelectedPackage] = useState<ServicePackageOption>(
-    'Complete Visual Release Production'
+    'Release Content Engine (From €850)'
   );
   const [timeline, setTimeline] = useState<TimelineOption>('Flexible');
   const [description, setDescription] = useState<string>('');
@@ -334,11 +410,18 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
     }
   };
 
-  const renderTierIcon = (icon: ServiceTier['icon'], featured?: boolean) => {
-    const colorClass = featured ? 'text-amber-300' : 'text-cyan-300';
+  const renderTierIcon = (icon: ServiceTier['icon'], highlight?: boolean) => {
+    const colorClass = highlight ? 'text-amber-300' : 'text-cyan-300';
     if (icon === 'compass') return <Compass className={`w-4 h-4 ${colorClass} shrink-0`} />;
     if (icon === 'layers') return <Layers className={`w-4 h-4 ${colorClass} shrink-0`} />;
     return <Film className={`w-4 h-4 ${colorClass} shrink-0`} />;
+  };
+
+  const renderTrustIcon = (icon: TrustItem['icon']) => {
+    if (icon === 'lock') return <Lock className="w-4 h-4 text-cyan-300 shrink-0" />;
+    if (icon === 'shield') return <ShieldCheck className="w-4 h-4 text-emerald-300 shrink-0" />;
+    if (icon === 'badge') return <BadgeCheck className="w-4 h-4 text-amber-300 shrink-0" />;
+    return <Wallet className="w-4 h-4 text-sky-300 shrink-0" />;
   };
 
   return (
@@ -491,22 +574,23 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
             </p>
           </div>
 
-          {/* Equal-height responsive grid: 1-col mobile, balanced 2-col tablet (featured spans full row), 3-col desktop */}
+          {/* Equal-height responsive grid: 1-col mobile, balanced 2-col tablet (3rd spans full row), 3-col desktop */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 lg:gap-6 items-stretch">
-            {SERVICE_TIERS.map((tier) => {
-              const isSelected = selectedPackage === tier.title;
-              const isFeatured = Boolean(tier.featured);
+            {SERVICE_TIERS.map((tier, idx) => {
+              const isSelected = selectedPackage === tier.packageValue;
+              const isPopular = Boolean(tier.popular);
+              const isThirdTabletSpan = idx === 2;
 
               return (
                 <article
                   key={tier.id}
                   className={`relative flex flex-col justify-between h-full rounded-2xl p-5 sm:p-6 lg:p-7 overflow-hidden transition-colors ${
-                    isFeatured ? 'md:col-span-2 lg:col-span-1' : ''
+                    isThirdTabletSpan ? 'md:col-span-2 lg:col-span-1' : ''
                   } ${
                     isSelected
                       ? 'bg-gradient-to-b from-[#0b162d] via-[#071022] to-[#050a16] border-2 border-amber-400/75 shadow-[0_16px_44px_rgba(0,0,0,0.65),0_0_28px_rgba(251,191,36,0.16)]'
-                      : isFeatured
-                      ? 'bg-gradient-to-b from-[#0a1428] via-[#070f20] to-[#050915] border border-amber-400/40 hover:border-amber-300/70 shadow-[0_14px_40px_rgba(0,0,0,0.55),0_0_22px_rgba(251,191,36,0.1)]'
+                      : isPopular
+                      ? 'bg-gradient-to-b from-[#0a152b] via-[#070f21] to-[#050a16] border border-amber-400/45 hover:border-amber-300/75 shadow-[0_14px_42px_rgba(0,0,0,0.58),0_0_24px_rgba(251,191,36,0.12)]'
                       : 'bg-gradient-to-b from-[#081020] via-[#060c19] to-[#040812] border border-cyan-500/25 hover:border-cyan-400/55 shadow-[0_14px_38px_rgba(0,0,0,0.55)]'
                   }`}
                 >
@@ -514,23 +598,33 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
                   <div
                     aria-hidden="true"
                     className={`absolute inset-x-8 top-0 h-px pointer-events-none ${
-                      isFeatured || isSelected
-                        ? 'bg-gradient-to-r from-transparent via-amber-300/80 to-transparent'
+                      isPopular || isSelected
+                        ? 'bg-gradient-to-r from-transparent via-amber-300/85 to-transparent'
                         : 'bg-gradient-to-r from-transparent via-cyan-400/60 to-transparent'
                     }`}
                   />
 
-                  <div className="space-y-5">
-                    {/* Top Row: Phase Badge + Selected Indicator */}
+                  <div className="space-y-4">
+                    {/* Optional Subtle Popular Top Pill (Card 2) */}
+                    {tier.topPill && (
+                      <div className="flex items-center">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/50 text-amber-200 font-mono text-[9px] font-extrabold uppercase tracking-[0.14em]">
+                          <Sparkles className="w-2.5 h-2.5 text-amber-300 shrink-0" />
+                          <span>{tier.topPill}</span>
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Phase Badge + Selected Indicator */}
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span
                         className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-mono text-[9.5px] font-extrabold uppercase tracking-wider whitespace-nowrap ${
-                          isFeatured
-                            ? 'bg-amber-400/15 text-amber-200 border border-amber-400/40'
+                          isPopular
+                            ? 'bg-amber-400/12 text-amber-200 border border-amber-400/35'
                             : 'bg-cyan-950/80 text-cyan-200 border border-cyan-400/35'
                         }`}
                       >
-                        {renderTierIcon(tier.icon, isFeatured)}
+                        {renderTierIcon(tier.icon, isPopular)}
                         <span>{tier.badge}</span>
                       </span>
 
@@ -542,35 +636,60 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
                       )}
                     </div>
 
-                    {/* Title & Description */}
+                    {/* Title, Artist-First Price Tag & Description */}
                     <div className="space-y-2.5">
                       <h3 className="text-lg sm:text-xl font-display font-extrabold text-white leading-snug tracking-tight">
                         {tier.title}
                       </h3>
+
+                      {/* Clean Gold / Cyan Price Accent Strip */}
+                      <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 pt-0.5">
+                        <span
+                          className={`text-xl sm:text-2xl font-display font-extrabold tracking-tight whitespace-nowrap ${
+                            isPopular
+                              ? 'text-amber-300 drop-shadow-[0_0_12px_rgba(251,191,36,0.28)]'
+                              : 'text-cyan-300 drop-shadow-[0_0_12px_rgba(56,189,248,0.28)]'
+                          }`}
+                        >
+                          {tier.priceAmount}
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-mono font-semibold text-white/70 tracking-wide whitespace-nowrap">
+                          <span className="text-white/35" aria-hidden="true">
+                            •
+                          </span>
+                          <span>{tier.priceTerm}</span>
+                        </span>
+                      </div>
+
                       <p className="text-xs sm:text-[13.5px] font-sans text-white/70 leading-relaxed">
                         {tier.description}
                       </p>
                     </div>
 
                     {/* Deliverables Bullet List */}
-                    <ul className="space-y-2.5 pt-2 border-t border-white/10">
-                      {tier.bullets.map((bullet) => (
-                        <li
-                          key={bullet}
-                          className="flex items-start gap-2.5 text-xs sm:text-[13px] font-sans text-white/85 leading-snug"
-                        >
-                          <span
-                            className={`mt-0.5 w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${
-                              isFeatured
-                                ? 'bg-amber-400/15 border border-amber-400/40 text-amber-300'
-                                : 'bg-cyan-500/15 border border-cyan-400/40 text-cyan-300'
+                    <ul className="space-y-2.5 pt-3 border-t border-white/10">
+                      {tier.bullets.map((bullet) => {
+                        const isCreditBack = bullet.includes('100% Credited');
+                        return (
+                          <li
+                            key={bullet}
+                            className={`flex items-start gap-2.5 text-xs sm:text-[13px] font-sans leading-snug ${
+                              isCreditBack ? 'text-amber-200 font-medium' : 'text-white/85'
                             }`}
                           >
-                            <Check className="w-2.5 h-2.5 stroke-[3]" />
-                          </span>
-                          <span>{bullet}</span>
-                        </li>
-                      ))}
+                            <span
+                              className={`mt-0.5 w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${
+                                isCreditBack || isPopular
+                                  ? 'bg-amber-400/15 border border-amber-400/45 text-amber-300'
+                                  : 'bg-cyan-500/15 border border-cyan-400/40 text-cyan-300'
+                              }`}
+                            >
+                              <Check className="w-2.5 h-2.5 stroke-[3]" />
+                            </span>
+                            <span>{bullet}</span>
+                          </li>
+                        );
+                      })}
                     </ul>
                   </div>
 
@@ -578,9 +697,9 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
                   <div className="pt-6 mt-2">
                     <button
                       type="button"
-                      onClick={() => handleSelectPackageFromCard(tier.title)}
+                      onClick={() => handleSelectPackageFromCard(tier.packageValue)}
                       className={`w-full min-h-[46px] py-3 px-4 rounded-xl font-mono text-xs font-extrabold tracking-wider uppercase flex items-center justify-center gap-2 transition-all cursor-pointer touch-manipulation transform-gpu active:scale-[0.99] ${
-                        isFeatured || isSelected
+                        isPopular || isSelected
                           ? 'bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-300 hover:from-amber-300 hover:to-yellow-200 text-slate-950 shadow-[0_0_22px_rgba(251,191,36,0.28)]'
                           : 'bg-cyan-950/70 hover:bg-cyan-400 text-cyan-200 hover:text-slate-950 border border-cyan-400/45 hover:border-cyan-300'
                       }`}
@@ -592,6 +711,38 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
                 </article>
               );
             })}
+          </div>
+
+          {/* =============================================================== */}
+          {/* ARTIST TRUST & CONFIDENTIALITY BAR (4-col / 2x2 / 1-col)        */}
+          {/* =============================================================== */}
+          <div
+            aria-label="Artist Trust and Confidentiality Guarantees"
+            className="pt-2 space-y-3"
+          >
+            <div className="flex items-center gap-2 text-[10px] font-mono font-bold uppercase tracking-[0.18em] text-white/55">
+              <ShieldCheck className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+              <span>ARTIST TRUST &amp; CONFIDENTIALITY STANDARDS</span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+              {ARTIST_TRUST_ITEMS.map((item) => (
+                <div
+                  key={item.id}
+                  className="relative rounded-2xl bg-[#060c1a]/95 border border-white/10 hover:border-cyan-400/35 p-4 sm:p-5 space-y-2 transition-colors shadow-[0_10px_30px_rgba(0,0,0,0.45)]"
+                >
+                  <div className="w-8 h-8 rounded-xl bg-white/[0.04] border border-white/10 flex items-center justify-center">
+                    {renderTrustIcon(item.icon)}
+                  </div>
+                  <h3 className="text-xs sm:text-[13px] font-display font-extrabold text-white leading-snug tracking-tight">
+                    {item.title}
+                  </h3>
+                  <p className="text-[11.5px] sm:text-xs font-sans text-white/65 leading-relaxed">
+                    {item.description}
+                  </p>
+                </div>
+              ))}
+            </div>
           </div>
         </section>
 
@@ -821,24 +972,33 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
                     className="grid grid-cols-1 sm:grid-cols-2 gap-2.5"
                   >
                     {PACKAGE_OPTIONS.map((pkg) => {
-                      const active = selectedPackage === pkg;
+                      const active = selectedPackage === pkg.value;
                       return (
                         <button
-                          key={pkg}
+                          key={pkg.value}
                           type="button"
                           role="radio"
                           aria-checked={active}
                           onClick={() => {
                             soundManager.playTone(580, 0.04);
-                            setSelectedPackage(pkg);
+                            setSelectedPackage(pkg.value);
                           }}
-                          className={`min-h-[46px] px-3.5 py-2.5 rounded-xl border text-left font-mono text-xs transition-all cursor-pointer flex items-center justify-between gap-2 touch-manipulation ${
+                          className={`min-h-[52px] px-3.5 py-2.5 rounded-xl border text-left font-mono text-xs transition-all cursor-pointer flex items-center justify-between gap-2.5 touch-manipulation ${
                             active
                               ? 'bg-cyan-950/75 border-amber-400/75 text-white font-bold shadow-[0_0_16px_rgba(251,191,36,0.14)]'
-                              : 'bg-[#040812] border-white/12 hover:border-white/30 text-white/70 hover:text-white'
+                              : 'bg-[#040812] border-white/12 hover:border-white/30 text-white/75 hover:text-white'
                           }`}
                         >
-                          <span className="leading-snug">{pkg}</span>
+                          <span className="flex flex-col gap-0.5 min-w-0">
+                            <span className="leading-snug">{pkg.label}</span>
+                            <span
+                              className={`text-[10.5px] font-semibold ${
+                                active ? 'text-amber-300' : 'text-cyan-300/80'
+                              }`}
+                            >
+                              {pkg.priceTag}
+                            </span>
+                          </span>
                           <span
                             className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 border ${
                               active
