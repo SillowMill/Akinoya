@@ -1867,6 +1867,127 @@ apiRouter.post('/qr-synthesis-gate/claim', async (req: Request, res: Response): 
   }
 });
 
+// ─── Creative Studio Project Brief Dispatch (/api/project-brief) ──────────────
+apiRouter.post('/project-brief', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const body = req.body || {};
+    const name = String(body.name || '').trim().slice(0, 160);
+    const email = String(body.email || '').trim().toLowerCase().slice(0, 200);
+    const selectedPackage = String(body.selectedPackage || 'Custom Inquiry').trim().slice(0, 120);
+    const timeline = String(body.timeline || 'Flexible').trim().slice(0, 80);
+    const description = String(body.description || '').trim().slice(0, 6000);
+
+    if (!name) {
+      res.status(400).json({ success: false, error: 'Name / Artist or Brand is required.' });
+      return;
+    }
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      res.status(400).json({ success: false, error: 'A valid email address is required.' });
+      return;
+    }
+    if (!description || description.length < 10) {
+      res.status(400).json({ success: false, error: 'Please provide a brief project description.' });
+      return;
+    }
+
+    const escapeHtml = (input: string) =>
+      input
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
+    const studioInbox = process.env.STUDIO_INBOX_EMAIL || 'Odi@sillowmill.com';
+    const resendApiKey = process.env.RESEND_API_KEY || '';
+
+    if (!resendApiKey) {
+      res.status(200).json({
+        success: true,
+        deliveredViaEmail: false,
+        fallbackMailto: true,
+        message: 'Direct mail dispatch not configured on server; use email client fallback.',
+      });
+      return;
+    }
+
+    const subject = `[Sillow Mill Studio Brief] ${selectedPackage} — ${name}`;
+    const html = `
+      <div style="background-color:#050812;color:#f1f5f9;padding:32px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;border-radius:14px;border:1px solid rgba(56,189,248,0.28);max-width:640px;margin:0 auto;">
+        <div style="font-size:11px;letter-spacing:0.14em;text-transform:uppercase;color:#38bdf8;font-weight:700;margin-bottom:8px;">
+          SILLOW MILL STUDIO · PROJECT BRIEF
+        </div>
+        <h2 style="margin:0 0 18px 0;font-size:22px;color:#ffffff;">${escapeHtml(selectedPackage)}</h2>
+        <table style="width:100%;border-collapse:collapse;margin-bottom:20px;font-size:13px;">
+          <tr>
+            <td style="padding:8px 0;color:#94a3b8;width:180px;">Name / Artist or Brand</td>
+            <td style="padding:8px 0;color:#ffffff;font-weight:600;">${escapeHtml(name)}</td>
+          </tr>
+          <tr>
+            <td style="padding:8px 0;color:#94a3b8;">Reply Email</td>
+            <td style="padding:8px 0;color:#38bdf8;"><a href="mailto:${escapeHtml(email)}" style="color:#38bdf8;text-decoration:none;">${escapeHtml(email)}</a></td>
+          </tr>
+          <tr>
+            <td style="padding:8px 0;color:#94a3b8;">Direction / Package</td>
+            <td style="padding:8px 0;color:#fcd34d;font-weight:600;">${escapeHtml(selectedPackage)}</td>
+          </tr>
+          <tr>
+            <td style="padding:8px 0;color:#94a3b8;">Target Timeline</td>
+            <td style="padding:8px 0;color:#ffffff;">${escapeHtml(timeline)}</td>
+          </tr>
+        </table>
+        <div style="background-color:#0a1224;border:1px solid rgba(255,255,255,0.1);border-radius:10px;padding:16px;">
+          <div style="font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:#94a3b8;margin-bottom:8px;">
+            Project Description &amp; Vision
+          </div>
+          <div style="white-space:pre-wrap;line-height:1.6;color:#e2e8f0;font-size:14px;">${escapeHtml(description)}</div>
+        </div>
+      </div>
+    `;
+
+    const resendRes = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${resendApiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: process.env.STUDIO_FROM_EMAIL || process.env.AUTH_FROM_EMAIL || process.env.RESEND_FROM_EMAIL || 'Sillow Mill Studio <studio@sillowmill.com>',
+        to: [studioInbox],
+        reply_to: email,
+        subject,
+        html,
+      }),
+    });
+
+    if (!resendRes.ok) {
+      const errText = await resendRes.text().catch(() => '');
+      console.warn('[API Project Brief] Resend non-OK response:', resendRes.status, errText);
+      res.status(200).json({
+        success: true,
+        deliveredViaEmail: false,
+        fallbackMailto: true,
+        message: 'Falling back to direct email client.',
+      });
+      return;
+    }
+
+    res.status(200).json({
+      success: true,
+      deliveredViaEmail: true,
+      message: `Your project brief has been dispatched directly to ${studioInbox}. Expect a personal response soon.`,
+    });
+  } catch (err: any) {
+    console.warn('[API Project Brief] Dispatch exception:', err?.message || err);
+    res.status(200).json({
+      success: true,
+      deliveredViaEmail: false,
+      fallbackMailto: true,
+      message: 'Falling back to direct email client.',
+    });
+  }
+});
+
 // ─── Mount router at both /api and / for Express & Vercel Serverless ──────────
 apiApp.use('/api', apiRouter);
 apiApp.use('/', apiRouter);

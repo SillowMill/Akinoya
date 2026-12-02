@@ -44,6 +44,9 @@ const CheckoutSuccess = React.lazy(() =>
 const QrSynthesisGate = React.lazy(() =>
   import('./components/QrSynthesisGate').then((m) => ({ default: m.QrSynthesisGate }))
 );
+const CreativeServicesPage = React.lazy(() =>
+  import('./components/CreativeServicesPage').then((m) => ({ default: m.CreativeServicesPage }))
+);
 const MembershipGateModal = React.lazy(() =>
   import('./components/MembershipGateModal').then((m) => ({ default: m.MembershipGateModal }))
 );
@@ -125,8 +128,9 @@ function prefetchFullSiteSecondaryViews() {
   if (typeof window === 'undefined') return;
 
   const prefetchChunks = () => {
-    // Stage 1: Immediate secondary views (Vault Hub, Galaxy Navigator, Modals)
+    // Stage 1: Immediate secondary views (Creative Services, Vault Hub, Galaxy Navigator, Modals)
     const primaryTier = [
+      () => import('./components/CreativeServicesPage'),
       () => import('./components/CommunityHub'),
       () => import('./components/GalaxyNavigator'),
       () => import('./components/MembershipGateModal'),
@@ -278,13 +282,18 @@ export default function App() {
   });
 
   // Intelligent Background Prefetching (Full Site Hydration):
-  // Skipped on hidden /qr-synthesis-gate so initial FCP remains ultra-lightweight (< 1s)
+  // Skipped on lightweight direct routes (/qr-synthesis-gate, /services) so initial FCP remains ultra-fast
   useEffect(() => {
-    if (
-      typeof window !== 'undefined' &&
-      window.location.pathname.toLowerCase().replace(/\/+$/, '') === '/qr-synthesis-gate'
-    ) {
-      return;
+    if (typeof window !== 'undefined') {
+      const normalizedPath = window.location.pathname.toLowerCase().replace(/\/+$/, '');
+      const normalizedHash = window.location.hash.toLowerCase().replace(/^#/, '');
+      if (
+        normalizedPath === '/qr-synthesis-gate' ||
+        normalizedPath === '/services' ||
+        normalizedHash === 'services'
+      ) {
+        return;
+      }
     }
     prefetchFullSiteSecondaryViews();
   }, []);
@@ -364,11 +373,15 @@ export default function App() {
     return 'odi';
   });
 
-  const [route, setRoute] = useState<'home' | 'privacy' | 'licensing' | 'kyc' | 'success' | 'verify' | 'community' | 'creators' | 'contest' | 'galaxy' | 'qr-synthesis-gate'>(() => {
+  const [route, setRoute] = useState<'home' | 'services' | 'privacy' | 'licensing' | 'kyc' | 'success' | 'verify' | 'community' | 'creators' | 'contest' | 'galaxy' | 'qr-synthesis-gate'>(() => {
     if (typeof window !== 'undefined') {
       const path = window.location.pathname.toLowerCase();
       const normalizedPath = path.replace(/\/+$/, '');
+      const normalizedHash = window.location.hash.toLowerCase().replace(/^#/, '');
       if (normalizedPath === '/qr-synthesis-gate') return 'qr-synthesis-gate';
+      if (normalizedPath === '/services' || path.startsWith('/services/') || normalizedHash === 'services') {
+        return 'services';
+      }
       const searchParams = new URLSearchParams(window.location.search);
       const isSupabaseAuth = Boolean(
         searchParams.get('type') ||
@@ -476,13 +489,18 @@ export default function App() {
     }
   }, []);
 
-  // Handle browser back/forward navigation
+  // Handle browser back/forward navigation & #services hash deep links
   useEffect(() => {
     const handlePopState = () => {
       const path = window.location.pathname.toLowerCase();
       const normalizedPath = path.replace(/\/+$/, '');
+      const normalizedHash = window.location.hash.toLowerCase().replace(/^#/, '');
       if (normalizedPath === '/qr-synthesis-gate') {
         setRoute('qr-synthesis-gate');
+        return;
+      }
+      if (normalizedPath === '/services' || path.startsWith('/services/') || normalizedHash === 'services') {
+        setRoute('services');
         return;
       }
       const searchParams = new URLSearchParams(window.location.search);
@@ -572,7 +590,11 @@ export default function App() {
     };
 
     window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
+    window.addEventListener('hashchange', handlePopState);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('hashchange', handlePopState);
+    };
   }, [isUserVip]);
 
   // Guard on verify route: if logged-in user already holds a verified pass, prevent claim loop and redirect to assets
@@ -612,7 +634,7 @@ export default function App() {
   }, []);
 
   const navigateTo = (
-    newRoute: 'home' | 'privacy' | 'licensing' | 'kyc' | 'success' | 'verify' | 'community' | 'creators' | 'contest' | 'galaxy' | 'qr-synthesis-gate',
+    newRoute: 'home' | 'services' | 'privacy' | 'licensing' | 'kyc' | 'success' | 'verify' | 'community' | 'creators' | 'contest' | 'galaxy' | 'qr-synthesis-gate',
     path: string
   ) => {
     try {
@@ -624,10 +646,10 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // Global custom navigation listener (used by embedded components such as CommunityHub footer & GalaxyNavigator)
+  // Global custom navigation listener (used by embedded components such as CommunityHub footer, GalaxyNavigator & Creative Studio bar)
   useEffect(() => {
     const handleCustomRoute = (e: Event) => {
-      const detail = (e as CustomEvent<{ route?: 'licensing' | 'privacy' | 'kyc'; path?: string }>).detail;
+      const detail = (e as CustomEvent<{ route?: 'services' | 'licensing' | 'privacy' | 'kyc'; path?: string }>).detail;
       if (detail?.route && detail?.path) {
         navigateTo(detail.route, detail.path);
       }
@@ -639,7 +661,9 @@ export default function App() {
   // Keep browser document title aligned with active view
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    if (route === 'licensing') {
+    if (route === 'services') {
+      document.title = 'Creative Direction & Production — Sillow Mill Studio';
+    } else if (route === 'licensing') {
       document.title = 'License & @TAG Usage — Sillow Mill';
     } else if (route === 'privacy') {
       document.title = 'Privacy Policy — Sillow Mill';
@@ -819,11 +843,11 @@ export default function App() {
         </aside>
       )}
 
-      {/* Official Pioneer Launch Countdown Announcement Banner (Strictly post-auth dashboard across all devices) */}
-      {isSiteUnlocked && route !== 'galaxy' && (
+      {/* Creative Studio Top Announcement Bar (above main header, hidden inside fullscreen Galaxy & on /services itself) */}
+      {!backdropOnly && route !== 'galaxy' && route !== 'services' && (
         <PioneerCampaignBanner
           isUnlocked={isSiteUnlocked}
-          onOpenClaimModal={navigateToComicEdition}
+          onNavigateToServices={() => navigateTo('services', '/services')}
         />
       )}
 
@@ -855,8 +879,8 @@ export default function App() {
       {/* Global NFC Magic Link Verification HUD Toast (Strictly restricted to explicit VIP access route) */}
       {isVipRoute && <NfcHudToast />}
 
-      {/* Immersive Planet Äkinoya Canvas (hidden on Galaxy Navigator and Community Hub routes) */}
-      {route !== 'galaxy' && route !== 'community' && (
+      {/* Immersive Planet Äkinoya Canvas (hidden on Galaxy Navigator, Community Hub, and lightweight Creative Services routes) */}
+      {route !== 'galaxy' && route !== 'community' && route !== 'services' && (
         <AkinoyaPlanetCanvas viewMode={viewMode} hideOverlay={backdropOnly} isUnlocked={isCanvasUnlocked} />
       )}
 
@@ -925,6 +949,18 @@ export default function App() {
                   setCreatorUsername(u);
                   navigateTo('creators', `/creators/${u}`);
                 }}
+              />
+            </React.Suspense>
+          </div>
+        ) : route === 'services' ? (
+          <div className="relative z-20 flex-1 w-full">
+            <React.Suspense fallback={<RouteFallback label="CREATIVE STUDIO" />}>
+              <CreativeServicesPage
+                onBackToHub={() => {
+                  handlePublicUnlockSuccess();
+                  handleNavigateToPassperksHome();
+                }}
+                onExploreVisualizerHub={handleOpenVisualizerHub}
               />
             </React.Suspense>
           </div>
