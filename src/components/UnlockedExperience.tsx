@@ -222,8 +222,8 @@ const PERK_MODULES: PerkModule[] = [
 
 interface UnlockedExperienceProps {
   onLockPortal: () => void;
-  onToggleViewMode: (mode: 'orbit' | 'surface') => void;
-  currentViewMode: 'orbit' | 'surface';
+  onToggleViewMode: (mode: 'orbit' | 'surface' | 'planet') => void;
+  currentViewMode: 'orbit' | 'surface' | 'planet';
   onNavigateToVerify?: (tokenId?: string) => void;
   isVip?: boolean;
   onNavigateToPassport?: () => void;
@@ -1726,12 +1726,26 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
           </div>
         </div>
 
-        {/* Inline Service View Toggle (Distinct Sliders / Eye Icon — never duplicates Worlds Globe2 icon) */}
+        {/* Inline View Mode Cycle Toggle: World (Purple) → Service View (2.png) → Planet View (Planet.png) */}
         <div className="relative z-10 flex items-center shrink-0 ml-auto pl-1 sm:pl-2">
           <button
             type="button"
-            onClick={() => onToggleViewMode(currentViewMode === 'orbit' ? 'surface' : 'orbit')}
-            title={currentViewMode === 'orbit' ? 'Switch to Service View' : 'Switch to Planet View'}
+            onClick={() =>
+              onToggleViewMode(
+                currentViewMode === 'orbit'
+                  ? 'surface'
+                  : currentViewMode === 'surface'
+                  ? 'planet'
+                  : 'orbit'
+              )
+            }
+            title={
+              currentViewMode === 'orbit'
+                ? 'Switch to Service View'
+                : currentViewMode === 'surface'
+                ? 'Switch to Planet View'
+                : 'Switch to World View'
+            }
             className="flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 text-[9px] sm:text-xs font-mono text-cyan-300 hover:text-white bg-cyan-950/70 hover:bg-cyan-950/95 border border-cyan-500/40 hover:border-cyan-400/70 rounded-lg transition-all cursor-pointer min-h-[30px] sm:min-h-[36px] whitespace-nowrap shrink-0 shadow-sm"
           >
             {currentViewMode === 'orbit' ? (
@@ -1739,10 +1753,15 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                 <Sliders className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-cyan-400 shrink-0" />
                 <span className="leading-none">Service View</span>
               </>
-            ) : (
+            ) : currentViewMode === 'surface' ? (
               <>
                 <Eye className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-cyan-400 shrink-0" />
                 <span className="leading-none">Planet View</span>
+              </>
+            ) : (
+              <>
+                <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-300 shrink-0" />
+                <span className="leading-none">World View</span>
               </>
             )}
           </button>

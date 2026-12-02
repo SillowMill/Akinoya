@@ -4,9 +4,10 @@ import { rafThrottle } from '../utils/performance';
 import exactPlanetDesktop from '../assets/images/akinoya_hero_bg.webp';
 import akinoyaVistaImg from '../assets/images/akinoya_twilight_world_1790852640934.webp';
 import serviceViewBg from '../assets/images/service_view_2.webp';
+import planetViewBg from '../assets/images/planet_view.webp';
 
 interface AkinoyaPlanetCanvasProps {
-  viewMode?: 'orbit' | 'surface';
+  viewMode?: 'orbit' | 'surface' | 'planet';
   hideOverlay?: boolean;
   isUnlocked?: boolean;
 }
@@ -153,13 +154,15 @@ export const AkinoyaPlanetCanvas: React.FC<AkinoyaPlanetCanvasProps> = ({
     };
   }, []);
 
-  // Pre-warm Service View (2.png) on idle once unlocked so clicking "Service View" cross-fades instantaneously
+  // Pre-warm Service View (2.png) and Planet View (Planet.png) on idle once unlocked for instant cross-fades
   useEffect(() => {
     if (!isUnlocked || typeof window === 'undefined') return;
     const warm = () => {
-      const img = new Image();
-      img.decoding = 'async';
-      img.src = serviceViewBg;
+      [serviceViewBg, planetViewBg].forEach((url) => {
+        const img = new Image();
+        img.decoding = 'async';
+        img.src = url;
+      });
     };
     const w = window as Window & {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
@@ -174,12 +177,13 @@ export const AkinoyaPlanetCanvas: React.FC<AkinoyaPlanetCanvasProps> = ({
   }, [isUnlocked]);
 
   // Default unlocked home view ('orbit') renders the original purple mushroom & mountain scene;
-  // clicking the "Service View" toggle ('surface') switches to bright, true-to-original 2.png.
+  // 'surface' (Service View) renders bright 2.png; 'planet' (Planet View) renders crisp Planet.png.
   const isServiceViewActive = isUnlocked && viewMode === 'surface';
+  const isPlanetViewActive = isUnlocked && viewMode === 'planet';
 
   return (
     <div
-      className="akinoya-bg-layer fixed top-0 left-0 right-0 pointer-events-none overflow-hidden bg-[#050505] z-0"
+      className="akinoya-bg-layer fixed top-0 left-0 right-0 pointer-events-none overflow-hidden bg-[#02050b] z-0"
       style={{ transform: 'translateZ(0)', WebkitTransform: 'translateZ(0)', willChange: 'transform' }}
     >
       {/* Background artwork with GPU-composited opacity cross-fade */}
@@ -229,6 +233,28 @@ export const AkinoyaPlanetCanvas: React.FC<AkinoyaPlanetCanvasProps> = ({
                 className="w-full h-full object-cover object-[48%_42%] sm:object-[48%_40%]"
               />
             </motion.div>
+          ) : isPlanetViewActive ? (
+            <motion.div
+              key="planet-view-orb"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.45, ease: 'easeOut' }}
+              style={{ willChange: 'opacity', transform: 'translateZ(0)' }}
+              className="absolute inset-0 flex items-center justify-center bg-[#02050b]"
+            >
+              <img
+                src={planetViewBg}
+                alt="Planet Äkinoya — Orbital Planet View"
+                width={2048}
+                height={1157}
+                referrerPolicy="no-referrer"
+                loading="eager"
+                fetchPriority="high"
+                decoding="async"
+                className="w-full h-full object-cover object-center"
+              />
+            </motion.div>
           ) : (
             <motion.div
               key="bg2-unlocked-world"
@@ -255,8 +281,8 @@ export const AkinoyaPlanetCanvas: React.FC<AkinoyaPlanetCanvasProps> = ({
         </AnimatePresence>
       </div>
 
-      {/* Atmospheric depth overlay for main home & locked views — Service View keeps 2.png bright & true-to-original */}
-      {!isServiceViewActive && (
+      {/* Atmospheric depth overlay for main home & locked views — Service View (2.png) and Planet View (Planet.png) stay bright & true-to-original */}
+      {!isServiceViewActive && !isPlanetViewActive && (
         <div className="absolute inset-0 bg-radial from-transparent via-black/35 to-[#050505]/75 pointer-events-none" />
       )}
 
