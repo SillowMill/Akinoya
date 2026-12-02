@@ -203,7 +203,7 @@ export const AkinoyaPlanetCanvas: React.FC<AkinoyaPlanetCanvasProps> = ({
                 loading="eager"
                 fetchPriority="high"
                 decoding="async"
-                className="w-full h-full object-cover object-[48%_42%] sm:object-[48%_40%] filter brightness-[0.84] contrast-[1.06] saturate-[1.04]"
+                className="w-full h-full object-cover object-[48%_42%] sm:object-[48%_40%]"
               />
             </motion.div>
           ) : (
@@ -232,14 +232,10 @@ export const AkinoyaPlanetCanvas: React.FC<AkinoyaPlanetCanvasProps> = ({
         </AnimatePresence>
       </div>
 
-      {/* Atmospheric contrast scrim so cards, badges, and buttons stay sharp and legible over luminous highlights */}
-      {isServiceViewActive && (
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-b from-[#040814]/54 via-[#050b1a]/38 to-[#040712]/78 pointer-events-none"
-        />
+      {/* Atmospheric depth overlay for orbital/locked views only — Service View renders 2.png bright & true-to-original */}
+      {!isServiceViewActive && (
+        <div className="absolute inset-0 bg-radial from-transparent via-black/35 to-[#050505]/75 pointer-events-none" />
       )}
-      <div className="absolute inset-0 bg-radial from-transparent via-black/35 to-[#050505]/75 pointer-events-none" />
 
       {/* Twinkling particle layer */}
       <canvas
