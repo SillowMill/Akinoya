@@ -712,8 +712,8 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
         </div>
       )}
 
-      {/* Framed Äkinoya Top Header Widget — Matches Main Page Header Craft & Sparkle Icon */}
-      <header className="sticky top-0 z-30 w-full px-3 sm:px-6 pt-3 sm:pt-4 pb-1 pointer-events-none">
+      {/* Framed Äkinoya Top Header Widget — Static in flow on mobile/tablet so it scrolls naturally */}
+      <header className="relative xl:sticky xl:top-0 z-30 w-full px-3 sm:px-6 pt-3 sm:pt-4 pb-1 pointer-events-none">
         <div
           className="relative isolate overflow-hidden pointer-events-auto w-full md:max-w-[680px] lg:max-w-[1120px] mx-auto rounded-2xl bg-[#060c1a]/92 backdrop-blur-xl border border-cyan-400/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_10px_32px_rgba(0,0,0,0.72),0_0_24px_rgba(34,211,238,0.08)] px-3 sm:px-5 py-1.5 sm:py-2"
           style={{
