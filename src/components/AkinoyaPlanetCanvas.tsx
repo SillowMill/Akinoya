@@ -2,8 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { rafThrottle } from '../utils/performance';
 import exactPlanetDesktop from '../assets/images/akinoya_hero_bg.webp';
-import exactPlanetMobile from '../assets/images/akinoya_hero_bg.webp';
-import akinoyaVistaImg from '../assets/images/akinoya_twilight_world_1790852640934.webp';
+import serviceViewBg from '../assets/images/service_view_2.webp';
 
 interface AkinoyaPlanetCanvasProps {
   viewMode?: 'orbit' | 'surface';
@@ -84,9 +83,12 @@ export const AkinoyaPlanetCanvas: React.FC<AkinoyaPlanetCanvasProps> = ({
 
     let frame = 0;
     let isRunning = true;
+    let lastDrawTime = 0;
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 
-    const render = () => {
-      if (!isRunning) return;
+    const drawFrame = () => {
       frame++;
       ctx.clearRect(0, 0, width, height);
 
@@ -108,8 +110,18 @@ export const AkinoyaPlanetCanvas: React.FC<AkinoyaPlanetCanvasProps> = ({
         ctx.fillStyle = `${p.color}${Math.max(0.1, currentOpacity)})`;
         ctx.fill();
       }
+    };
 
-      animationFrameId = requestAnimationFrame(render);
+    const render = (now = 0) => {
+      if (!isRunning) return;
+      // Cap ambient star canvas at ~30fps so main-thread & GPU stay free for smooth 60fps UI & video playback
+      if (now - lastDrawTime >= 32) {
+        lastDrawTime = now;
+        drawFrame();
+      }
+      if (!prefersReducedMotion) {
+        animationFrameId = requestAnimationFrame(render);
+      }
     };
 
     // Pause the animation loop while the tab is hidden to save CPU/battery
@@ -117,14 +129,18 @@ export const AkinoyaPlanetCanvas: React.FC<AkinoyaPlanetCanvasProps> = ({
       if (document.hidden) {
         isRunning = false;
         cancelAnimationFrame(animationFrameId);
-      } else if (!isRunning) {
+      } else if (!isRunning && !prefersReducedMotion) {
         isRunning = true;
-        render();
+        lastDrawTime = 0;
+        animationFrameId = requestAnimationFrame(render);
       }
     };
     document.addEventListener('visibilitychange', handleVisibility);
 
-    render();
+    drawFrame();
+    if (!prefersReducedMotion) {
+      animationFrameId = requestAnimationFrame(render);
+    }
 
     return () => {
       isRunning = false;
@@ -136,54 +152,79 @@ export const AkinoyaPlanetCanvas: React.FC<AkinoyaPlanetCanvasProps> = ({
     };
   }, []);
 
-  // Determine active background image (Background 1 vs Background 2)
-  const isBackground2 = isUnlocked ? viewMode !== 'orbit' || true : false;
-  const currentBgKey = isUnlocked ? (viewMode === 'orbit' ? 'bg2-world' : 'bg1-landing') : 'bg1-landing';
+  const isServiceViewActive = isUnlocked && viewMode === 'orbit';
 
   return (
     <div
       className="akinoya-bg-layer fixed top-0 left-0 right-0 pointer-events-none overflow-hidden bg-[#050505] z-0"
       style={{ transform: 'translateZ(0)', WebkitTransform: 'translateZ(0)', willChange: 'transform' }}
     >
-      {/* Background exact photograph representation with Framer Motion smooth cross-fade */}
+      {/* Background artwork with GPU-composited opacity cross-fade */}
       <div className="absolute inset-0">
-        <AnimatePresence mode="sync">
+        <AnimatePresence mode="sync" initial={false}>
           {!isUnlocked ? (
             <motion.div
               key="bg1-locked"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.8, ease: 'easeInOut' }}
-              className="absolute inset-0"
-            >
-              <picture className="w-full h-full block">
-                <source media="(max-width: 767px)" srcSet={exactPlanetMobile} />
-                <img
-                  src={exactPlanetDesktop}
-                  alt="Background 1: Planet Äkinoya Locked Landing State"
-                  referrerPolicy="no-referrer"
-                  fetchPriority="high"
-                  decoding="sync"
-                  className="w-full h-full object-cover object-center filter brightness-[0.92] contrast-[1.05]"
-                />
-              </picture>
-            </motion.div>
-          ) : (
-            <motion.div
-              key={viewMode === 'orbit' ? 'bg2-unlocked-world' : 'bg1-unlocked-orbit'}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.8, ease: 'easeInOut' }}
+              transition={{ duration: 0.45, ease: 'easeOut' }}
+              style={{ willChange: 'opacity', transform: 'translateZ(0)' }}
               className="absolute inset-0"
             >
               <img
-                src={viewMode === 'orbit' ? akinoyaVistaImg : exactPlanetDesktop}
-                alt="Background 2: Unlocked Äkinoya World State"
+                src={exactPlanetDesktop}
+                alt="Planet Äkinoya Locked Landing State"
+                width={1024}
+                height={434}
                 referrerPolicy="no-referrer"
+                loading="eager"
                 fetchPriority="high"
-                decoding="sync"
+                decoding="async"
+                className="w-full h-full object-cover object-center filter brightness-[0.92] contrast-[1.05]"
+              />
+            </motion.div>
+          ) : isServiceViewActive ? (
+            <motion.div
+              key="service-view-2"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.45, ease: 'easeOut' }}
+              style={{ willChange: 'opacity', transform: 'translateZ(0)' }}
+              className="absolute inset-0"
+            >
+              <img
+                src={serviceViewBg}
+                alt="Äkinoya Service View — Moonlit Mushroom Waterfalls"
+                width={2048}
+                height={878}
+                referrerPolicy="no-referrer"
+                loading="eager"
+                fetchPriority="high"
+                decoding="async"
+                className="w-full h-full object-cover object-[48%_42%] sm:object-[48%_40%] filter brightness-[0.84] contrast-[1.06] saturate-[1.04]"
+              />
+            </motion.div>
+          ) : (
+            <motion.div
+              key="planet-view-orbit"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.45, ease: 'easeOut' }}
+              style={{ willChange: 'opacity', transform: 'translateZ(0)' }}
+              className="absolute inset-0"
+            >
+              <img
+                src={exactPlanetDesktop}
+                alt="Planet Äkinoya Orbital View"
+                width={1024}
+                height={434}
+                referrerPolicy="no-referrer"
+                loading="eager"
+                fetchPriority="high"
+                decoding="async"
                 className="w-full h-full object-cover object-center filter brightness-90 contrast-105"
               />
             </motion.div>
@@ -191,7 +232,13 @@ export const AkinoyaPlanetCanvas: React.FC<AkinoyaPlanetCanvasProps> = ({
         </AnimatePresence>
       </div>
 
-      {/* Atmospheric depth overlay for legible typography while retaining artwork beauty */}
+      {/* Atmospheric contrast scrim so cards, badges, and buttons stay sharp and legible over luminous highlights */}
+      {isServiceViewActive && (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-b from-[#040814]/54 via-[#050b1a]/38 to-[#040712]/78 pointer-events-none"
+        />
+      )}
       <div className="absolute inset-0 bg-radial from-transparent via-black/35 to-[#050505]/75 pointer-events-none" />
 
       {/* Twinkling particle layer */}

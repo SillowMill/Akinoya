@@ -49,6 +49,7 @@ export const VisualizerPlayerModal: React.FC<VisualizerPlayerModalProps> = React
   const [duration, setDuration] = useState<number>(0);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [controlsVisible, setControlsVisible] = useState<boolean>(true);
+  const [isVideoReady, setIsVideoReady] = useState<boolean>(false);
 
   const shouldPlayRef = useRef<boolean>(true);
   const inactivityTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -396,6 +397,7 @@ export const VisualizerPlayerModal: React.FC<VisualizerPlayerModalProps> = React
     setDuration(0);
 
     const videoEl = videoRef.current;
+    setIsVideoReady(Boolean(videoEl && videoEl.readyState >= 2));
 
     if (isTrack02) {
       // Bingäa: Video plays muted in continuous loop, audio handled by planetSoundtrack
@@ -709,41 +711,67 @@ export const VisualizerPlayerModal: React.FC<VisualizerPlayerModalProps> = React
             }`}
           >
             {hasVideo ? (
-              <video
-                ref={videoRef}
-                key={activeTrack.videoUrl}
-                src={activeTrack.videoUrl}
-                autoPlay
-                loop
-                playsInline
-                preload="auto"
-                disablePictureInPicture
-                disableRemotePlayback
-                controlsList="nodownload nofullscreen noremoteplayback"
-                onTimeUpdate={handleTimeUpdate}
-                onPlay={() => setIsPlaying(true)}
-                onPause={() => {
-                  if (shouldPlayRef.current && isOpen) {
-                    ensurePlaybackAndSync();
-                  } else {
-                    setIsPlaying(false);
-                    if (isTrack02) {
-                      planetSoundtrack.pause();
+              <>
+                {activeTrack.artworkUrl && (
+                  <img
+                    src={activeTrack.artworkUrl}
+                    alt={`${activeTrack.title} preview frame`}
+                    width={960}
+                    height={540}
+                    loading="eager"
+                    decoding="async"
+                    style={{
+                      willChange: 'opacity',
+                      transform: 'translateZ(0)',
+                      WebkitTransform: 'translateZ(0)',
+                    }}
+                    className={`absolute inset-0 w-full h-full object-contain object-center bg-black pointer-events-none select-none transition-opacity duration-250 ease-out ${
+                      isVideoReady ? 'opacity-0' : 'opacity-100'
+                    }`}
+                  />
+                )}
+                <video
+                  ref={videoRef}
+                  key={activeTrack.videoUrl}
+                  src={activeTrack.videoUrl}
+                  poster={activeTrack.artworkUrl}
+                  autoPlay
+                  loop
+                  playsInline
+                  preload="auto"
+                  disablePictureInPicture
+                  disableRemotePlayback
+                  controlsList="nodownload nofullscreen noremoteplayback"
+                  onLoadedData={() => setIsVideoReady(true)}
+                  onCanPlay={() => setIsVideoReady(true)}
+                  onPlaying={() => setIsVideoReady(true)}
+                  onTimeUpdate={handleTimeUpdate}
+                  onPlay={() => setIsPlaying(true)}
+                  onPause={() => {
+                    if (shouldPlayRef.current && isOpen) {
+                      ensurePlaybackAndSync();
+                    } else {
+                      setIsPlaying(false);
+                      if (isTrack02) {
+                        planetSoundtrack.pause();
+                      }
                     }
-                  }
-                }}
-                {...({
-                  'webkit-playsinline': 'true',
-                  'x5-playsinline': 'true',
-                  playsinline: 'true',
-                } as any)}
-                style={{
-                  willChange: 'transform',
-                  transform: 'translateZ(0)',
-                  WebkitTransform: 'translateZ(0)',
-                }}
-                className="w-full h-full pointer-events-none transition-all duration-300 object-contain object-center bg-black"
-              />
+                  }}
+                  {...({
+                    'webkit-playsinline': 'true',
+                    'x5-playsinline': 'true',
+                    playsinline: 'true',
+                  } as any)}
+                  style={{
+                    willChange: 'opacity, transform',
+                    transform: 'translateZ(0)',
+                    WebkitTransform: 'translateZ(0)',
+                  }}
+                  className={`relative w-full h-full pointer-events-none transition-opacity duration-250 ease-out object-contain object-center bg-black ${
+                    isVideoReady ? 'opacity-100' : 'opacity-0'
+                  }`}
+                />
+              </>
             ) : (
               /* Ambient Audio Visualizer Hologram for Upcoming Tracks */
               <div className="relative w-full h-full flex flex-col items-center justify-center p-4 text-center">

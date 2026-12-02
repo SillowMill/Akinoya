@@ -4,12 +4,12 @@ import { motion, AnimatePresence } from 'motion/react';
 import passCardImg from '../assets/images/akinoya_pass_card_1790852652003.webp';
 import bingaaComicCover from '../assets/images/bingaa_comic_cover.webp';
 import { BingaaCoverImage } from './BingaaCoverImage';
-import visualizerThumbnailImg from '../assets/images/visualizer_thumbnail.webp';
-import moodboardImg from '../assets/images/Mood.webp';
+import { SmoothVisualizerVideo } from './SmoothVisualizerVideo';
+import dnnVideoPoster from '../assets/images/dnn_video_poster.webp';
+import bingaaLoopPoster from '../assets/images/bingaa_loop_poster.webp';
 import amlemiOrbitalImg from '../assets/images/amlemi_renders/01-orbital.webp';
 import akinoyaHeroBg from '../assets/images/akinoya_hero_bg.webp';
 import dnVideo from '../assets/videos/DNN.mp4';
-import dnThumbnailImg from '../assets/images/dn_thumbnail.webp';
 import dontNeedVideo from '../assets/videos/DNN.mp4';
 import bingaaLoopVideo from '../assets/videos/Bingaaloop.mp4';
 import {
@@ -139,7 +139,7 @@ const VISUALIZER_TRACKS: VisualizerTrack[] = [
     title: "Don't Need",
     code: 'DONTNEED',
     defaultUnlocked: true,
-    artworkUrl: dnThumbnailImg || visualizerThumbnailImg,
+    artworkUrl: dnnVideoPoster,
     videoUrl: DN_VIDEO_URL,
   },
   {
@@ -147,7 +147,7 @@ const VISUALIZER_TRACKS: VisualizerTrack[] = [
     title: "Bingäa",
     code: 'BINGAA',
     defaultUnlocked: true,
-    artworkUrl: moodboardImg,
+    artworkUrl: bingaaLoopPoster,
     videoUrl: BINGAA_LOOP_VIDEO_URL,
   },
   { id: '03', title: "Could Forget", code: 'COULDFORGET' },
@@ -1264,43 +1264,27 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
     return unsub;
   }, []);
 
-  // Ensure seamless autoplay loop for the archive preview video on mount, view changes, and mobile interactions
+  // Pre-warm lightweight frame-0 posters on idle so entering the Visualizer Hub renders Don't Need & Bingäa instantly
   useEffect(() => {
-    const playPreview = () => {
-      const v = dnVideoRef.current;
-      if (v) {
-        v.muted = true;
-        v.defaultMuted = true;
-        v.playsInline = true;
-        const p = v.play();
-        if (p !== undefined) {
-          p.catch(() => {});
-        }
-      }
+    if (typeof window === 'undefined') return;
+    const warmPosters = () => {
+      [dnnVideoPoster, bingaaLoopPoster].forEach((url) => {
+        const img = new Image();
+        img.decoding = 'async';
+        img.src = url;
+      });
     };
-
-    playPreview();
-    const rafId = requestAnimationFrame(playPreview);
-    const t1 = setTimeout(playPreview, 150);
-    const t2 = setTimeout(playPreview, 500);
-
-    document.addEventListener('visibilitychange', playPreview);
-    window.addEventListener('touchstart', playPreview, { once: true, passive: true });
-    window.addEventListener('touchend', playPreview, { once: true, passive: true });
-    window.addEventListener('scroll', playPreview, { once: true, passive: true });
-    window.addEventListener('pointerdown', playPreview, { once: true, passive: true });
-
-    return () => {
-      cancelAnimationFrame(rafId);
-      clearTimeout(t1);
-      clearTimeout(t2);
-      document.removeEventListener('visibilitychange', playPreview);
-      window.removeEventListener('touchstart', playPreview);
-      window.removeEventListener('touchend', playPreview);
-      window.removeEventListener('scroll', playPreview);
-      window.removeEventListener('pointerdown', playPreview);
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
     };
-  }, [passSubView, activeTab]);
+    if (typeof w.requestIdleCallback === 'function') {
+      const id = w.requestIdleCallback(warmPosters, { timeout: 600 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(warmPosters, 120);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const togglePreviewAudio = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -1830,14 +1814,13 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
 
           {/* Tab 1: VIP Perks & Visualizer Hub */}
           {activeTab === 'pass' && (
-            <AnimatePresence mode="wait">
+            <>
               {passSubView === 'overview' ? (
                 <motion.div
                   key="pass-overview-view"
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.12 }}
+                  transition={{ duration: 0.14, ease: 'easeOut' }}
                   style={{
                     transform: 'translateZ(0)',
                     WebkitTransform: 'translateZ(0)',
@@ -1872,44 +1855,15 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                         }}
                         className="w-full lg:w-[420px] aspect-video shrink-0 rounded-xl overflow-hidden relative group border border-cyan-500/40 shadow-[0_0_25px_rgba(56,189,248,0.2)] bg-black/80 cursor-pointer max-w-full box-border"
                       >
-                        <video
-                          ref={(el) => {
-                            dnVideoRef.current = el;
-                            if (el) {
-                              el.muted = true;
-                              el.defaultMuted = true;
-                              el.playsInline = true;
-                              el.play().catch(() => {});
-                            }
-                          }}
+                        <SmoothVisualizerVideo
                           src={BINGAA_LOOP_VIDEO_URL}
-                          autoPlay
-                          muted
-                          defaultMuted
-                          playsInline
-                          loop
-                          preload="auto"
-                          disablePictureInPicture
-                          disableRemotePlayback
-                          controlsList="nodownload nofullscreen noremoteplayback"
-                          onCanPlay={(e) => {
-                            e.currentTarget.muted = true;
-                            e.currentTarget.play().catch(() => {});
-                          }}
-                          onLoadedData={(e) => {
-                            e.currentTarget.muted = true;
-                            e.currentTarget.play().catch(() => {});
-                          }}
-                          onLoadedMetadata={(e) => {
-                            e.currentTarget.muted = true;
-                            e.currentTarget.play().catch(() => {});
-                          }}
-                          {...({
-                            'webkit-playsinline': 'true',
-                            'x5-playsinline': 'true',
-                            playsinline: 'true',
-                          } as any)}
-                          className="home-visualizer-video w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out pointer-events-none"
+                          poster={bingaaLoopPoster}
+                          alt="Bingäa Visualizer Preview"
+                          videoRef={dnVideoRef}
+                          paused={Boolean(activePlayingTrack)}
+                          eager
+                          className="home-visualizer-video group-hover:scale-105 transition-[opacity,transform] duration-500 ease-out"
+                          posterClassName="group-hover:scale-105 transition-[opacity,transform] duration-500 ease-out"
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent pointer-events-none" />
 
@@ -1989,8 +1943,7 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                   id="akinoya-visualizer-hub-view"
                   initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.14 }}
+                  transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
                   style={{
                     transform: 'translateZ(0)',
                     WebkitTransform: 'translateZ(0)',
@@ -2067,18 +2020,22 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                         return (
                           <motion.div
                             key={track.id}
-                            initial={{ opacity: 0, y: 12 }}
+                            initial={{ opacity: 0, y: hasArtwork ? 4 : 8 }}
                             animate={{ opacity: 1, y: 0 }}
-                            transition={{ duration: 0.25, delay: index * 0.025 }}
+                            transition={{
+                              duration: hasArtwork ? 0.18 : 0.2,
+                              delay: hasArtwork ? 0 : Math.min((index - 2) * 0.015, 0.1),
+                              ease: [0.16, 1, 0.3, 1],
+                            }}
                             whileHover={{ scale: 1.015 }}
                             onClick={() => handleTrackCardClick(track)}
                             style={{
                               transform: 'translateZ(0)',
                               WebkitTransform: 'translateZ(0)',
-                              willChange: 'transform',
+                              willChange: 'transform, opacity',
                               touchAction: 'manipulation',
                             }}
-                            className={`rounded-xl border transition-all duration-300 cursor-pointer relative group flex flex-col justify-between overflow-hidden ${
+                            className={`rounded-xl border transition-[border-color,box-shadow,transform] duration-300 cursor-pointer relative group flex flex-col justify-between overflow-hidden ${
                               hasArtwork
                                 ? 'p-3.5 sm:p-4 bg-gradient-to-br from-[#071120]/90 via-[#040813]/95 to-[#020409] backdrop-blur-xl border-cyan-500/35 hover:border-cyan-400/80 shadow-[0_10px_35px_rgba(0,0,0,0.7),0_0_25px_rgba(56,189,248,0.12)] hover:shadow-[0_14px_45px_rgba(0,0,0,0.85),0_0_35px_rgba(56,189,248,0.28)]'
                                 : 'p-3 sm:p-3.5 bg-gradient-to-br from-[#060c18]/85 via-[#040812]/90 to-[#020409]/95 backdrop-blur-xl border-white/10 hover:border-cyan-400/60 shadow-[0_6px_24px_rgba(0,0,0,0.6),0_0_12px_rgba(56,189,248,0.06)] hover:shadow-[0_10px_32px_rgba(0,0,0,0.75),0_0_24px_rgba(56,189,248,0.22)] gap-2.5'
@@ -2107,46 +2064,25 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
 
                             {/* Active 16:9 Artwork Preview / Video Loop Container */}
                             {hasArtwork && (track.videoUrl || track.artworkUrl) && (
-                              <div className="w-full aspect-video rounded-xl overflow-hidden my-2 relative group/thumb border border-cyan-500/35 group-hover:border-cyan-300/80 bg-black/60 shadow-[0_4px_25px_rgba(0,0,0,0.6),0_0_15px_rgba(56,189,248,0.12)] group-hover:shadow-[0_4px_30px_rgba(0,0,0,0.7),0_0_25px_rgba(56,189,248,0.3)] transition-all duration-300">
+                              <div className="w-full aspect-video rounded-xl overflow-hidden my-2 relative group/thumb border border-cyan-500/35 group-hover:border-cyan-300/80 bg-[#040710] shadow-[0_4px_25px_rgba(0,0,0,0.6),0_0_15px_rgba(56,189,248,0.12)] group-hover:shadow-[0_4px_30px_rgba(0,0,0,0.7),0_0_25px_rgba(56,189,248,0.3)] transition-[border-color,box-shadow] duration-300">
                                 {track.videoUrl ? (
-                                  <video
-                                    ref={(el) => {
-                                      if (el) {
-                                        el.muted = true;
-                                        el.defaultMuted = true;
-                                        el.playsInline = true;
-                                        el.play().catch(() => {});
-                                      }
-                                    }}
+                                  <SmoothVisualizerVideo
                                     src={track.videoUrl}
-                                    autoPlay
-                                    loop
-                                    muted
-                                    defaultMuted
-                                    playsInline
-                                    preload="auto"
-                                    disablePictureInPicture
-                                    disableRemotePlayback
-                                    controlsList="nodownload nofullscreen noremoteplayback"
-                                    onCanPlay={(e) => {
-                                      e.currentTarget.muted = true;
-                                      e.currentTarget.play().catch(() => {});
-                                    }}
-                                    onLoadedMetadata={(e) => {
-                                      e.currentTarget.muted = true;
-                                      e.currentTarget.play().catch(() => {});
-                                    }}
-                                    {...({
-                                      'webkit-playsinline': 'true',
-                                      'x5-playsinline': 'true',
-                                      playsinline: 'true',
-                                    } as any)}
-                                    className="w-full h-full object-cover group-hover/thumb:scale-105 transition-transform duration-500 pointer-events-none"
+                                    poster={track.artworkUrl}
+                                    alt={`${track.title} Visualizer Preview`}
+                                    paused={Boolean(activePlayingTrack)}
+                                    eager={isProducedTrack}
+                                    className="group-hover/thumb:scale-105 transition-[opacity,transform] duration-500 ease-out"
+                                    posterClassName="group-hover/thumb:scale-105 transition-[opacity,transform] duration-500 ease-out"
                                   />
                                 ) : (
                                   <img
                                     src={track.artworkUrl}
                                     alt={`${track.title} Visualizer Preview`}
+                                    width={960}
+                                    height={540}
+                                    loading="eager"
+                                    decoding="async"
                                     className="w-full h-full object-cover group-hover/thumb:scale-105 transition-transform duration-500"
                                   />
                                 )}
@@ -2208,7 +2144,7 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                   </div>
                 </motion.div>
               )}
-            </AnimatePresence>
+            </>
           )}
 
           {/* Tab 2: Limited Comic Drop Showcase & Pre-Order */}
