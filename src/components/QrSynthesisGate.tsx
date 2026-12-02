@@ -647,12 +647,12 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
 
   // GPU-safe glass class that automatically drops heavy backdrop blur on low-end CPUs / reduced-motion
   const cardSurfaceClass = isLowEnd
-    ? 'bg-[#080d1e]/98 border border-cyan-400/30 shadow-[0_12px_36px_rgba(0,0,0,0.75)]'
-    : 'bg-[#080d1e]/88 backdrop-blur-xl border border-cyan-400/35 shadow-[0_18px_55px_rgba(0,0,0,0.85),0_0_32px_rgba(56,189,248,0.12)]';
+    ? 'bg-[#070d1e]/98 border border-cyan-400/28 shadow-[0_16px_42px_rgba(0,0,0,0.8)]'
+    : 'bg-[#070d1e]/92 backdrop-blur-xl border border-cyan-400/28 shadow-[0_24px_64px_rgba(0,0,0,0.85),0_0_40px_rgba(34,211,238,0.10)]';
 
   return (
     <div
-      className="relative min-h-[100dvh] w-full bg-[#040712] text-white flex flex-col overflow-x-hidden selection:bg-cyan-500/30 selection:text-cyan-200"
+      className="relative min-h-[100dvh] w-full bg-[#040712] text-white flex flex-col overflow-x-clip selection:bg-cyan-500/30 selection:text-cyan-200"
       style={{
         backgroundImage:
           'radial-gradient(ellipse 85% 55% at 50% -10%, rgba(30, 58, 138, 0.45), transparent 70%), radial-gradient(ellipse 65% 45% at 85% 95%, rgba(6, 182, 212, 0.16), transparent 65%)',
@@ -711,9 +711,9 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
         </div>
       )}
 
-      {/* Minimal Standalone Gate Header */}
-      <header className="relative z-20 w-full px-4 sm:px-5 pt-4 sm:pt-5">
-        <div className="w-full md:max-w-[680px] lg:max-w-[1120px] mx-auto flex items-center justify-between gap-3">
+      {/* Standalone Gate Top Bar — Matches sillowmill.com Header Proportions & Baseline Alignment */}
+      <header className="sticky top-0 z-30 w-full border-b border-white/12 bg-[#060a14]/90 backdrop-blur-xl px-4 sm:px-6 py-2 sm:py-2.5 shadow-[0_4px_24px_rgba(0,0,0,0.65)]">
+        <div className="w-full md:max-w-[680px] lg:max-w-[1120px] mx-auto flex items-center justify-between gap-2.5 sm:gap-4 min-w-0">
           <button
             type="button"
             onClick={() => {
@@ -724,27 +724,37 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                 window.location.href = '/';
               }
             }}
-            className="flex items-center gap-2.5 min-h-[48px] text-left cursor-pointer group"
+            className="group flex items-center gap-2 xs:gap-2.5 sm:gap-3 min-h-[44px] text-left cursor-pointer shrink-0 min-w-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70 rounded-lg"
             aria-label="Return to Sillow Mill home"
           >
-            <img
-              src={sillowMillLogoUrl}
-              alt="Sillow Mill"
-              width={28}
-              height={28}
-              loading="eager"
-              decoding="sync"
-              fetchPriority="high"
-              className="w-7 h-7 object-contain transition-transform duration-200 group-hover:scale-105"
+            {/* Brand Emblem Housing (Desktop glass frame parity with TopBar, clean transparent mobile/tablet) */}
+            <div className="relative w-6 h-6 sm:w-7 sm:h-7 lg:w-7.5 lg:h-7.5 rounded-lg bg-transparent border-0 lg:bg-gradient-to-br lg:from-white/[0.08] lg:via-white/[0.03] lg:to-transparent p-0.5 lg:p-1 lg:border lg:border-white/20 flex items-center justify-center shrink-0 lg:shadow-[0_0_12px_rgba(255,255,255,0.16)] group-hover:lg:border-amber-400/50 transition-all duration-300">
+              <img
+                src={sillowMillLogoUrl}
+                alt="Sillow Mill Emblem"
+                width={128}
+                height={93}
+                loading="eager"
+                decoding="sync"
+                fetchPriority="high"
+                className="w-full h-full object-contain filter drop-shadow-[0_0_6px_rgba(255,255,255,0.55)] transition-transform duration-300 group-hover:scale-105"
+              />
+            </div>
+
+            {/* Minimalist Reflective Chrome Vertical Divider */}
+            <div
+              className="h-3.5 sm:h-4 lg:h-4.5 w-[1px] bg-gradient-to-b from-white/10 via-white/45 to-white/10 shadow-[0_0_6px_rgba(255,255,255,0.3)] shrink-0"
+              aria-hidden="true"
             />
-            <span className="font-display font-bold tracking-[0.18em] text-sm sm:text-base text-white uppercase">
+
+            <span className="font-display font-bold tracking-[0.14em] sm:tracking-[0.17em] text-[13px] xs:text-[14px] sm:text-[15px] lg:text-base text-white group-hover:text-amber-200/95 transition-colors uppercase whitespace-nowrap leading-none">
               SILLOW MILL
             </span>
           </button>
 
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-cyan-950/80 border border-cyan-400/40 text-cyan-300 font-mono text-[10px] sm:text-[11px] font-bold tracking-wider uppercase">
-              <QrCode className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-full bg-cyan-950/75 border border-cyan-400/40 shadow-[0_0_16px_rgba(34,211,238,0.14)] text-cyan-200 font-mono text-[9.5px] xs:text-[10px] sm:text-[11px] font-bold tracking-[0.08em] sm:tracking-[0.12em] uppercase whitespace-nowrap leading-none">
+              <QrCode className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
               <span>QR Synthesis Gate</span>
             </span>
 
@@ -756,7 +766,7 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                   setVerification(null);
                   setMintedDossier(null);
                 }}
-                className="min-h-[40px] px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-white/80 hover:text-white font-mono text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[44px] px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 hover:border-white/25 text-white/80 hover:text-white font-mono text-[11px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70"
                 title="Sign out"
               >
                 <LogOut className="w-3.5 h-3.5 shrink-0" />
@@ -768,7 +778,7 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
       </header>
 
       {/* Main Content Container (Mobile 360-767px full single-col, Tablet 680px centered, Desktop 1120px widescreen) */}
-      <main className="relative z-10 flex-1 w-full px-4 sm:px-5 py-6 sm:py-8 lg:py-12 flex items-center justify-center">
+      <main className="relative z-10 flex-1 w-full px-4 sm:px-6 py-7 sm:py-10 lg:py-14 flex items-center justify-center">
         <div className="w-full md:max-w-[680px] lg:max-w-[1120px] mx-auto">
           {/* LOADING / VERIFYING STATE */}
           {effectiveState === 'loading' && (
@@ -790,42 +800,62 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
 
           {/* STEP 1: LOGGED OUT — INLINE SIGN IN / JOIN FORM */}
           {effectiveState === 'logged_out' && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 sm:gap-8 lg:gap-10 xl:gap-12 items-center">
               {/* Left Narrative Column */}
-              <div className="lg:col-span-6 space-y-4 text-left">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-950/80 border border-cyan-400/40 text-cyan-300 font-mono text-[11px] font-bold uppercase tracking-wider">
-                  <QrCode className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+              <div className="lg:col-span-6 space-y-5 text-left">
+                <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-cyan-950/75 border border-cyan-400/35 shadow-[0_0_20px_rgba(34,211,238,0.12)] text-cyan-200 font-mono text-[10.5px] sm:text-[11px] font-bold uppercase tracking-[0.1em]">
+                  <QrCode className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
                   <span>Physical Bingäa Comic · Final Page QR</span>
                 </span>
 
-                <h1 className="text-2xl sm:text-3xl lg:text-4xl font-display font-black text-white leading-tight tracking-tight">
-                  Sign in to unlock your{' '}
-                  <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-sky-200 to-amber-300">
-                    Äkinoya Planet Creator
-                  </span>
-                </h1>
+                <div className="space-y-3.5">
+                  <h1 className="text-[26px] xs:text-[29px] sm:text-4xl lg:text-[42px] font-display font-black text-white leading-[1.12] tracking-tight">
+                    Sign in to unlock your{' '}
+                    <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-sky-200 to-amber-300">
+                      Äkinoya Planet Creator
+                    </span>
+                  </h1>
 
-                <p className="text-sm sm:text-base text-white/75 font-sans leading-relaxed">
-                  You scanned the exclusive QR code on the final page of the physical <strong>Bingäa</strong> graphic novel. Sign in with the account you used to purchase your comic to verify ownership and synthesize your custom world.
-                </p>
+                  <p className="text-sm sm:text-[15.5px] text-white/78 font-sans leading-[1.68] max-w-[540px]">
+                    You scanned the exclusive QR code on the final page of the physical{' '}
+                    <strong className="text-white font-semibold">Bingäa</strong> graphic novel. Sign in with the account you used to purchase your comic to verify ownership and synthesize your custom world.
+                  </p>
+                </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                  <div className="p-3.5 rounded-2xl bg-white/[0.04] border border-white/10 space-y-1">
-                    <div className="flex items-center gap-2 text-cyan-300 font-mono text-xs font-bold">
-                      <ShieldCheck className="w-4 h-4 shrink-0" />
-                      <span>Account-Verified Unlock</span>
+                {/* Feature Cards — Balanced Heights & Cyan/Gold Hairline Accents */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1 items-stretch">
+                  <div className="relative overflow-hidden h-full flex flex-col gap-2.5 p-4 sm:p-4.5 rounded-2xl bg-[#080f22]/85 border border-cyan-400/22 hover:border-cyan-400/40 shadow-[0_8px_28px_rgba(0,0,0,0.45)] transition-colors">
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-x-5 top-0 h-px bg-gradient-to-r from-transparent via-cyan-400/55 to-transparent pointer-events-none"
+                    />
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-xl bg-cyan-950/85 border border-cyan-400/35 text-cyan-300 flex items-center justify-center shrink-0 shadow-[0_0_12px_rgba(34,211,238,0.16)]">
+                        <ShieldCheck className="w-4 h-4 shrink-0" />
+                      </div>
+                      <h2 className="text-cyan-200 font-mono text-xs font-bold tracking-wide leading-snug">
+                        Account-Verified Unlock
+                      </h2>
                     </div>
-                    <p className="text-xs text-white/65 font-sans leading-relaxed">
+                    <p className="text-[12.5px] sm:text-[13px] text-white/70 font-sans leading-relaxed">
                       Automatically matches your physical comic order to unlock 1 custom planet slot.
                     </p>
                   </div>
 
-                  <div className="p-3.5 rounded-2xl bg-white/[0.04] border border-white/10 space-y-1">
-                    <div className="flex items-center gap-2 text-amber-300 font-mono text-xs font-bold">
-                      <BookOpen className="w-4 h-4 shrink-0" />
-                      <span>Comic-Exclusive</span>
+                  <div className="relative overflow-hidden h-full flex flex-col gap-2.5 p-4 sm:p-4.5 rounded-2xl bg-[#0c0f1e]/85 border border-amber-400/22 hover:border-amber-400/40 shadow-[0_8px_28px_rgba(0,0,0,0.45)] transition-colors">
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-x-5 top-0 h-px bg-gradient-to-r from-transparent via-amber-400/55 to-transparent pointer-events-none"
+                    />
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-xl bg-amber-950/75 border border-amber-400/35 text-amber-300 flex items-center justify-center shrink-0 shadow-[0_0_12px_rgba(251,191,36,0.16)]">
+                        <BookOpen className="w-4 h-4 shrink-0" />
+                      </div>
+                      <h2 className="text-amber-200 font-mono text-xs font-bold tracking-wide leading-snug">
+                        Comic-Exclusive
+                      </h2>
                     </div>
-                    <p className="text-xs text-white/65 font-sans leading-relaxed">
+                    <p className="text-[12.5px] sm:text-[13px] text-white/70 font-sans leading-relaxed">
                       Exclusively unlocked with the physical Bingäa comic — not sold separately.
                     </p>
                   </div>
@@ -834,13 +864,20 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
 
               {/* Right Inline Sign In / Join Card */}
               <div
-                className={`lg:col-span-6 rounded-3xl p-5 sm:p-7 space-y-5 relative overflow-hidden ${cardSurfaceClass}`}
+                className={`lg:col-span-6 rounded-3xl p-5 sm:p-7 lg:p-8 space-y-5 relative overflow-hidden ${cardSurfaceClass}`}
                 style={{ transform: 'translate3d(0,0,0)' }}
               >
-                <div className="absolute inset-x-8 top-0 h-[2px] bg-gradient-to-r from-transparent via-cyan-400 to-transparent pointer-events-none" />
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-x-10 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-cyan-400/85 to-transparent pointer-events-none"
+                />
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-cyan-400/[0.05] to-transparent pointer-events-none"
+                />
 
-                {/* Mode Switcher Tabs (min-h-[48px] touch targets) */}
-                <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-black/50 border border-white/10">
+                {/* Mode Switcher Tabs (min-h-[46px] touch targets) */}
+                <div className="relative grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-[#040712]/90 border border-white/12 shadow-inner">
                   <button
                     type="button"
                     onClick={() => {
@@ -848,10 +885,10 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                       setAuthFormError(null);
                       setAuthFormNotice(null);
                     }}
-                    className={`min-h-[48px] rounded-xl font-mono text-xs sm:text-sm font-bold uppercase tracking-wider transition-transform duration-150 active:scale-[0.98] cursor-pointer ${
+                    className={`min-h-[46px] rounded-xl font-mono text-xs sm:text-[13px] font-extrabold uppercase tracking-[0.12em] transition-all duration-150 active:scale-[0.98] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/80 ${
                       authTab === 'signin'
-                        ? 'bg-cyan-400 text-black shadow-[0_0_18px_rgba(34,211,238,0.35)]'
-                        : 'text-white/70 hover:text-white'
+                        ? 'bg-gradient-to-r from-cyan-400 via-sky-300 to-cyan-300 text-slate-950 shadow-[0_0_20px_rgba(34,211,238,0.35)]'
+                        : 'text-white/65 hover:text-white hover:bg-white/[0.04]'
                     }`}
                   >
                     Sign In
@@ -863,10 +900,10 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                       setAuthFormError(null);
                       setAuthFormNotice(null);
                     }}
-                    className={`min-h-[48px] rounded-xl font-mono text-xs sm:text-sm font-bold uppercase tracking-wider transition-transform duration-150 active:scale-[0.98] cursor-pointer ${
+                    className={`min-h-[46px] rounded-xl font-mono text-xs sm:text-[13px] font-extrabold uppercase tracking-[0.12em] transition-all duration-150 active:scale-[0.98] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/80 ${
                       authTab === 'signup'
-                        ? 'bg-cyan-400 text-black shadow-[0_0_18px_rgba(34,211,238,0.35)]'
-                        : 'text-white/70 hover:text-white'
+                        ? 'bg-gradient-to-r from-cyan-400 via-sky-300 to-cyan-300 text-slate-950 shadow-[0_0_20px_rgba(34,211,238,0.35)]'
+                        : 'text-white/65 hover:text-white hover:bg-white/[0.04]'
                     }`}
                   >
                     Join
@@ -880,7 +917,7 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                       type="button"
                       disabled={authBusy}
                       onClick={handleGoogleSignIn}
-                      className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-white hover:bg-white/95 text-black font-sans font-bold text-sm flex items-center justify-center gap-2.5 transition-transform duration-150 active:scale-[0.99] cursor-pointer disabled:opacity-60"
+                      className="relative w-full min-h-[48px] px-4 py-3 rounded-xl bg-white hover:bg-slate-50 text-slate-950 border border-white/90 shadow-[0_6px_20px_rgba(0,0,0,0.35)] font-sans font-bold text-sm flex items-center justify-center gap-2.5 transition-all duration-150 active:scale-[0.99] cursor-pointer disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#070d1e]"
                     >
                       <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                         <path
@@ -903,19 +940,19 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                       <span>Continue with Google</span>
                     </button>
 
-                    <div className="flex items-center gap-3 text-[11px] font-mono text-white/40 uppercase">
-                      <span className="h-px flex-1 bg-white/10" />
+                    <div className="flex items-center gap-3 text-[10.5px] font-mono tracking-[0.16em] text-white/45 uppercase">
+                      <span className="h-px flex-1 bg-gradient-to-r from-transparent via-white/15 to-white/15" />
                       <span>or with email</span>
-                      <span className="h-px flex-1 bg-white/10" />
+                      <span className="h-px flex-1 bg-gradient-to-l from-transparent via-white/15 to-white/15" />
                     </div>
                   </>
                 )}
 
-                <form onSubmit={handleInlineAuthSubmit} className="space-y-3.5">
+                <form onSubmit={handleInlineAuthSubmit} className="space-y-4">
                   {authTab === 'signup' && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="space-y-1">
-                        <label htmlFor="qr-first-name" className="text-[11px] font-mono uppercase tracking-wider text-white/70 block">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      <div className="space-y-1.5">
+                        <label htmlFor="qr-first-name" className="text-[11px] font-mono font-semibold uppercase tracking-[0.12em] text-white/78 block">
                           First Name
                         </label>
                         <input
@@ -926,11 +963,11 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                           placeholder="First name"
                           autoComplete="given-name"
                           required
-                          className="w-full min-h-[48px] px-3.5 py-3 rounded-xl bg-black/60 border border-white/15 focus:border-cyan-400 text-white text-base font-sans focus:outline-none"
+                          className="w-full min-h-[48px] px-3.5 py-3 rounded-xl bg-[#040712]/85 border border-white/14 hover:border-white/25 focus:border-cyan-400/80 focus:bg-[#050a18] focus:ring-2 focus:ring-cyan-400/25 text-white placeholder:text-white/35 text-base font-sans focus:outline-none transition-colors"
                         />
                       </div>
-                      <div className="space-y-1">
-                        <label htmlFor="qr-last-name" className="text-[11px] font-mono uppercase tracking-wider text-white/70 block">
+                      <div className="space-y-1.5">
+                        <label htmlFor="qr-last-name" className="text-[11px] font-mono font-semibold uppercase tracking-[0.12em] text-white/78 block">
                           Last Name
                         </label>
                         <input
@@ -940,15 +977,15 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                           onChange={(e) => setLastName(e.target.value)}
                           placeholder="Last name"
                           autoComplete="family-name"
-                          className="w-full min-h-[48px] px-3.5 py-3 rounded-xl bg-black/60 border border-white/15 focus:border-cyan-400 text-white text-base font-sans focus:outline-none"
+                          className="w-full min-h-[48px] px-3.5 py-3 rounded-xl bg-[#040712]/85 border border-white/14 hover:border-white/25 focus:border-cyan-400/80 focus:bg-[#050a18] focus:ring-2 focus:ring-cyan-400/25 text-white placeholder:text-white/35 text-base font-sans focus:outline-none transition-colors"
                         />
                       </div>
                     </div>
                   )}
 
-                  <div className="space-y-1">
-                    <label htmlFor="qr-email" className="text-[11px] font-mono uppercase tracking-wider text-white/70 flex items-center gap-1.5">
-                      <Mail className="w-3.5 h-3.5 text-cyan-400" />
+                  <div className="space-y-1.5">
+                    <label htmlFor="qr-email" className="text-[11px] font-mono font-semibold uppercase tracking-[0.12em] text-white/78 flex items-center gap-1.5">
+                      <Mail className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
                       <span>Buyer Account Email</span>
                     </label>
                     <input
@@ -959,14 +996,14 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                       placeholder="you@example.com"
                       autoComplete="email"
                       required
-                      className="w-full min-h-[48px] px-3.5 py-3 rounded-xl bg-black/60 border border-white/15 focus:border-cyan-400 text-white text-base font-sans focus:outline-none"
+                      className="w-full min-h-[48px] px-3.5 py-3 rounded-xl bg-[#040712]/85 border border-white/14 hover:border-white/25 focus:border-cyan-400/80 focus:bg-[#050a18] focus:ring-2 focus:ring-cyan-400/25 text-white placeholder:text-white/35 text-base font-sans focus:outline-none transition-colors"
                     />
                   </div>
 
                   {authTab !== 'reset' && (
-                    <div className="space-y-1">
-                      <label htmlFor="qr-password" className="text-[11px] font-mono uppercase tracking-wider text-white/70 flex items-center gap-1.5">
-                        <KeyRound className="w-3.5 h-3.5 text-cyan-400" />
+                    <div className="space-y-1.5">
+                      <label htmlFor="qr-password" className="text-[11px] font-mono font-semibold uppercase tracking-[0.12em] text-white/78 flex items-center gap-1.5">
+                        <KeyRound className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
                         <span>Password</span>
                       </label>
                       <div className="relative">
@@ -978,13 +1015,13 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                           placeholder="Minimum 6 characters"
                           autoComplete={authTab === 'signup' ? 'new-password' : 'current-password'}
                           required
-                          className="w-full min-h-[48px] pl-3.5 pr-12 py-3 rounded-xl bg-black/60 border border-white/15 focus:border-cyan-400 text-white text-base font-sans focus:outline-none"
+                          className="w-full min-h-[48px] pl-3.5 pr-12 py-3 rounded-xl bg-[#040712]/85 border border-white/14 hover:border-white/25 focus:border-cyan-400/80 focus:bg-[#050a18] focus:ring-2 focus:ring-cyan-400/25 text-white placeholder:text-white/35 text-base font-sans focus:outline-none transition-colors"
                         />
                         <button
                           type="button"
                           onClick={() => setShowPassword((p) => !p)}
                           aria-label={showPassword ? 'Hide password' : 'Show password'}
-                          className="absolute right-1 top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center text-white/60 hover:text-white cursor-pointer"
+                          className="absolute right-1 top-1/2 -translate-y-1/2 w-11 h-11 rounded-lg flex items-center justify-center text-white/60 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70"
                         >
                           {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                         </button>
@@ -993,8 +1030,8 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                   )}
 
                   {authTab === 'signup' && (
-                    <div className="space-y-1">
-                      <label htmlFor="qr-confirm-password" className="text-[11px] font-mono uppercase tracking-wider text-white/70 block">
+                    <div className="space-y-1.5">
+                      <label htmlFor="qr-confirm-password" className="text-[11px] font-mono font-semibold uppercase tracking-[0.12em] text-white/78 block">
                         Confirm Password
                       </label>
                       <input
@@ -1005,20 +1042,20 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                         placeholder="Repeat password"
                         autoComplete="new-password"
                         required
-                        className="w-full min-h-[48px] px-3.5 py-3 rounded-xl bg-black/60 border border-white/15 focus:border-cyan-400 text-white text-base font-sans focus:outline-none"
+                        className="w-full min-h-[48px] px-3.5 py-3 rounded-xl bg-[#040712]/85 border border-white/14 hover:border-white/25 focus:border-cyan-400/80 focus:bg-[#050a18] focus:ring-2 focus:ring-cyan-400/25 text-white placeholder:text-white/35 text-base font-sans focus:outline-none transition-colors"
                       />
                     </div>
                   )}
 
                   {authFormError && (
-                    <div className="p-3 rounded-xl bg-rose-950/70 border border-rose-500/40 text-rose-200 text-xs font-mono flex items-start gap-2">
+                    <div className="p-3.5 rounded-xl bg-rose-950/75 border border-rose-500/40 text-rose-200 text-xs font-mono flex items-start gap-2.5 leading-relaxed">
                       <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
                       <span>{authFormError}</span>
                     </div>
                   )}
 
                   {authFormNotice && (
-                    <div className="p-3 rounded-xl bg-emerald-950/70 border border-emerald-500/40 text-emerald-200 text-xs font-mono flex items-start gap-2">
+                    <div className="p-3.5 rounded-xl bg-emerald-950/75 border border-emerald-500/40 text-emerald-200 text-xs font-mono flex items-start gap-2.5 leading-relaxed">
                       <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                       <span>{authFormNotice}</span>
                     </div>
@@ -1027,7 +1064,7 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                   <button
                     type="submit"
                     disabled={authBusy}
-                    className="w-full min-h-[50px] px-5 py-3.5 rounded-xl bg-gradient-to-r from-cyan-400 via-sky-400 to-cyan-300 hover:from-cyan-300 hover:to-sky-300 text-black font-mono font-extrabold text-xs sm:text-sm uppercase tracking-wider flex items-center justify-center gap-2 transition-transform duration-150 active:scale-[0.98] cursor-pointer shadow-[0_0_25px_rgba(56,189,248,0.35)] disabled:opacity-60"
+                    className="group w-full min-h-[52px] px-5 py-3.5 rounded-xl bg-gradient-to-r from-cyan-400 via-sky-300 to-cyan-300 hover:from-cyan-300 hover:via-sky-200 hover:to-cyan-200 text-slate-950 font-mono font-extrabold text-xs sm:text-[13px] uppercase tracking-[0.1em] flex items-center justify-center gap-2 transition-all duration-150 active:scale-[0.98] cursor-pointer shadow-[0_10px_28px_rgba(34,211,238,0.30)] hover:shadow-[0_12px_34px_rgba(34,211,238,0.45)] disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#070d1e]"
                   >
                     {authBusy ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -1040,12 +1077,12 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                             ? 'Join & Verify Comic'
                             : 'Send Password Reset Link'}
                         </span>
-                        <ArrowRight className="w-4 h-4 shrink-0" />
+                        <ArrowRight className="w-4 h-4 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5" />
                       </>
                     )}
                   </button>
 
-                  <div className="flex items-center justify-between pt-1 text-xs font-mono text-white/60">
+                  <div className="flex items-center justify-between gap-3 pt-2 border-t border-white/8 text-xs font-mono text-white/65">
                     {authTab === 'signin' ? (
                       <button
                         type="button"
@@ -1054,7 +1091,7 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                           setAuthFormError(null);
                           setAuthFormNotice(null);
                         }}
-                        className="underline hover:text-cyan-300 cursor-pointer min-h-[40px] px-1"
+                        className="underline underline-offset-4 decoration-white/30 hover:decoration-cyan-300 hover:text-cyan-200 transition-colors cursor-pointer min-h-[44px] flex items-center px-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70 rounded-md"
                       >
                         Forgot password?
                       </button>
@@ -1066,7 +1103,7 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                           setAuthFormError(null);
                           setAuthFormNotice(null);
                         }}
-                        className="underline hover:text-cyan-300 cursor-pointer min-h-[40px] px-1"
+                        className="underline underline-offset-4 decoration-white/30 hover:decoration-cyan-300 hover:text-cyan-200 transition-colors cursor-pointer min-h-[44px] flex items-center px-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70 rounded-md"
                       >
                         Back to Sign In
                       </button>
@@ -1078,7 +1115,7 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                         e.preventDefault();
                         navigateToComicEdition();
                       }}
-                      className="text-amber-300 hover:text-amber-200 underline min-h-[40px] flex items-center px-1"
+                      className="text-amber-300 hover:text-amber-200 underline underline-offset-4 decoration-amber-300/45 hover:decoration-amber-200 transition-colors min-h-[44px] flex items-center px-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/70 rounded-md"
                     >
                       Need the comic?
                     </a>
