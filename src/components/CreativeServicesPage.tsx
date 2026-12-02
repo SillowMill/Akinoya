@@ -641,48 +641,32 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
                 </div>
               </div>
 
-              {/* Right: Uncropped Circular Creator & Mil Portrait with Subtle Breathing Cyan/Gold Glowing Rim */}
+              {/* Right: Uncropped Circular Creator & Mil Portrait with Crisp Minimal 1.5px Border */}
               <div className="lg:col-span-5 xl:col-span-4 flex flex-col items-center justify-center">
-                <div className="relative flex items-center justify-center">
-                  {/* Soft Dual-Tone Cyan & Warm Gold Ambient Halo (GPU opacity-only breathing, smoothly feathered to 0) */}
-                  <div
-                    aria-hidden="true"
-                    className="studio-portrait-rim-glow pointer-events-none select-none absolute -inset-8 sm:-inset-10 rounded-full"
-                    style={{
-                      background:
-                        'radial-gradient(circle at 38% 36%, rgba(56, 189, 248, 0.28) 0%, rgba(56, 189, 248, 0.08) 38%, transparent 66%), radial-gradient(circle at 64% 64%, rgba(251, 191, 36, 0.24) 0%, rgba(251, 191, 36, 0.06) 38%, transparent 66%)',
-                    }}
-                  />
-
-                  {/* Crisp Metallic Cyan-to-Gold Outer Rim */}
-                  <div className="relative p-[2px] rounded-full bg-gradient-to-tr from-cyan-400/80 via-sky-200/45 to-amber-300/85 shadow-[0_0_32px_rgba(56,189,248,0.24),0_0_24px_rgba(251,191,36,0.18)]">
-                    {/* Clean Dark Obsidian Inset Housing */}
-                    <div className="rounded-full bg-[#09101f] p-[4px]">
-                      {/* Uncropped 1:1 Circular Portrait Window (Both Creator & Mil Fully Visible) */}
-                      <div className="relative w-56 h-56 sm:w-64 sm:h-64 md:w-72 md:h-72 lg:w-[264px] lg:h-[264px] xl:w-[292px] xl:h-[292px] rounded-full overflow-hidden bg-[#121928] ring-1 ring-inset ring-white/15">
-                        <img
-                          src={creatorMilPortrait800}
-                          srcSet={`${creatorMilPortrait480} 480w, ${creatorMilPortrait800} 800w`}
-                          sizes="(max-width: 639px) 224px, (max-width: 1023px) 288px, 292px"
-                          width={800}
-                          height={800}
-                          alt="Odi Selis and Mil — Sillow Mill Creative Studio"
-                          loading="eager"
-                          decoding="async"
-                          fetchPriority="high"
-                          className="w-full h-full object-cover object-[center_25%] block select-none"
-                        />
-                        {/* Subtle Peripheral Vignette for Seamless Integration with Dark Glass Hero */}
-                        <div
-                          aria-hidden="true"
-                          className="absolute inset-0 rounded-full pointer-events-none"
-                          style={{
-                            background:
-                              'radial-gradient(circle, transparent 60%, rgba(5, 9, 20, 0.42) 100%)',
-                          }}
-                        />
-                      </div>
-                    </div>
+                <div className="relative p-[1.5px] rounded-full bg-gradient-to-tr from-cyan-400/55 via-slate-300/25 to-amber-300/55 shadow-[0_12px_32px_rgba(0,0,0,0.55)]">
+                  {/* Uncropped 1:1 Circular Portrait Window (Both Creator & Mil Fully Visible) */}
+                  <div className="relative w-56 h-56 sm:w-64 sm:h-64 md:w-72 md:h-72 lg:w-[264px] lg:h-[264px] xl:w-[292px] xl:h-[292px] rounded-full overflow-hidden bg-[#121928]">
+                    <img
+                      src={creatorMilPortrait800}
+                      srcSet={`${creatorMilPortrait480} 480w, ${creatorMilPortrait800} 800w`}
+                      sizes="(max-width: 639px) 224px, (max-width: 1023px) 288px, 292px"
+                      width={800}
+                      height={800}
+                      alt="Odi Selis and Mil — Sillow Mill Creative Studio"
+                      loading="eager"
+                      decoding="async"
+                      fetchPriority="high"
+                      className="w-full h-full object-cover object-[center_25%] block select-none"
+                    />
+                    {/* Subtle Peripheral Vignette for Seamless Integration with Dark Glass Hero */}
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-full pointer-events-none"
+                      style={{
+                        background:
+                          'radial-gradient(circle, transparent 62%, rgba(5, 9, 20, 0.36) 100%)',
+                      }}
+                    />
                   </div>
                 </div>
               </div>
