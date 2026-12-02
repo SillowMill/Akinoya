@@ -4,8 +4,8 @@ import { ShieldCheck, Scale } from 'lucide-react';
 export type FooterNavRoute = 'licensing' | 'privacy' | 'kyc';
 
 interface SiteFooterProps {
-  /** 'global' adds portrait bottom safe padding above sticky nav; 'hub' renders inside CommunityHub's main scroller. */
-  variant?: 'global' | 'hub';
+  /** 'global' adds portrait bottom safe padding above sticky nav; 'hub' renders inside CommunityHub; 'services' renders as translucent dark glass over the /services artwork. */
+  variant?: 'global' | 'hub' | 'services';
   onNavigate?: (route: FooterNavRoute, path: string) => void;
 }
 
@@ -48,6 +48,8 @@ export const SiteFooter: React.FC<SiteFooterProps> = ({
   const containerClassName =
     variant === 'hub'
       ? 'relative z-10 w-full shrink-0 border-t border-white/10 bg-[#050811]/95 rounded-2xl py-5 px-4 sm:px-6 mt-8 text-center space-y-3'
+      : variant === 'services'
+      ? 'relative z-10 w-full shrink-0 border-t border-cyan-400/20 bg-[rgba(5,9,20,0.80)] backdrop-blur-md py-6 px-4 sm:px-6 text-center space-y-3'
       : 'site-footer-safe relative z-10 w-full shrink-0 border-t border-white/10 bg-[#050811]/95 py-5 px-4 sm:px-6 text-center space-y-3';
 
   return (

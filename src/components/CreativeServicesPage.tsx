@@ -27,7 +27,13 @@ import {
 } from 'lucide-react';
 import { soundManager } from '../utils/audio';
 import { useAuth } from '../context/AuthContext';
-import akinoyaHeroBg from '../assets/images/akinoya_hero_bg.webp';
+import { SiteFooter, type FooterNavRoute } from './SiteFooter';
+import servicesBg2Small from '../assets/images/services/services_bg_2_1080.webp';
+import servicesBg2Large from '../assets/images/services/services_bg_2_1800.webp';
+import servicesBg1Small from '../assets/images/services/services_bg_1_960.webp';
+import servicesBg1Large from '../assets/images/services/services_bg_1_1600.webp';
+import servicesBg3Small from '../assets/images/services/services_bg_3_960.webp';
+import servicesBg3Large from '../assets/images/services/services_bg_3_1600.webp';
 
 export type ServicePackageOption =
   | 'World-Building & Visual Direction (From €450)'
@@ -183,11 +189,13 @@ const TIMELINE_OPTIONS: TimelineOption[] = ['Flexible', 'Within 1 month', '1–3
 export interface CreativeServicesPageProps {
   onBackToHub?: () => void;
   onExploreVisualizerHub?: () => void;
+  onNavigateLegal?: (route: FooterNavRoute, path: string) => void;
 }
 
 export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
   onBackToHub,
   onExploreVisualizerHub,
+  onNavigateLegal,
 }) => {
   const { user, profile } = useAuth();
 
@@ -425,32 +433,110 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
   };
 
   return (
-    <div className="relative w-full min-h-[calc(100dvh-72px)] bg-[#040711] text-white overflow-x-clip">
-      {/* Pure CSS Atmospheric Obsidian / Cyan / Gold Studio Backdrop (Zero Video, Zero Layout Shift) */}
+    <div className="relative flex flex-col flex-1 w-full min-h-[calc(100dvh-72px)] bg-[#050914] text-white overflow-x-clip">
+      {/* ================================================================= */}
+      {/* FULL-HEIGHT SEAMLESS ARTWORK BACKDROP SEQUENCE: 2 → 1 → 3          */}
+      {/* Spans 100% of /services height right down to the bottom of footer  */}
+      {/* ================================================================= */}
       <div
         aria-hidden="true"
-        className="pointer-events-none select-none fixed inset-0 z-0"
-        style={{
-          background:
-            'radial-gradient(65% 45% at 15% 8%, rgba(56, 189, 248, 0.11), transparent 70%), radial-gradient(55% 40% at 85% 12%, rgba(251, 191, 36, 0.07), transparent 68%), radial-gradient(60% 45% at 50% 88%, rgba(14, 116, 144, 0.09), transparent 72%), linear-gradient(180deg, #040711 0%, #060b18 52%, #040711 100%)',
-          transform: 'translate3d(0,0,0)',
-        }}
-      />
+        className="pointer-events-none select-none absolute inset-0 z-0 overflow-hidden bg-[#050914]"
+      >
+        {/* Band 1 (Top / Hero): 2.png — Moonlit glowing mushroom waterfalls & rainbow mist */}
+        <div
+          className="absolute inset-x-0 top-0"
+          style={{
+            height: '38%',
+            maskImage:
+              'linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,1) 68%, rgba(0,0,0,0) 100%)',
+            WebkitMaskImage:
+              'linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,1) 68%, rgba(0,0,0,0) 100%)',
+          }}
+        >
+          <img
+            src={servicesBg2Large}
+            srcSet={`${servicesBg2Small} 1080w, ${servicesBg2Large} 1800w`}
+            sizes="100vw"
+            alt=""
+            loading="eager"
+            decoding="async"
+            fetchPriority="high"
+            style={{ transform: 'translate3d(0,0,0)' }}
+            className="w-full h-full object-cover object-center"
+          />
+        </div>
+
+        {/* Band 2 (Middle / Service Tiers & Trust Strip): 1.png — Holographic face, floating panels & Odi/Mill */}
+        <div
+          className="absolute inset-x-0"
+          style={{
+            top: '26%',
+            height: '44%',
+            maskImage:
+              'linear-gradient(to bottom, rgba(0,0,0,0) 0%, rgba(0,0,0,1) 20%, rgba(0,0,0,1) 80%, rgba(0,0,0,0) 100%)',
+            WebkitMaskImage:
+              'linear-gradient(to bottom, rgba(0,0,0,0) 0%, rgba(0,0,0,1) 20%, rgba(0,0,0,1) 80%, rgba(0,0,0,0) 100%)',
+          }}
+        >
+          <img
+            src={servicesBg1Large}
+            srcSet={`${servicesBg1Small} 960w, ${servicesBg1Large} 1600w`}
+            sizes="100vw"
+            alt=""
+            loading="lazy"
+            decoding="async"
+            style={{ transform: 'translate3d(0,0,0)' }}
+            className="w-full h-full object-cover object-center"
+          />
+        </div>
+
+        {/* Band 3 (Bottom / Case Study, Project Brief & Footer): 3.png — 9-panel sci-fi cockpit & forest sequence */}
+        <div
+          className="absolute inset-x-0 bottom-0"
+          style={{
+            top: '58%',
+            maskImage:
+              'linear-gradient(to bottom, rgba(0,0,0,0) 0%, rgba(0,0,0,1) 20%, rgba(0,0,0,1) 100%)',
+            WebkitMaskImage:
+              'linear-gradient(to bottom, rgba(0,0,0,0) 0%, rgba(0,0,0,1) 20%, rgba(0,0,0,1) 100%)',
+          }}
+        >
+          <img
+            src={servicesBg3Large}
+            srcSet={`${servicesBg3Small} 960w, ${servicesBg3Large} 1600w`}
+            sizes="100vw"
+            alt=""
+            loading="lazy"
+            decoding="async"
+            style={{ transform: 'translate3d(0,0,0)' }}
+            className="w-full h-full object-cover object-center"
+          />
+        </div>
+
+        {/* Balanced Dark Atmospheric Scrim (0.58–0.76) for Crisp Contrast Across Bright Artwork Highlights */}
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(5,9,20,0.62) 0%, rgba(5,9,20,0.58) 22%, rgba(5,9,20,0.68) 48%, rgba(5,9,20,0.64) 72%, rgba(5,9,20,0.76) 100%)',
+          }}
+        />
+      </div>
 
       {/* Main Content Container */}
-      <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 md:pt-10 pb-16 sm:pb-20 space-y-12 sm:space-y-16 lg:space-y-20">
+      <div className="relative z-10 flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 md:pt-10 pb-14 sm:pb-16 space-y-12 sm:space-y-16 lg:space-y-20">
         {/* Top Studio Navigation Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/15 pb-4">
           <button
             type="button"
             onClick={handleBack}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/[0.04] hover:bg-cyan-950/70 text-white/85 hover:text-cyan-200 border border-white/12 hover:border-cyan-400/45 text-xs font-mono font-medium transition-colors cursor-pointer min-h-[44px] touch-manipulation"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[rgba(8,13,26,0.82)] hover:bg-cyan-950/90 backdrop-blur-md text-white/90 hover:text-cyan-200 border border-cyan-400/25 hover:border-cyan-400/55 text-xs font-mono font-medium transition-colors cursor-pointer min-h-[44px] touch-manipulation shadow-lg"
           >
             <ArrowLeft className="w-4 h-4 shrink-0" />
             <span>Back to Äkinoya Hub</span>
           </button>
 
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#070d1d] border border-cyan-400/25 text-[10.5px] font-mono text-cyan-300/90 uppercase tracking-widest">
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[rgba(8,13,26,0.82)] backdrop-blur-md border border-cyan-400/35 text-[10.5px] font-mono text-cyan-200 uppercase tracking-widest shadow-lg">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]" />
             <span>ACCEPTING SELECTED PROJECTS</span>
           </div>
@@ -460,7 +546,7 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
         {/* SECTION A — HERO HEADER                                           */}
         {/* ================================================================= */}
         <section aria-labelledby="services-hero-heading" className="relative">
-          <div className="relative rounded-3xl bg-gradient-to-b from-[#091022]/95 via-[#060b18]/95 to-[#050914]/98 border border-white/12 px-5 py-8 sm:px-9 sm:py-12 lg:px-12 lg:py-14 overflow-hidden shadow-[0_24px_70px_rgba(0,0,0,0.65)]">
+          <div className="relative rounded-3xl bg-[rgba(8,13,26,0.82)] backdrop-blur-md border border-cyan-400/25 px-5 py-8 sm:px-9 sm:py-12 lg:px-12 lg:py-14 overflow-hidden shadow-[0_24px_70px_rgba(0,0,0,0.68)]">
             {/* Crisp Top Cyan-to-Gold Hairline Beam */}
             <div
               aria-hidden="true"
@@ -558,8 +644,8 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
         {/* ================================================================= */}
         <section aria-labelledby="services-packages-heading" className="space-y-6 sm:space-y-8">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-            <div className="space-y-1.5">
-              <span className="text-[10.5px] font-mono font-bold uppercase tracking-[0.18em] text-cyan-300/90">
+            <div className="space-y-1.5 drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]">
+              <span className="text-[10.5px] font-mono font-bold uppercase tracking-[0.18em] text-cyan-300">
                 PRODUCTION PACKAGES • MODULAR OR END-TO-END
               </span>
               <h2
@@ -569,7 +655,7 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
                 Creative Direction &amp; Production Tiers
               </h2>
             </div>
-            <p className="text-xs sm:text-sm font-sans text-white/60 max-w-md">
+            <p className="text-xs sm:text-sm font-sans text-white/80 max-w-md drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]">
               Select a direction below to pre-populate your project brief and tailor deliverables to your release.
             </p>
           </div>
@@ -584,14 +670,14 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
               return (
                 <article
                   key={tier.id}
-                  className={`relative flex flex-col justify-between h-full rounded-2xl p-5 sm:p-6 lg:p-7 overflow-hidden transition-colors ${
+                  className={`relative flex flex-col justify-between h-full rounded-2xl p-5 sm:p-6 lg:p-7 overflow-hidden backdrop-blur-md transition-colors ${
                     isThirdTabletSpan ? 'md:col-span-2 lg:col-span-1' : ''
                   } ${
                     isSelected
-                      ? 'bg-gradient-to-b from-[#0b162d] via-[#071022] to-[#050a16] border-2 border-amber-400/75 shadow-[0_16px_44px_rgba(0,0,0,0.65),0_0_28px_rgba(251,191,36,0.16)]'
+                      ? 'bg-[rgba(8,13,26,0.86)] border-2 border-amber-400/80 shadow-[0_16px_44px_rgba(0,0,0,0.7),0_0_28px_rgba(251,191,36,0.18)]'
                       : isPopular
-                      ? 'bg-gradient-to-b from-[#0a152b] via-[#070f21] to-[#050a16] border border-amber-400/45 hover:border-amber-300/75 shadow-[0_14px_42px_rgba(0,0,0,0.58),0_0_24px_rgba(251,191,36,0.12)]'
-                      : 'bg-gradient-to-b from-[#081020] via-[#060c19] to-[#040812] border border-cyan-500/25 hover:border-cyan-400/55 shadow-[0_14px_38px_rgba(0,0,0,0.55)]'
+                      ? 'bg-[rgba(8,13,26,0.84)] border border-amber-400/50 hover:border-amber-300/80 shadow-[0_14px_42px_rgba(0,0,0,0.62),0_0_24px_rgba(251,191,36,0.14)]'
+                      : 'bg-[rgba(8,13,26,0.82)] border border-cyan-400/30 hover:border-cyan-300/60 shadow-[0_14px_38px_rgba(0,0,0,0.6)]'
                   }`}
                 >
                   {/* Top Edge Highlight Beam */}
@@ -720,7 +806,7 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
             aria-label="Artist Trust and Confidentiality Guarantees"
             className="pt-2 space-y-3"
           >
-            <div className="flex items-center gap-2 text-[10px] font-mono font-bold uppercase tracking-[0.18em] text-white/55">
+            <div className="flex items-center gap-2 text-[10px] font-mono font-bold uppercase tracking-[0.18em] text-cyan-200/90 drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)]">
               <ShieldCheck className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
               <span>ARTIST TRUST &amp; CONFIDENTIALITY STANDARDS</span>
             </div>
@@ -729,15 +815,15 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
               {ARTIST_TRUST_ITEMS.map((item) => (
                 <div
                   key={item.id}
-                  className="relative rounded-2xl bg-[#060c1a]/95 border border-white/10 hover:border-cyan-400/35 p-4 sm:p-5 space-y-2 transition-colors shadow-[0_10px_30px_rgba(0,0,0,0.45)]"
+                  className="relative rounded-2xl bg-[rgba(8,13,26,0.82)] backdrop-blur-md border border-cyan-400/25 hover:border-cyan-300/50 p-4 sm:p-5 space-y-2 transition-colors shadow-[0_12px_32px_rgba(0,0,0,0.55)]"
                 >
-                  <div className="w-8 h-8 rounded-xl bg-white/[0.04] border border-white/10 flex items-center justify-center">
+                  <div className="w-8 h-8 rounded-xl bg-white/[0.06] border border-white/12 flex items-center justify-center">
                     {renderTrustIcon(item.icon)}
                   </div>
                   <h3 className="text-xs sm:text-[13px] font-display font-extrabold text-white leading-snug tracking-tight">
                     {item.title}
                   </h3>
-                  <p className="text-[11.5px] sm:text-xs font-sans text-white/65 leading-relaxed">
+                  <p className="text-[11.5px] sm:text-xs font-sans text-white/75 leading-relaxed">
                     {item.description}
                   </p>
                 </div>
@@ -750,21 +836,7 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
         {/* SECTION C — LIVE PROOF / BUILT-IN CASE STUDY BANNER               */}
         {/* ================================================================= */}
         <section aria-labelledby="case-study-heading">
-          <div className="relative rounded-3xl bg-[#060c1b] border border-cyan-400/35 overflow-hidden shadow-[0_20px_60px_rgba(0,0,0,0.65),0_0_32px_rgba(56,189,248,0.12)]">
-            {/* Lightweight Lazy-Loaded Compressed WebP Atmosphere Layer */}
-            <img
-              src={akinoyaHeroBg}
-              alt=""
-              aria-hidden="true"
-              loading="lazy"
-              decoding="async"
-              style={{ transform: 'translate3d(0,0,0)' }}
-              className="absolute inset-0 w-full h-full object-cover object-center opacity-[0.2] pointer-events-none select-none"
-            />
-            <div
-              aria-hidden="true"
-              className="absolute inset-0 bg-gradient-to-r from-[#050a17]/95 via-[#060d1e]/88 to-[#050a17]/82 pointer-events-none"
-            />
+          <div className="relative rounded-3xl bg-[rgba(8,13,26,0.82)] backdrop-blur-md border border-cyan-400/35 overflow-hidden shadow-[0_20px_60px_rgba(0,0,0,0.68),0_0_32px_rgba(56,189,248,0.14)]">
             <div
               aria-hidden="true"
               className="absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-cyan-300/80 to-transparent pointer-events-none"
@@ -829,7 +901,7 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
           aria-labelledby="project-brief-heading"
           className="scroll-mt-24"
         >
-          <div className="relative rounded-3xl bg-gradient-to-b from-[#081022]/95 via-[#060b18]/98 to-[#050812] border border-white/15 p-5 sm:p-8 lg:p-10 shadow-[0_24px_70px_rgba(0,0,0,0.7)] overflow-hidden">
+          <div className="relative rounded-3xl bg-[rgba(8,13,26,0.84)] backdrop-blur-md border border-amber-400/30 p-5 sm:p-8 lg:p-10 shadow-[0_24px_70px_rgba(0,0,0,0.72)] overflow-hidden">
             {/* Top Gold / Cyan Hairline Accent */}
             <div
               aria-hidden="true"
@@ -1139,6 +1211,9 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
           </div>
         </section>
       </div>
+
+      {/* Frosted Legal Footer rendered inside full-height 2 → 1 → 3 container so 3.png extends cleanly to bottom edge */}
+      <SiteFooter variant="services" onNavigate={onNavigateLegal} />
     </div>
   );
 };

@@ -979,7 +979,7 @@ export default function App() {
             </React.Suspense>
           </div>
         ) : route === 'services' ? (
-          <div className="relative z-20 flex-1 w-full">
+          <div className="relative z-20 flex-1 w-full flex flex-col">
             <React.Suspense fallback={<RouteFallback label="CREATIVE STUDIO" />}>
               <CreativeServicesPage
                 onBackToHub={() => {
@@ -987,6 +987,7 @@ export default function App() {
                   handleNavigateToPassperksHome();
                 }}
                 onExploreVisualizerHub={handleOpenVisualizerHub}
+                onNavigateLegal={(r, p) => navigateTo(r, p)}
               />
             </React.Suspense>
           </div>
@@ -1127,8 +1128,8 @@ export default function App() {
         )}
       </ErrorBoundary>
 
-      {/* Luxury Minimalist IP Protection & Legal Footer across all scrollable routes */}
-      {!backdropOnly && route !== 'community' && route !== 'galaxy' && (
+      {/* Luxury Minimalist IP Protection & Legal Footer across all scrollable routes (/services renders its own frosted footer over its full-height 2 → 1 → 3 backdrop) */}
+      {!backdropOnly && route !== 'community' && route !== 'galaxy' && route !== 'services' && (
         <SiteFooter variant="global" onNavigate={(r, p) => navigateTo(r, p)} />
       )}
 
