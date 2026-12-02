@@ -363,7 +363,7 @@ export default function App() {
         sessionStorage.getItem('akinoya_public_unlocked') === 'true'))
   );
 
-  const [viewMode, setViewMode] = useState<'orbit' | 'surface' | 'planet'>('orbit');
+  const [viewMode, setViewMode] = useState<'orbit' | 'surface'>('orbit');
   const [backdropOnly, setBackdropOnly] = useState<boolean>(false);
 
   // VIP Sub-view inside /verify route: 'passport' (HUD Certificate) | 'portal' (Personalized VIP Unlocked Portal)
