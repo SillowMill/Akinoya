@@ -1135,7 +1135,12 @@ export default function App() {
 
       {/* Floating Audio Stop/Play Control (Always accessible while scrolling) */}
       {!backdropOnly && route !== 'community' && route !== 'creators' && (
-        <FloatingAudioControl isGalaxy={route === 'galaxy'} />
+        <FloatingAudioControl
+          isGalaxy={route === 'galaxy'}
+          hasBottomNav={Boolean(
+            isSiteUnlocked && (route === 'home' || (route === 'verify' && vipSubView === 'portal'))
+          )}
+        />
       )}
 
       {/* Dynamic Modals (Code-Split via Suspense) */}

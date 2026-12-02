@@ -965,8 +965,19 @@ canvas {
   }
 
   .floating-audio-portrait-offset {
-    bottom: calc(76px + env(safe-area-inset-bottom, 16px) + 1rem) !important;
+    bottom: calc(64px + max(14px, env(safe-area-inset-bottom, 0px)) + 12px) !important;
   }
+}
+
+/* Viewport-locked GPU layer for FloatingAudioControl (portaled directly to document.body) */
+.floating-audio-fixed-root {
+  position: fixed !important;
+  transform: translate3d(0, 0, 0) !important;
+  -webkit-transform: translate3d(0, 0, 0) !important;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  will-change: transform;
+  isolation: isolate;
 }
 
 /* Fixed Bottom Navigation Tray (Portrait Mobile / Portrait Tablet) */

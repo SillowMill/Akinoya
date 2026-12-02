@@ -49,7 +49,7 @@ export const SiteFooter: React.FC<SiteFooterProps> = ({
     variant === 'hub'
       ? 'relative z-10 w-full shrink-0 border-t border-white/10 bg-[#050811]/95 rounded-2xl py-5 px-4 sm:px-6 mt-8 text-center space-y-3'
       : variant === 'services'
-      ? 'relative z-10 w-full shrink-0 border-t border-cyan-400/20 bg-[rgba(5,9,20,0.80)] backdrop-blur-md py-6 px-4 sm:px-6 text-center space-y-3'
+      ? 'relative z-10 w-full shrink-0 border-t border-cyan-400/20 bg-[rgba(5,9,20,0.80)] backdrop-blur-md pt-6 pb-[calc(env(safe-area-inset-bottom,0px)+4.5rem)] sm:pb-7 px-4 sm:px-6 text-center space-y-3'
       : 'site-footer-safe relative z-10 w-full shrink-0 border-t border-white/10 bg-[#050811]/95 py-5 px-4 sm:px-6 text-center space-y-3';
 
   return (
