@@ -194,6 +194,13 @@ import { navigateToComicEdition } from './utils/pioneer';
 export default function App() {
   const { user, profile, role, isAuthenticated, isVip, hasPendingVipInvitation, openAuthModal, isLoading } = useAuth();
 
+  const scrollToTopInstant = () => {
+    if (typeof window === 'undefined') return;
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  };
+
   const isUserVip = Boolean(
     (Boolean(user || profile) && (
       isVip ||
@@ -643,8 +650,23 @@ export default function App() {
       // Fallback
     }
     setRoute(newRoute);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollToTopInstant();
   };
+
+  // Force top-of-page scroll position (y = 0) on initial load, unlock transitions, and route changes
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if ('scrollRestoration' in window.history) {
+      window.history.scrollRestoration = 'manual';
+    }
+    try {
+      sessionStorage.removeItem('akinoya_portal_scroll_y');
+      sessionStorage.removeItem('akinoya_scroll_to_visualizer_archive');
+    } catch {}
+    scrollToTopInstant();
+    const rafId = window.requestAnimationFrame(() => scrollToTopInstant());
+    return () => window.cancelAnimationFrame(rafId);
+  }, [route, isSiteUnlocked]);
 
   // Global custom navigation listener (used by embedded components such as CommunityHub footer, GalaxyNavigator & Creative Studio bar)
   useEffect(() => {
@@ -687,7 +709,7 @@ export default function App() {
     navigateTo('home', '/my-world');
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('akinoya-navigate-my-world'));
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollToTopInstant();
     }
   };
 
@@ -705,13 +727,16 @@ export default function App() {
         return;
       }
       sessionStorage.setItem('akinoya_portal_active_tab', 'pass');
+      sessionStorage.setItem('akinoya_portal_pass_subview', 'overview');
+      sessionStorage.removeItem('akinoya_portal_scroll_y');
+      sessionStorage.removeItem('akinoya_scroll_to_visualizer_archive');
     } catch {
       // ignore
     }
     navigateTo('home', '/');
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('akinoya-navigate-passperks-home'));
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollToTopInstant();
     }
   };
 
@@ -735,7 +760,8 @@ export default function App() {
       sessionStorage.setItem('akinoya_public_unlocked', 'true');
       sessionStorage.setItem('akinoya_portal_active_tab', 'pass');
       sessionStorage.setItem('akinoya_portal_pass_subview', 'overview');
-      sessionStorage.setItem('akinoya_scroll_to_visualizer_archive', 'true');
+      sessionStorage.removeItem('akinoya_scroll_to_visualizer_archive');
+      sessionStorage.removeItem('akinoya_portal_scroll_y');
       if (typeof window !== 'undefined') {
         const url = new URL(window.location.href);
         if (url.hash === '#my-world' || url.searchParams.get('tab') === 'my-world' || url.searchParams.get('tab') === 'pass-perks' || !url.hash) {
@@ -750,7 +776,7 @@ export default function App() {
     setPublicUnlocked(true);
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('akinoya-navigate-passperks-home'));
-      window.dispatchEvent(new CustomEvent('akinoya-auto-scroll-visualizer-archive'));
+      scrollToTopInstant();
     }
   };
 

@@ -112,7 +112,7 @@ import {
 } from '../utils/certificate';
 import { CertificateOfAuthenticity } from './CertificateOfAuthenticity';
 import { isFounderEmail } from '../lib/vipTokens';
-import { scrollToVisualizerHub, scrollToVisualizerArchive } from '../utils/scroll';
+import { scrollToVisualizerHub } from '../utils/scroll';
 
 // pdf.js is heavy — only fetch the reader chunk when a verified holder opens the comic
 const BingaaComicReader = lazy(() => import('./BingaaComicReader'));
@@ -336,7 +336,7 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
     }
   }, [activeTab, passSubView]);
 
-  // Viewport scroll position saving & single-shot restoration (cancels immediately on user interaction so footer never auto-corrects)
+  // Force scroll position to top (y = 0) on mount — never auto-jump down on initial load or #pass
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
@@ -344,64 +344,20 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
       window.history.scrollRestoration = 'manual';
     }
 
-    let timeoutId: any;
-    let userInteracted = false;
+    try {
+      sessionStorage.removeItem('akinoya_portal_scroll_y');
+      sessionStorage.removeItem('akinoya_scroll_to_visualizer_archive');
+    } catch {}
 
-    const markUserInteraction = () => {
-      userInteracted = true;
+    const resetTop = () => {
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
     };
 
-    const saveScroll = () => {
-      clearTimeout(timeoutId);
-      timeoutId = setTimeout(() => {
-        sessionStorage.setItem('akinoya_portal_scroll_y', String(Math.max(0, Math.round(window.scrollY))));
-      }, 80);
-    };
-
-    const handleInstantSaveScroll = () => {
-      sessionStorage.setItem('akinoya_portal_scroll_y', String(Math.max(0, Math.round(window.scrollY))));
-    };
-
-    window.addEventListener('touchstart', markUserInteraction, { passive: true });
-    window.addEventListener('wheel', markUserInteraction, { passive: true });
-    window.addEventListener('keydown', markUserInteraction, { passive: true });
-    window.addEventListener('scroll', saveScroll, { passive: true });
-    window.addEventListener('beforeunload', handleInstantSaveScroll);
-    window.addEventListener('pagehide', handleInstantSaveScroll);
-
-    const searchParams = new URLSearchParams(window.location.search);
-    const isTargetingHub =
-      searchParams.get('subview') === 'hub' ||
-      searchParams.get('tab') === 'visualizers' ||
-      sessionStorage.getItem('akinoya_portal_pass_subview') === 'hub';
-
-    let restoreTimer: any;
-    const savedY = !isTargetingHub ? sessionStorage.getItem('akinoya_portal_scroll_y') : null;
-    if (savedY) {
-      const targetY = parseFloat(savedY);
-      if (!isNaN(targetY) && targetY > 50) {
-        restoreTimer = setTimeout(() => {
-          if (!userInteracted) {
-            const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-            const safeTargetY = Math.min(targetY, maxScroll);
-            if (safeTargetY > 50 && Math.abs(window.scrollY - safeTargetY) > 20) {
-              window.scrollTo({ top: safeTargetY, behavior: 'instant' as ScrollBehavior });
-            }
-          }
-        }, 60);
-      }
-    }
-
-    return () => {
-      window.removeEventListener('touchstart', markUserInteraction);
-      window.removeEventListener('wheel', markUserInteraction);
-      window.removeEventListener('keydown', markUserInteraction);
-      window.removeEventListener('scroll', saveScroll);
-      window.removeEventListener('beforeunload', handleInstantSaveScroll);
-      window.removeEventListener('pagehide', handleInstantSaveScroll);
-      clearTimeout(timeoutId);
-      clearTimeout(restoreTimer);
-    };
+    resetTop();
+    const rafId = window.requestAnimationFrame(resetTop);
+    return () => window.cancelAnimationFrame(rafId);
   }, []);
 
   const { user, isVip: authIsVip, profile, role, isAuthenticated, openAuthModal } = useAuth();
@@ -979,15 +935,15 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
     );
   }, [isAuthenticated, user, profile, role, isVipMode, isVip, authIsVip, hasUserCreatedWorld]);
 
-  // Initial mount scroll restoration for Visualizer Hub
-  useEffect(() => {
-    if (passSubView === 'hub') {
-      scrollToVisualizerHub(false, 60);
-    }
-  }, []);
-
   // Listen for direct navigation to Visualizer Hub and Passperks Home
   useEffect(() => {
+    const forceScrollTop = () => {
+      if (typeof window === 'undefined') return;
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+    };
+
     const handleOpenHub = () => {
       sessionStorage.setItem('akinoya_visualizers_unlocked', 'true');
       sessionStorage.setItem('akinoya_portal_pass_subview', 'hub');
@@ -1010,6 +966,8 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
       try {
         sessionStorage.setItem('akinoya_portal_active_tab', 'pass');
         sessionStorage.setItem('akinoya_portal_pass_subview', 'overview');
+        sessionStorage.removeItem('akinoya_portal_scroll_y');
+        sessionStorage.removeItem('akinoya_scroll_to_visualizer_archive');
         const url = new URL(window.location.href);
         url.searchParams.delete('subview');
         url.searchParams.delete('track');
@@ -1018,7 +976,7 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
       } catch {
         // ignore
       }
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      forceScrollTop();
     };
 
     const checkUrlParams = () => {
@@ -1027,21 +985,18 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
         const hash = window.location.hash.toLowerCase().replace('#', '');
         const savedSubview = sessionStorage.getItem('akinoya_portal_pass_subview');
 
-        // Priority 0: Comic-first funnel destination (/#edition or /#comic) always wins
+        // Priority 0: Comic-first funnel destination (/#edition or /#comic)
         if (params.get('tab') === 'edition' || hash === 'edition' || hash === 'comic') {
           try {
             sessionStorage.setItem('akinoya_portal_active_tab', 'edition');
             sessionStorage.removeItem('akinoya_portal_pass_subview');
           } catch {}
           setActiveTab('edition');
-          setTimeout(() => {
-            const el = document.getElementById('edition') || document.getElementById('comic');
-            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          }, 80);
+          forceScrollTop();
           return;
         }
 
-        // Priority 0b: Direct /#pass anchor always resets subview to overview and focuses Pass / Add-Ons
+        // Priority 0b: Direct /#pass always opens overview cleanly at top (y = 0) showing top bar, header & Visualizer Hub hero
         if (
           params.get('tab') === 'pass-perks' ||
           params.get('tab') === 'pass' ||
@@ -1054,16 +1009,11 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
           } catch {}
           setActiveTab('pass');
           setPassSubView('overview');
-          if (hash === 'pass' || hash === 'pass-perks') {
-            setTimeout(() => {
-              const el = document.getElementById('pass');
-              if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            }, 80);
-          }
+          forceScrollTop();
           return;
         }
 
-        // Priority 1: Visualizer Hub retention on refresh & direct links
+        // Priority 1: Visualizer Hub retention on refresh & direct links (stay cleanly at top)
         if (
           params.get('subview') === 'hub' ||
           params.get('tab') === 'visualizers' ||
@@ -1074,28 +1024,23 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
         ) {
           setActiveTab('pass');
           setPassSubView('hub');
-          scrollToVisualizerHub(false, 60);
+          forceScrollTop();
           return;
         }
 
         const path = window.location.pathname.toLowerCase();
         if (path === '/my-world' || path.startsWith('/my-world')) {
           setActiveTab('my-world');
+          forceScrollTop();
           return;
         }
 
-        if (
-          params.get('tab') === 'pass-perks' ||
-          params.get('tab') === 'pass' ||
-          hash === 'pass-perks' ||
-          hash === 'pass'
-        ) {
-          setActiveTab('pass');
-          setPassSubView('overview');
-        } else if (params.get('tab') === 'assets' || hash === 'assets') {
+        if (params.get('tab') === 'assets' || hash === 'assets') {
           setActiveTab('assets');
+          forceScrollTop();
         } else if (params.get('tab') === 'my-world' || hash === 'my-world') {
           setActiveTab('my-world');
+          forceScrollTop();
         }
       }
     };
@@ -1107,24 +1052,7 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
         sessionStorage.setItem('akinoya_portal_active_tab', 'edition');
         sessionStorage.removeItem('akinoya_portal_pass_subview');
       } catch {}
-    };
-
-    const handleAutoScrollVisualizerArchive = () => {
-      setActiveTab('pass');
-      setPassSubView('overview');
-      scrollToVisualizerArchive(true, 120);
-    };
-
-    const checkAutoScrollVisualizerArchive = () => {
-      if (typeof window !== 'undefined' && sessionStorage.getItem('akinoya_scroll_to_visualizer_archive') === 'true') {
-        sessionStorage.removeItem('akinoya_scroll_to_visualizer_archive');
-        setActiveTab('pass');
-        setPassSubView('overview');
-        scrollToVisualizerArchive(true, 180);
-        setTimeout(() => {
-          document.getElementById('visualizer-archive')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }, 380);
-      }
+      forceScrollTop();
     };
 
     const handleNavigateMyWorld = () => {
@@ -1132,15 +1060,14 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
       try {
         sessionStorage.setItem('akinoya_portal_active_tab', 'my-world');
       } catch {}
+      forceScrollTop();
     };
 
     checkUrlParams();
-    checkAutoScrollVisualizerArchive();
     window.addEventListener('akinoya-open-visualizer-hub', handleOpenHub);
     window.addEventListener('akinoya-navigate-passperks-home', handleNavigatePassperksHome);
     window.addEventListener('akinoya-navigate-my-world', handleNavigateMyWorld);
     window.addEventListener('akinoya-navigate-edition', handleNavigateEdition);
-    window.addEventListener('akinoya-auto-scroll-visualizer-archive', handleAutoScrollVisualizerArchive);
     window.addEventListener('popstate', checkUrlParams);
     window.addEventListener('hashchange', checkUrlParams);
     return () => {
@@ -1148,7 +1075,6 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
       window.removeEventListener('akinoya-navigate-passperks-home', handleNavigatePassperksHome);
       window.removeEventListener('akinoya-navigate-my-world', handleNavigateMyWorld);
       window.removeEventListener('akinoya-navigate-edition', handleNavigateEdition);
-      window.removeEventListener('akinoya-auto-scroll-visualizer-archive', handleAutoScrollVisualizerArchive);
       window.removeEventListener('popstate', checkUrlParams);
       window.removeEventListener('hashchange', checkUrlParams);
     };
@@ -2043,8 +1969,8 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                     </div>
                   </div>
 
-                  {/* HOMEPAGE PRICING SECTION: TWO VISUAL COLUMNS (English) */}
-                  <div id="pass" className="scroll-mt-24">
+                  {/* HOMEPAGE PRICING SECTION: TWO VISUAL COLUMNS (English) — intentionally NOT id="pass" so /#pass lands cleanly at top (y = 0) */}
+                  <div id="pass-pricing" className="scroll-mt-24">
                     <TwoColumnPricingSection
                       onSelectComicTab={() => {
                         handleSelectTab("edition");
