@@ -34,6 +34,8 @@ import servicesBg1Small from '../assets/images/services/services_bg_1_960.webp';
 import servicesBg1Large from '../assets/images/services/services_bg_1_1600.webp';
 import servicesBg3Small from '../assets/images/services/services_bg_3_960.webp';
 import servicesBg3Large from '../assets/images/services/services_bg_3_1600.webp';
+import creatorMilPortrait480 from '../assets/images/services/creator_mil_portrait_480.webp';
+import creatorMilPortrait800 from '../assets/images/services/creator_mil_portrait_800.webp';
 
 export type ServicePackageOption =
   | 'World-Building & Visual Direction (From €450)'
@@ -561,79 +563,128 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
               }}
             />
 
-            <div className="relative z-10 max-w-3xl space-y-5 sm:space-y-6">
-              {/* Eyebrow Badge */}
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-950/80 border border-cyan-400/35 text-cyan-200 font-mono text-[10px] sm:text-[11px] font-bold tracking-[0.14em] uppercase">
-                <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                <span>CREATIVE DIRECTION &amp; PRODUCTION • SILLOW MILL STUDIO</span>
+            <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+              {/* Left: Eyebrow, Headline, Subheadline & Action Row */}
+              <div className="lg:col-span-7 xl:col-span-8 space-y-5 sm:space-y-6">
+                {/* Eyebrow Badge */}
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-950/80 border border-cyan-400/35 text-cyan-200 font-mono text-[10px] sm:text-[11px] font-bold tracking-[0.14em] uppercase">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                  <span>CREATIVE DIRECTION &amp; PRODUCTION • SILLOW MILL STUDIO</span>
+                </div>
+
+                {/* H1 Headline */}
+                <h1
+                  id="services-hero-heading"
+                  className="text-3xl sm:text-5xl lg:text-[50px] xl:text-[54px] font-display font-extrabold text-white tracking-tight leading-[1.08]"
+                >
+                  From Sound to{' '}
+                  <span className="bg-gradient-to-r from-cyan-300 via-sky-200 to-amber-300 bg-clip-text text-transparent">
+                    Living World.
+                  </span>
+                </h1>
+
+                {/* Subheadline */}
+                <p className="text-sm sm:text-base lg:text-[17px] font-sans text-white/75 leading-relaxed max-w-2xl">
+                  I direct, build, and produce complete visual ecosystems for artists, labels, and creative
+                  brands—turning single tracks or concepts into cohesive worlds, continuous 4K visualizers,
+                  and scalable short-form content with strict character consistency and zero &ldquo;AI-slop.&rdquo;
+                </p>
+
+                {/* Hero CTAs */}
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => scrollToBrief(true)}
+                    className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-300 hover:from-amber-300 hover:to-yellow-200 active:scale-[0.99] text-slate-950 font-mono font-extrabold text-xs sm:text-sm tracking-wider uppercase shadow-[0_0_28px_rgba(251,191,36,0.32)] transition-transform duration-150 transform-gpu hover:scale-[1.01] cursor-pointer min-h-[48px] touch-manipulation"
+                  >
+                    <span>START A PROJECT</span>
+                    <ArrowRight className="w-4 h-4 text-slate-950 shrink-0" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleCopyEmail}
+                    className="inline-flex items-center justify-between sm:justify-start gap-2.5 px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-xl bg-white/[0.04] hover:bg-cyan-950/55 border border-white/15 hover:border-cyan-400/45 text-white/90 font-mono text-xs sm:text-[13px] transition-colors cursor-pointer min-h-[48px] touch-manipulation"
+                    title="Copy Odi@sillowmill.com to clipboard"
+                  >
+                    <span className="inline-flex items-center gap-2.5 min-w-0">
+                      <Mail className="w-4 h-4 text-cyan-300 shrink-0" />
+                      <span className="flex flex-col sm:flex-row sm:items-baseline sm:gap-1.5 text-left min-w-0 leading-tight">
+                        <span className="text-[9.5px] sm:text-xs text-white/55 uppercase sm:normal-case tracking-wider sm:tracking-normal">
+                          Direct Email<span className="hidden sm:inline">:</span>
+                        </span>
+                        <strong className="text-xs sm:text-[13px] text-white font-semibold">
+                          {STUDIO_EMAIL}
+                        </strong>
+                      </span>
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider shrink-0 transition-colors ${
+                        copiedEmail
+                          ? 'bg-emerald-500/20 border border-emerald-400/50 text-emerald-300'
+                          : 'bg-white/5 border border-white/10 text-cyan-300'
+                      }`}
+                    >
+                      {copiedEmail ? (
+                        <>
+                          <Check className="w-3 h-3 shrink-0" />
+                          <span>Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3 h-3 shrink-0" />
+                          <span>Copy</span>
+                        </>
+                      )}
+                    </span>
+                  </button>
+                </div>
               </div>
 
-              {/* H1 Headline */}
-              <h1
-                id="services-hero-heading"
-                className="text-3xl sm:text-5xl lg:text-[54px] font-display font-extrabold text-white tracking-tight leading-[1.08]"
-              >
-                From Sound to{' '}
-                <span className="bg-gradient-to-r from-cyan-300 via-sky-200 to-amber-300 bg-clip-text text-transparent">
-                  Living World.
-                </span>
-              </h1>
+              {/* Right: Uncropped Circular Creator & Mil Portrait with Subtle Breathing Cyan/Gold Glowing Rim */}
+              <div className="lg:col-span-5 xl:col-span-4 flex flex-col items-center justify-center">
+                <div className="relative flex items-center justify-center">
+                  {/* Soft Dual-Tone Cyan & Warm Gold Ambient Halo (GPU opacity-only breathing, smoothly feathered to 0) */}
+                  <div
+                    aria-hidden="true"
+                    className="studio-portrait-rim-glow pointer-events-none select-none absolute -inset-8 sm:-inset-10 rounded-full"
+                    style={{
+                      background:
+                        'radial-gradient(circle at 38% 36%, rgba(56, 189, 248, 0.28) 0%, rgba(56, 189, 248, 0.08) 38%, transparent 66%), radial-gradient(circle at 64% 64%, rgba(251, 191, 36, 0.24) 0%, rgba(251, 191, 36, 0.06) 38%, transparent 66%)',
+                    }}
+                  />
 
-              {/* Subheadline */}
-              <p className="text-sm sm:text-base lg:text-[17px] font-sans text-white/75 leading-relaxed max-w-2xl">
-                I direct, build, and produce complete visual ecosystems for artists, labels, and creative
-                brands—turning single tracks or concepts into cohesive worlds, continuous 4K visualizers,
-                and scalable short-form content with strict character consistency and zero &ldquo;AI-slop.&rdquo;
-              </p>
-
-              {/* Hero CTAs */}
-              <div className="flex flex-col sm:flex-row sm:items-center gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => scrollToBrief(true)}
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-300 hover:from-amber-300 hover:to-yellow-200 active:scale-[0.99] text-slate-950 font-mono font-extrabold text-xs sm:text-sm tracking-wider uppercase shadow-[0_0_28px_rgba(251,191,36,0.32)] transition-transform duration-150 transform-gpu hover:scale-[1.01] cursor-pointer min-h-[48px] touch-manipulation"
-                >
-                  <span>START A PROJECT</span>
-                  <ArrowRight className="w-4 h-4 text-slate-950 shrink-0" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleCopyEmail}
-                  className="inline-flex items-center justify-between sm:justify-start gap-2.5 px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-xl bg-white/[0.04] hover:bg-cyan-950/55 border border-white/15 hover:border-cyan-400/45 text-white/90 font-mono text-xs sm:text-[13px] transition-colors cursor-pointer min-h-[48px] touch-manipulation"
-                  title="Copy Odi@sillowmill.com to clipboard"
-                >
-                  <span className="inline-flex items-center gap-2.5 min-w-0">
-                    <Mail className="w-4 h-4 text-cyan-300 shrink-0" />
-                    <span className="flex flex-col sm:flex-row sm:items-baseline sm:gap-1.5 text-left min-w-0 leading-tight">
-                      <span className="text-[9.5px] sm:text-xs text-white/55 uppercase sm:normal-case tracking-wider sm:tracking-normal">
-                        Direct Email<span className="hidden sm:inline">:</span>
-                      </span>
-                      <strong className="text-xs sm:text-[13px] text-white font-semibold">
-                        {STUDIO_EMAIL}
-                      </strong>
-                    </span>
-                  </span>
-                  <span
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider shrink-0 transition-colors ${
-                      copiedEmail
-                        ? 'bg-emerald-500/20 border border-emerald-400/50 text-emerald-300'
-                        : 'bg-white/5 border border-white/10 text-cyan-300'
-                    }`}
-                  >
-                    {copiedEmail ? (
-                      <>
-                        <Check className="w-3 h-3 shrink-0" />
-                        <span>Copied</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3 h-3 shrink-0" />
-                        <span>Copy</span>
-                      </>
-                    )}
-                  </span>
-                </button>
+                  {/* Crisp Metallic Cyan-to-Gold Outer Rim */}
+                  <div className="relative p-[2px] rounded-full bg-gradient-to-tr from-cyan-400/80 via-sky-200/45 to-amber-300/85 shadow-[0_0_32px_rgba(56,189,248,0.24),0_0_24px_rgba(251,191,36,0.18)]">
+                    {/* Clean Dark Obsidian Inset Housing */}
+                    <div className="rounded-full bg-[#09101f] p-[4px]">
+                      {/* Uncropped 1:1 Circular Portrait Window (Both Creator & Mil Fully Visible) */}
+                      <div className="relative w-56 h-56 sm:w-64 sm:h-64 md:w-72 md:h-72 lg:w-[264px] lg:h-[264px] xl:w-[292px] xl:h-[292px] rounded-full overflow-hidden bg-[#121928] ring-1 ring-inset ring-white/15">
+                        <img
+                          src={creatorMilPortrait800}
+                          srcSet={`${creatorMilPortrait480} 480w, ${creatorMilPortrait800} 800w`}
+                          sizes="(max-width: 639px) 224px, (max-width: 1023px) 288px, 292px"
+                          width={800}
+                          height={800}
+                          alt="Odi Selis and Mil — Sillow Mill Creative Studio"
+                          loading="eager"
+                          decoding="async"
+                          fetchPriority="high"
+                          className="w-full h-full object-cover object-[center_25%] block select-none"
+                        />
+                        {/* Subtle Peripheral Vignette for Seamless Integration with Dark Glass Hero */}
+                        <div
+                          aria-hidden="true"
+                          className="absolute inset-0 rounded-full pointer-events-none"
+                          style={{
+                            background:
+                              'radial-gradient(circle, transparent 60%, rgba(5, 9, 20, 0.42) 100%)',
+                          }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>

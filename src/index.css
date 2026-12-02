@@ -1337,6 +1337,34 @@ a.logo-wrapper {
   }
 }
 
+/* Subtle GPU-composited breathing cyan/gold rim glow for /services creator portrait */
+@keyframes studioPortraitRimGlow {
+  0%, 100% {
+    opacity: 0.58;
+  }
+  50% {
+    opacity: 0.96;
+  }
+}
+
+.studio-portrait-rim-glow {
+  animation: studioPortraitRimGlow 5.8s ease-in-out infinite;
+  transform: translate3d(0, 0, 0);
+  will-change: opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-portrait-rim-glow {
+    animation: none;
+    opacity: 0.78;
+  }
+}
+
+html[data-perf='lite'] .studio-portrait-rim-glow {
+  animation: none;
+  opacity: 0.75;
+}
+
 
 
 
