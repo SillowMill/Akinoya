@@ -6,7 +6,6 @@ import bingaaComicCover from '../assets/images/bingaa_comic_cover.webp';
 import { BingaaCoverImage } from './BingaaCoverImage';
 import visualizerThumbnailImg from '../assets/images/visualizer_thumbnail.webp';
 import moodboardImg from '../assets/images/Mood.webp';
-import sillowMillLogoUrl from '../assets/images/Sillowmilllogo.webp';
 import amlemiOrbitalImg from '../assets/images/amlemi_renders/01-orbital.webp';
 import akinoyaHeroBg from '../assets/images/akinoya_hero_bg.webp';
 import dnVideo from '../assets/videos/DNN.mp4';

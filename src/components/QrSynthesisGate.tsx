@@ -33,7 +33,7 @@ import {
 import { validatePlanetName } from '../utils/profanityFilter';
 import { PlanetSubmission, WizardAnswers } from '../types/contest';
 import { PRELAUNCH_GENERATION_LOCKED } from '../config/prelaunch';
-import sillowMillLogoUrl from '../assets/images/Sillowmilllogo.webp';
+import sillowMillLogoUrl from '../assets/images/Sillowmilllogo_header.webp?inline';
 import millAvatar from '../assets/images/mill_photo.jpg';
 
 type AdminPreviewState = 'live' | 'logged_out' | 'locked' | 'verified';
@@ -732,6 +732,9 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
               alt="Sillow Mill"
               width={28}
               height={28}
+              loading="eager"
+              decoding="sync"
+              fetchPriority="high"
               className="w-7 h-7 object-contain transition-transform duration-200 group-hover:scale-105"
             />
             <span className="font-display font-bold tracking-[0.18em] text-sm sm:text-base text-white uppercase">

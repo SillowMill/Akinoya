@@ -587,7 +587,7 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
                 <p className="text-sm sm:text-base lg:text-[17px] font-sans text-white/75 leading-relaxed max-w-2xl">
                   I direct, build, and produce complete visual ecosystems for artists, labels, and creative
                   brands—turning single tracks or concepts into cohesive worlds, continuous 4K visualizers,
-                  and scalable short-form content with strict character consistency and zero &ldquo;AI-slop.&rdquo;
+                  and scalable short-form content with strict character consistency.
                 </p>
 
                 {/* Hero CTAs */}
