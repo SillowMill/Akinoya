@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { rafThrottle } from '../utils/performance';
 import exactPlanetDesktop from '../assets/images/akinoya_hero_bg.webp';
+import akinoyaVistaImg from '../assets/images/akinoya_twilight_world_1790852640934.webp';
 import serviceViewBg from '../assets/images/service_view_2.webp';
 
 interface AkinoyaPlanetCanvasProps {
@@ -152,7 +153,29 @@ export const AkinoyaPlanetCanvas: React.FC<AkinoyaPlanetCanvasProps> = ({
     };
   }, []);
 
-  const isServiceViewActive = isUnlocked && viewMode === 'orbit';
+  // Pre-warm Service View (2.png) on idle once unlocked so clicking "Service View" cross-fades instantaneously
+  useEffect(() => {
+    if (!isUnlocked || typeof window === 'undefined') return;
+    const warm = () => {
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = serviceViewBg;
+    };
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === 'function') {
+      const id = w.requestIdleCallback(warm, { timeout: 1000 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(warm, 300);
+    return () => window.clearTimeout(timer);
+  }, [isUnlocked]);
+
+  // Default unlocked home view ('orbit') renders the original purple mushroom & mountain scene;
+  // clicking the "Service View" toggle ('surface') switches to bright, true-to-original 2.png.
+  const isServiceViewActive = isUnlocked && viewMode === 'surface';
 
   return (
     <div
@@ -208,7 +231,7 @@ export const AkinoyaPlanetCanvas: React.FC<AkinoyaPlanetCanvasProps> = ({
             </motion.div>
           ) : (
             <motion.div
-              key="planet-view-orbit"
+              key="bg2-unlocked-world"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -217,8 +240,8 @@ export const AkinoyaPlanetCanvas: React.FC<AkinoyaPlanetCanvasProps> = ({
               className="absolute inset-0"
             >
               <img
-                src={exactPlanetDesktop}
-                alt="Planet Äkinoya Orbital View"
+                src={akinoyaVistaImg}
+                alt="Background 2: Unlocked Äkinoya Purple Mushroom World"
                 width={1024}
                 height={434}
                 referrerPolicy="no-referrer"
@@ -232,7 +255,7 @@ export const AkinoyaPlanetCanvas: React.FC<AkinoyaPlanetCanvasProps> = ({
         </AnimatePresence>
       </div>
 
-      {/* Atmospheric depth overlay for orbital/locked views only — Service View renders 2.png bright & true-to-original */}
+      {/* Atmospheric depth overlay for main home & locked views — Service View keeps 2.png bright & true-to-original */}
       {!isServiceViewActive && (
         <div className="absolute inset-0 bg-radial from-transparent via-black/35 to-[#050505]/75 pointer-events-none" />
       )}
