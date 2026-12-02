@@ -1726,7 +1726,7 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
           </div>
         </div>
 
-        {/* Inline View Mode Toggle: World View (Purple) ↔ Service View (2.png) */}
+        {/* Inline View Mode Toggle: World View (Planet.png) ↔ Service View (2.png) */}
         <div className="relative z-10 flex items-center shrink-0 ml-auto pl-1 sm:pl-2">
           <button
             type="button"

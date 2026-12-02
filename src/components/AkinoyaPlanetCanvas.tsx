@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { rafThrottle } from '../utils/performance';
 import exactPlanetDesktop from '../assets/images/akinoya_hero_bg.webp';
-import akinoyaVistaImg from '../assets/images/akinoya_twilight_world_1790852640934.webp';
+import worldViewPlanetBg from '../assets/images/world_view_planet.webp';
 import serviceViewBg from '../assets/images/service_view_2.webp';
 
 interface AkinoyaPlanetCanvasProps {
@@ -173,12 +173,12 @@ export const AkinoyaPlanetCanvas: React.FC<AkinoyaPlanetCanvasProps> = ({
     return () => window.clearTimeout(timer);
   }, [isUnlocked]);
 
-  // Strictly two unlocked view modes: World View ('orbit', purple Äkinoya scene) & Service View ('surface', bright 2.png).
+  // Strictly two unlocked view modes: World View ('orbit', Planet.png) & Service View ('surface', 2.png).
   const isServiceViewActive = isUnlocked && viewMode === 'surface';
 
   return (
     <div
-      className="akinoya-bg-layer fixed top-0 left-0 right-0 pointer-events-none overflow-hidden bg-[#050505] z-0"
+      className="akinoya-bg-layer fixed top-0 left-0 right-0 pointer-events-none overflow-hidden bg-[#02050b] z-0"
       style={{ transform: 'translateZ(0)', WebkitTransform: 'translateZ(0)', willChange: 'transform' }}
     >
       {/* Background artwork with GPU-composited opacity cross-fade */}
@@ -230,32 +230,32 @@ export const AkinoyaPlanetCanvas: React.FC<AkinoyaPlanetCanvasProps> = ({
             </motion.div>
           ) : (
             <motion.div
-              key="bg2-unlocked-world"
+              key="world-view-planet"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.45, ease: 'easeOut' }}
               style={{ willChange: 'opacity', transform: 'translateZ(0)' }}
-              className="absolute inset-0"
+              className="absolute inset-0 bg-[#02050b]"
             >
               <img
-                src={akinoyaVistaImg}
-                alt="Äkinoya World View — Purple Mushroom Twilight Scene"
-                width={1024}
-                height={434}
+                src={worldViewPlanetBg}
+                alt="Äkinoya World View — Planet Äkinoya"
+                width={2048}
+                height={1157}
                 referrerPolicy="no-referrer"
                 loading="eager"
                 fetchPriority="high"
                 decoding="async"
-                className="w-full h-full object-cover object-center filter brightness-90 contrast-105"
+                className="w-full h-full object-cover object-center"
               />
             </motion.div>
           )}
         </AnimatePresence>
       </div>
 
-      {/* Atmospheric depth overlay for World View & locked view — Service View (2.png) stays bright & true-to-original */}
-      {!isServiceViewActive && (
+      {/* Atmospheric depth overlay for locked view only — World View (Planet.png) and Service View (2.png) stay bright & crisp */}
+      {!isUnlocked && (
         <div className="absolute inset-0 bg-radial from-transparent via-black/35 to-[#050505]/75 pointer-events-none" />
       )}
 
