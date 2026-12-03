@@ -39,7 +39,9 @@ import { isFoundingPioneerPlanet, isPioneerPlanet, isVipPioneerPlanet } from '..
 import { formatAuthorName } from '../utils/holder';
 import { PlanetDossierModal } from './PlanetDossierModal';
 import { scrollToVisualizerHub } from '../utils/scroll';
-import akinoyaHeroBg from '../assets/images/akinoya_hero_bg-CiYAZVRx.jpg';
+import akinoyaHeroBg from '../assets/images/akinoya_hero_bg.webp';
+import { WorldResponsiveImage } from './WorldResponsiveImage';
+import { prewarmWorldDossierMedia } from '../data/pioneerWorldAssets';
 
 interface GalaxyNavigatorProps {
   onBackToHome: () => void;
@@ -2327,6 +2329,7 @@ export const GalaxyNavigator: React.FC<GalaxyNavigatorProps> = ({
                 onPointerEnter={() => {
                   soundManager.playTone(600, 0.025);
                   setHoveredPlanet(planet);
+                  prewarmWorldDossierMedia(planet, { includeStage: true, includeAdjacent: true });
                 }}
                 onPointerLeave={() => setHoveredPlanet(null)}
                 className="absolute cursor-pointer group z-10 flex items-center justify-center select-none touch-manipulation rounded-full"
@@ -2417,7 +2420,7 @@ export const GalaxyNavigator: React.FC<GalaxyNavigatorProps> = ({
 
                 {/* Celestial Planet Orb with Glowing Solid Gold Primary Border */}
                 <div
-                  className={`relative w-12 h-12 rounded-full overflow-hidden border-2 border-amber-400 transition-all duration-300 bg-[#070c18] flex items-center justify-center shrink-0 ${
+                  className={`relative w-12 h-12 aspect-square rounded-full overflow-hidden border-2 border-amber-400 transition-all duration-300 bg-[#070c18] flex items-center justify-center shrink-0 ${
                     isAmlemi
                       ? 'shadow-[0_0_28px_rgba(245,158,11,0.8)] group-hover:scale-120'
                       : isSelected
@@ -2434,17 +2437,17 @@ export const GalaxyNavigator: React.FC<GalaxyNavigatorProps> = ({
                   }}
                 >
                   {thumbnail ? (
-                    <img
+                    <WorldResponsiveImage
                       src={thumbnail}
                       alt={planet.planetName}
+                      variant="orb"
+                      priority={isPioneer}
                       className="w-full h-full object-cover group-hover:rotate-6 transition-transform duration-700 pointer-events-none select-none"
                       style={{
                         borderRadius: '50%',
                         WebkitBorderRadius: '50%',
                       }}
                       draggable={false}
-                      loading="lazy"
-                      decoding="async"
                     />
                   ) : (
                     <div

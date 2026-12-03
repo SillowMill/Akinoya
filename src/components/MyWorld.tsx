@@ -42,6 +42,7 @@ import { WorldReleaseStatusBanner } from './WorldReleaseStatusBanner';
 import { PlanetCardStarfield } from './PlanetCardStarfield';
 import sillowMillLogoUrl from '../assets/images/Sillowmilllogo.png';
 import amlemiOrbitalImg from '../assets/images/amlemi_renders/01-orbital.webp';
+import { WorldResponsiveImage } from './WorldResponsiveImage';
 
 const SLOT_CODES = ['01_main', '02_flora', '03_fauna', '04_atmo', '05_lore'];
 const SLOT_LABELS = ['01 Main', '02 Botanical', '03 Exotic', '04 Atmo', '05 Lore'];
@@ -208,14 +209,14 @@ export const MyWorld: React.FC<MyWorldProps> = React.memo(({
             />
 
             {/* Celestial Planet Orb with Glowing Solid Gold Primary Border */}
-            <div className="relative w-full h-full rounded-full overflow-hidden border-2 border-amber-400 bg-[#070c18] flex items-center justify-center shrink-0 shadow-[0_0_24px_rgba(245,158,11,0.8)] group-hover:scale-110 transition-all duration-300">
-              <img
+            <div className="relative w-full h-full aspect-square rounded-full overflow-hidden border-2 border-amber-400 bg-[#070c18] flex items-center justify-center shrink-0 shadow-[0_0_24px_rgba(245,158,11,0.8)] group-hover:scale-110 transition-all duration-300">
+              <WorldResponsiveImage
                 src={planetThumbnailUrl}
                 alt={`${dossier.planetName || 'Ämlemi'} Planetary Horizon`}
+                variant="orb"
+                priority={true}
                 className="w-full h-full object-cover group-hover:rotate-6 transition-transform duration-700"
                 draggable={false}
-                loading="lazy"
-                decoding="async"
               />
               {/* Gradient Atmospheric Shell matching Galaxy Navigator (Crystal-Clear Purity) */}
               <div className="absolute inset-0 bg-gradient-to-tr from-black/40 via-transparent to-white/20 pointer-events-none" />
@@ -526,14 +527,16 @@ export const MyWorld: React.FC<MyWorldProps> = React.memo(({
               }}
             >
               {activeCard?.url ? (
-                <img
+                <WorldResponsiveImage
                   key={activeCard.id}
-                  src={getCacheBustedUrl(activeCard.url)}
+                  src={activeCard.url}
                   alt={activeCard.title}
+                  variant="stage"
+                  priority={true}
+                  fadeIn={true}
                   draggable={false}
-                  loading="lazy"
-                  decoding="async"
-                  className="absolute inset-0 w-full h-full object-cover select-none"
+                  pictureClassName="absolute inset-0 w-full h-full"
+                  className="w-full h-full object-cover select-none"
                   onClick={() => {
                     if (onInspectModal) {
                       soundManager.playTone(660, 0.05);
@@ -652,7 +655,13 @@ export const MyWorld: React.FC<MyWorldProps> = React.memo(({
                 >
                   <div className="aspect-square bg-black">
                     {photo.url ? (
-                      <img src={photo.url} alt={photo.title} className="w-full h-full object-cover pointer-events-none" loading="lazy" />
+                      <WorldResponsiveImage
+                        src={photo.url}
+                        alt={photo.title}
+                        variant="thumb"
+                        fadeIn={true}
+                        className="w-full h-full object-cover pointer-events-none"
+                      />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center bg-[#070d1e]">
                         <Sparkles className="w-3.5 h-3.5 text-amber-300/70" />
@@ -691,12 +700,14 @@ export const MyWorld: React.FC<MyWorldProps> = React.memo(({
                 >
                   {hasPhoto ? (
                     <>
-                      <img
+                      <WorldResponsiveImage
                         src={photo.url}
                         alt={photo.title}
-                        loading="lazy"
-                        decoding="async"
-                        className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 will-change-transform"
+                        variant={index === 0 ? 'stage' : 'thumb'}
+                        priority={index === 0}
+                        fadeIn={index !== 0}
+                        pictureClassName="absolute inset-0 w-full h-full"
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 will-change-transform"
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent pointer-events-none" />
                     </>

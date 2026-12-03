@@ -97,6 +97,13 @@ import { MyAssetsMasterCarousel } from './MyAssetsMasterCarousel';
 import { WorldReleaseStatusBanner } from './WorldReleaseStatusBanner';
 import { PlanetCardStarfield } from './PlanetCardStarfield';
 import { TwoColumnPricingSection } from './TwoColumnPricingSection';
+import { WorldResponsiveImage } from './WorldResponsiveImage';
+import {
+  preloadPioneerHeroThumbnails,
+  prewarmWorldThumbnails,
+  prewarmWorldDossierMedia,
+  prewarmGalaxyNavigator,
+} from '../data/pioneerWorldAssets';
 import {
   BINGAA_PDF_URL,
   BINGAA_PDF_FILENAME,
@@ -850,6 +857,16 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
     );
   }, [amlemiPhotoCards, activeWorldDossier?.renders]);
 
+  // Preload & pre-warm above-the-fold Pioneer World thumbnails & active dossier media when Worlds view is open
+  useEffect(() => {
+    if (activeTab !== 'my-world') return;
+    preloadPioneerHeroThumbnails();
+    prewarmWorldThumbnails(undefined, true);
+    if (activeWorldDossier) {
+      prewarmWorldDossierMedia(activeWorldDossier, { includeAdjacent: true });
+    }
+  }, [activeTab, activeWorldDossier]);
+
   const handleVoteUserDossier = async () => {
     const targetDossier = activeWorldDossier;
     if (!targetDossier) return;
@@ -1466,26 +1483,39 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
     }
   };
 
-  const getNavButtonTouchHandlers = (id: 'pass' | 'edition' | 'my-world' | 'assets' | 'hub' | 'galaxy') => ({
-    onPointerDown: () => {
-      setTappingTab(id);
-    },
-    onPointerUp: (e: React.PointerEvent<HTMLButtonElement>) => {
-      setTappingTab(null);
-      triggerNavInstant(id, e);
-    },
-    onTouchStart: () => {
-      setTappingTab(id);
-    },
-    onTouchEnd: (e: React.TouchEvent<HTMLButtonElement>) => {
-      setTappingTab(null);
-      triggerNavInstant(id, e);
-    },
-    onClick: (e: React.MouseEvent<HTMLButtonElement>) => {
-      e.stopPropagation();
-      triggerNavInstant(id, e);
-    },
-  });
+  const getNavButtonTouchHandlers = (id: 'pass' | 'edition' | 'my-world' | 'assets' | 'hub' | 'galaxy') => {
+    const warmTarget = () => {
+      if (id === 'my-world') {
+        prewarmWorldThumbnails(undefined, true);
+      } else if (id === 'galaxy') {
+        prewarmGalaxyNavigator();
+      }
+    };
+    return {
+      onMouseEnter: warmTarget,
+      onFocus: warmTarget,
+      onPointerDown: () => {
+        setTappingTab(id);
+        warmTarget();
+      },
+      onPointerUp: (e: React.PointerEvent<HTMLButtonElement>) => {
+        setTappingTab(null);
+        triggerNavInstant(id, e);
+      },
+      onTouchStart: () => {
+        setTappingTab(id);
+        warmTarget();
+      },
+      onTouchEnd: (e: React.TouchEvent<HTMLButtonElement>) => {
+        setTappingTab(null);
+        triggerNavInstant(id, e);
+      },
+      onClick: (e: React.MouseEvent<HTMLButtonElement>) => {
+        e.stopPropagation();
+        triggerNavInstant(id, e);
+      },
+    };
+  };
 
   const startTrackStream = (track: VisualizerTrack) => {
     if (dnVideoRef.current) {
@@ -1498,38 +1528,52 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
     startTrackStream(track);
   };
 
-  // Mobile Worlds Swipe Carousel Auto-Selection Ref & Handler ("tjak, tjak, tjak")
+  // Mobile Worlds Swipe Carousel Auto-Selection Ref & rAF-throttled Handler ("tjak, tjak, tjak")
   const mobileCarouselRef = useRef<HTMLDivElement>(null);
   const lastScrolledPlanetIdRef = useRef<string | null>(null);
+  const mobileCarouselRafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (mobileCarouselRafRef.current !== null && typeof window !== 'undefined') {
+        window.cancelAnimationFrame(mobileCarouselRafRef.current);
+      }
+    };
+  }, []);
 
   const handleMobileCarouselScroll = useCallback(() => {
-    const container = mobileCarouselRef.current;
-    if (!container) return;
-    const containerRect = container.getBoundingClientRect();
-    const containerCenter = containerRect.left + containerRect.width / 2;
+    if (mobileCarouselRafRef.current !== null || typeof window === 'undefined') return;
+    mobileCarouselRafRef.current = window.requestAnimationFrame(() => {
+      mobileCarouselRafRef.current = null;
+      const container = mobileCarouselRef.current;
+      if (!container) return;
+      const containerRect = container.getBoundingClientRect();
+      const containerCenter = containerRect.left + containerRect.width / 2;
 
-    const children = Array.from(container.children) as HTMLElement[];
-    let closestPioneer: (typeof INITIAL_SUBMISSIONS)[number] | null = null;
-    let minDistance = Infinity;
+      const children = Array.from(container.children) as HTMLElement[];
+      let closestPioneer: (typeof INITIAL_SUBMISSIONS)[number] | null = null;
+      let minDistance = Infinity;
 
-    for (let index = 0; index < children.length; index++) {
-      const child = children[index];
-      const pioneer = INITIAL_SUBMISSIONS[index];
-      if (!pioneer || !child) continue;
-      const rect = child.getBoundingClientRect();
-      const childCenter = rect.left + rect.width / 2;
-      const distance = Math.abs(childCenter - containerCenter);
-      if (distance < minDistance) {
-        minDistance = distance;
-        closestPioneer = pioneer;
+      for (let index = 0; index < children.length; index++) {
+        const child = children[index];
+        const pioneer = INITIAL_SUBMISSIONS[index];
+        if (!pioneer || !child) continue;
+        const rect = child.getBoundingClientRect();
+        const childCenter = rect.left + rect.width / 2;
+        const distance = Math.abs(childCenter - containerCenter);
+        if (distance < minDistance) {
+          minDistance = distance;
+          closestPioneer = pioneer;
+        }
       }
-    }
 
-    if (closestPioneer && minDistance < 100 && closestPioneer.id !== lastScrolledPlanetIdRef.current) {
-      lastScrolledPlanetIdRef.current = closestPioneer.id;
-      soundManager.playTone(720, 0.03);
-      setBrowsedWorldDossier(closestPioneer);
-    }
+      if (closestPioneer && minDistance < 100 && closestPioneer.id !== lastScrolledPlanetIdRef.current) {
+        lastScrolledPlanetIdRef.current = closestPioneer.id;
+        soundManager.playTone(720, 0.03);
+        setBrowsedWorldDossier(closestPioneer);
+        prewarmWorldDossierMedia(closestPioneer, { includeAdjacent: true });
+      }
+    });
   }, [setBrowsedWorldDossier]);
 
   // Comic & Add-on Pre-Order Checkout States (Dynamic Stripe Checkout)
@@ -2686,6 +2730,9 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
 
                   <button
                     type="button"
+                    onMouseEnter={prewarmGalaxyNavigator}
+                    onFocus={prewarmGalaxyNavigator}
+                    onTouchStart={prewarmGalaxyNavigator}
                     onClick={() => {
                       soundManager.playTone(620, 0.05);
                       try {
@@ -2760,6 +2807,9 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                       {/* Button 1: View in Äkinoya Galaxy (Direct Galaxy Constellation Overview without World Zoom) */}
                       <button
                         type="button"
+                        onMouseEnter={prewarmGalaxyNavigator}
+                        onFocus={prewarmGalaxyNavigator}
+                        onTouchStart={prewarmGalaxyNavigator}
                         onClick={() => {
                           soundManager.playTone(620, 0.05);
                           try {
@@ -2809,10 +2859,14 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                           <button
                             key={pioneer.id}
                             type="button"
+                            onMouseEnter={() => prewarmWorldDossierMedia(pioneer, { includeAdjacent: true })}
+                            onFocus={() => prewarmWorldDossierMedia(pioneer, { includeAdjacent: true })}
+                            onTouchStart={() => prewarmWorldDossierMedia(pioneer, { includeAdjacent: true })}
                             onClick={() => {
                               lastScrolledPlanetIdRef.current = pioneer.id;
                               soundManager.playTone(600 + idx * 30, 0.04);
                               setBrowsedWorldDossier(pioneer);
+                              prewarmWorldDossierMedia(pioneer, { includeAdjacent: true });
                               if (mobileCarouselRef.current) {
                                 const childEl = mobileCarouselRef.current.children[idx] as HTMLElement;
                                 if (childEl) {
@@ -2842,12 +2896,15 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                             </div>
                             <div className="flex items-center gap-1.5 mt-0.5">
                               {thumb && (
-                                <img
-                                  src={thumb}
-                                  alt={pioneer.planetName}
-                                  className="w-6 h-6 rounded-full object-cover border border-amber-400/50 shrink-0"
-                                  loading="lazy"
-                                />
+                                <span className="w-6 h-6 aspect-square rounded-full overflow-hidden border border-amber-400/50 bg-[#070c18] shrink-0 block">
+                                  <WorldResponsiveImage
+                                    src={thumb}
+                                    alt={pioneer.planetName}
+                                    variant="orb"
+                                    priority={true}
+                                    className="w-full h-full object-cover"
+                                  />
+                                </span>
                               )}
                               <div className="min-w-0 flex-1">
                                 <h4 className="text-xs font-display font-black text-white truncate uppercase tracking-wide">
@@ -2926,9 +2983,13 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                           <button
                             key={pioneer.id}
                             type="button"
+                            onMouseEnter={() => prewarmWorldDossierMedia(pioneer, { includeAdjacent: true })}
+                            onFocus={() => prewarmWorldDossierMedia(pioneer, { includeAdjacent: true })}
+                            onTouchStart={() => prewarmWorldDossierMedia(pioneer, { includeAdjacent: true })}
                             onClick={() => {
                               soundManager.playTone(600 + idx * 30, 0.04);
                               setBrowsedWorldDossier(pioneer);
+                              prewarmWorldDossierMedia(pioneer, { includeAdjacent: true });
                             }}
                             className={`group/card relative p-2.5 sm:p-3 rounded-2xl border text-left transition-all duration-200 cursor-pointer flex flex-col justify-between overflow-hidden min-h-[96px] ${
                               isSelected
@@ -2952,12 +3013,15 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                             </div>
                             <div className="flex items-center gap-2 mt-1">
                               {thumb && (
-                                <img
-                                  src={thumb}
-                                  alt={pioneer.planetName}
-                                  className="w-7 h-7 rounded-full object-cover border border-amber-400/40 shrink-0"
-                                  loading="lazy"
-                                />
+                                <span className="w-7 h-7 aspect-square rounded-full overflow-hidden border border-amber-400/40 bg-[#070c18] shrink-0 block">
+                                  <WorldResponsiveImage
+                                    src={thumb}
+                                    alt={pioneer.planetName}
+                                    variant="orb"
+                                    priority={true}
+                                    className="w-full h-full object-cover"
+                                  />
+                                </span>
                               )}
                               <div className="min-w-0">
                                 <h4 className="text-xs sm:text-sm font-display font-black text-white group-hover/card:text-amber-200 truncate uppercase tracking-wide">
@@ -3095,7 +3159,7 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
 
                           {/* Celestial Planet Orb with Solid Gold Primary Border */}
                           <div
-                            className="planet-node relative w-full h-full rounded-full overflow-hidden border-2 border-amber-400 bg-[#070c18] flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform duration-300"
+                            className="planet-node relative w-full h-full aspect-square rounded-full overflow-hidden border-2 border-amber-400 bg-[#070c18] flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform duration-300"
                             style={{
                               borderRadius: '50%',
                               WebkitBorderRadius: '50%',
@@ -3103,17 +3167,17 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                               WebkitMaskImage: '-webkit-radial-gradient(white, black)',
                             }}
                           >
-                            <img
+                            <WorldResponsiveImage
                               src={amlemiThumbnailUrl}
                               alt={`${activeWorldDossier.planetName} Planetary Horizon`}
+                              variant="orb"
+                              priority={true}
                               className="w-full h-full object-cover group-hover:rotate-6 transition-transform duration-700 pointer-events-none select-none"
                               style={{
                                 borderRadius: '50%',
                                 WebkitBorderRadius: '50%',
                               }}
                               draggable={false}
-                              loading="lazy"
-                              decoding="async"
                             />
                             {/* Gradient Atmospheric Shell matching Galaxy Navigator (Crystal-Clear Purity) */}
                             <div
@@ -3170,6 +3234,9 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
 
                       <button
                         type="button"
+                        onMouseEnter={() => prewarmWorldDossierMedia(activeWorldDossier, { includeStage: true })}
+                        onFocus={() => prewarmWorldDossierMedia(activeWorldDossier, { includeStage: true })}
+                        onTouchStart={() => prewarmWorldDossierMedia(activeWorldDossier, { includeStage: true })}
                         onClick={() => {
                           soundManager.playTone(660, 0.05);
                           setSelectedDossierModal(activeWorldDossier);

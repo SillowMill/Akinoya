@@ -44,6 +44,7 @@ import { formatTitleCaseUserName } from '../utils/holder';
 import { soundManager } from '../utils/audio';
 import { PlanetCardStarfield } from './PlanetCardStarfield';
 import sillowMillLogoUrl from '../assets/images/Sillowmilllogo.png';
+import { WorldResponsiveImage } from './WorldResponsiveImage';
 import {
   deriveWorldVerificationMeta,
   renderWorldStoryBadgeBlob,
@@ -905,20 +906,23 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                   {activePhoto?.url && (
                     <>
                       {/* Subtle blurred ambient backdrop prevents harsh letterbox bars while keeping foreground 100% uncropped */}
-                      <img
+                      <WorldResponsiveImage
                         src={activePhoto.url}
                         alt=""
-                        aria-hidden="true"
-                        loading="lazy"
-                        decoding="async"
-                        className="absolute inset-0 w-full h-full object-cover blur-md md:blur-2xl opacity-35 scale-110 select-none pointer-events-none"
+                        ariaHidden={true}
+                        variant="thumb"
+                        priority={true}
+                        pictureClassName="absolute inset-0 w-full h-full pointer-events-none"
+                        className="w-full h-full object-cover blur-md md:blur-2xl opacity-35 scale-110 select-none pointer-events-none"
                       />
-                      <img
+                      <WorldResponsiveImage
                         src={activePhoto.url}
                         alt={activePhoto.title}
-                        loading="lazy"
-                        decoding="async"
-                        className="relative z-10 w-full h-full object-contain mx-auto group-hover:scale-[1.015] transition-transform duration-700 select-none pointer-events-none"
+                        variant="stage"
+                        priority={true}
+                        fadeIn={true}
+                        pictureClassName="relative z-10 w-full h-full flex items-center justify-center pointer-events-none"
+                        className="w-full h-full object-contain mx-auto group-hover:scale-[1.015] transition-transform duration-700 select-none pointer-events-none"
                       />
                     </>
                   )}
@@ -985,7 +989,13 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                             : 'border-white/15 hover:border-cyan-400/60 opacity-75 hover:opacity-100'
                         }`}
                       >
-                        <img src={card.url} alt={card.title} loading="lazy" decoding="async" className="w-full h-full object-cover" />
+                        <WorldResponsiveImage
+                          src={card.url}
+                          alt={card.title}
+                          variant="thumb"
+                          fadeIn={true}
+                          className="w-full h-full object-cover"
+                        />
                         <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/25 to-transparent" />
                         <div className="absolute top-1 left-1 sm:top-1.5 sm:left-2 px-1 sm:px-1.5 py-0.5 rounded bg-black/80 text-[7.5px] sm:text-[8px] font-mono font-bold text-amber-300">
                           0{idx + 1}
@@ -1607,11 +1617,13 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                 {fullscreenSlide === 'archive_4k' && (
                   <div className="w-full max-w-4xl flex flex-col items-center space-y-3">
                     <div className="relative w-full aspect-[16/10] sm:aspect-[16/9] max-h-[58dvh] rounded-2xl overflow-hidden bg-black border border-amber-400/50 shadow-2xl flex items-center justify-center">
-                      <img
+                      <WorldResponsiveImage
                         src={activePhoto.url}
                         alt={activePhoto.title}
-                        loading="lazy"
-                        decoding="async"
+                        variant="stage"
+                        priority={true}
+                        fadeIn={true}
+                        pictureClassName="w-full h-full flex items-center justify-center"
                         className="w-full h-full object-contain"
                       />
                       <div className="absolute top-3 left-4 px-2.5 py-1 rounded bg-black/80 border border-amber-400/50 text-[10px] font-mono font-bold text-amber-300 uppercase">
@@ -1628,11 +1640,17 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                             soundManager.playTone(660 + idx * 30, 0.04);
                             setActivePhotoIdx(idx);
                           }}
-                          className={`w-16 h-12 rounded-lg overflow-hidden border-2 shrink-0 transition-all cursor-pointer ${
+                          className={`w-16 h-12 aspect-[4/3] rounded-lg overflow-hidden border-2 shrink-0 transition-all cursor-pointer ${
                             idx === activePhotoIdx ? 'border-amber-400 scale-105' : 'border-white/20 opacity-60 hover:opacity-100'
                           }`}
                         >
-                          <img src={card.url} alt={card.title} loading="lazy" decoding="async" className="w-full h-full object-cover" />
+                          <WorldResponsiveImage
+                            src={card.url}
+                            alt={card.title}
+                            variant="thumb"
+                            priority={true}
+                            className="w-full h-full object-cover"
+                          />
                         </button>
                       ))}
                     </div>

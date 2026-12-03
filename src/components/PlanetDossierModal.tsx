@@ -56,6 +56,11 @@ import {
   prewarmTrailerFastStartBlob,
 } from './WorldStoryVerificationBadge';
 import { watermarkAndSavePhoto } from '../utils/watermarkPhoto';
+import { WorldResponsiveImage } from './WorldResponsiveImage';
+import {
+  prewarmWorldDossierMedia,
+  prewarmDossierStagePhotos,
+} from '../data/pioneerWorldAssets';
 
 export interface PlanetDossierModalProps {
   planet: PlanetSubmission | null;
@@ -184,12 +189,23 @@ export const PlanetDossierModal: React.FC<PlanetDossierModalProps> = React.memo(
     (activePlanet?.humanAnswers as any)?.video_url ||
     '';
 
-  // Prewarm FastStart MP4 trailer blob for 0ms instantaneous saving/sharing to iOS Photos & Desktop
+  // Prewarm FastStart MP4 trailer blob + responsive dossier photos for 0ms switching & saving
   useEffect(() => {
     if (isOpen && activePlanet) {
       prewarmTrailerFastStartBlob(videoUrl, activePlanet);
+      prewarmWorldDossierMedia(activePlanet, { includeStage: true, includeAdjacent: true });
     }
   }, [isOpen, activePlanet, videoUrl]);
+
+  // Pre-warm active & neighboring stage photos whenever a photo tab is open
+  useEffect(() => {
+    if (isOpen && typeof activeTab === 'number' && photoCards.length > 0) {
+      prewarmDossierStagePhotos(
+        photoCards.map((c) => c.url),
+        activeTab
+      );
+    }
+  }, [isOpen, activeTab, photoCards]);
 
   const isTrailerTab = activeTab === 'trailer';
   const isStoryCardTab = activeTab === 'story_card';
@@ -614,20 +630,23 @@ export const PlanetDossierModal: React.FC<PlanetDossierModalProps> = React.memo(
                   >
                     {currentPhoto.url ? (
                       <>
-                        <img
+                        <WorldResponsiveImage
                           src={currentPhoto.url}
                           alt=""
-                          aria-hidden="true"
-                          loading="lazy"
-                          decoding="async"
-                          className="absolute inset-0 w-full h-full object-cover blur-md md:blur-2xl opacity-35 scale-110 select-none pointer-events-none"
+                          ariaHidden={true}
+                          variant="thumb"
+                          priority={true}
+                          pictureClassName="absolute inset-0 w-full h-full pointer-events-none"
+                          className="w-full h-full object-cover blur-md md:blur-2xl opacity-35 scale-110 select-none pointer-events-none"
                         />
-                        <img
+                        <WorldResponsiveImage
                           src={currentPhoto.url}
                           alt={currentPhoto.title}
-                          loading="lazy"
-                          decoding="async"
-                          className={`relative z-10 w-full h-full object-contain mx-auto transition-all duration-300 select-none ${
+                          variant="stage"
+                          priority={true}
+                          fadeIn={true}
+                          pictureClassName="relative z-10 w-full h-full flex items-center justify-center"
+                          className={`w-full h-full object-contain mx-auto transition-transform duration-300 select-none ${
                             isZoomed ? 'scale-125 cursor-zoom-out' : 'group-hover:scale-102 cursor-zoom-in'
                           }`}
                           onClick={() => setIsZoomed(!isZoomed)}
@@ -709,12 +728,13 @@ export const PlanetDossierModal: React.FC<PlanetDossierModalProps> = React.memo(
                     }`}
                   >
                     {heroPhotoUrl && (
-                      <img
+                      <WorldResponsiveImage
                         src={heroPhotoUrl}
                         alt="9:16 Trailer"
-                        loading="lazy"
-                        decoding="async"
-                        className="absolute inset-0 w-full h-full object-cover opacity-30 pointer-events-none select-none"
+                        variant="thumb"
+                        priority={true}
+                        pictureClassName="absolute inset-0 w-full h-full pointer-events-none"
+                        className="w-full h-full object-cover opacity-30 pointer-events-none select-none"
                       />
                     )}
                     <div className="relative z-10 flex flex-col items-center justify-center text-center space-y-0.5 pointer-events-none select-none">
@@ -743,12 +763,13 @@ export const PlanetDossierModal: React.FC<PlanetDossierModalProps> = React.memo(
                     }`}
                   >
                     {heroPhotoUrl && (
-                      <img
+                      <WorldResponsiveImage
                         src={heroPhotoUrl}
                         alt="9:16 Story Card"
-                        loading="lazy"
-                        decoding="async"
-                        className="absolute inset-0 w-full h-full object-cover opacity-25 pointer-events-none select-none"
+                        variant="thumb"
+                        priority={true}
+                        pictureClassName="absolute inset-0 w-full h-full pointer-events-none"
+                        className="w-full h-full object-cover opacity-25 pointer-events-none select-none"
                       />
                     )}
                     <div className="relative z-10 flex flex-col items-center justify-center text-center space-y-0.5 pointer-events-none select-none">
@@ -769,6 +790,18 @@ export const PlanetDossierModal: React.FC<PlanetDossierModalProps> = React.memo(
                       <button
                         key={card.id || idx}
                         type="button"
+                        onMouseEnter={() =>
+                          prewarmDossierStagePhotos(
+                            photoCards.map((c) => c.url),
+                            idx
+                          )
+                        }
+                        onTouchStart={() =>
+                          prewarmDossierStagePhotos(
+                            photoCards.map((c) => c.url),
+                            idx
+                          )
+                        }
                         onClick={() => {
                           soundManager.playTone(540 + idx * 40, 0.04);
                           setIsZoomed(false);
@@ -781,7 +814,14 @@ export const PlanetDossierModal: React.FC<PlanetDossierModalProps> = React.memo(
                         }`}
                       >
                         {card.url ? (
-                          <img src={card.url} alt={card.title} loading="lazy" decoding="async" className="w-full h-full object-cover pointer-events-none select-none" />
+                          <WorldResponsiveImage
+                            src={card.url}
+                            alt={card.title}
+                            variant="thumb"
+                            priority={true}
+                            fadeIn={true}
+                            className="w-full h-full object-cover pointer-events-none select-none"
+                          />
                         ) : (
                           <div className="w-full h-full bg-[#070d1e] flex items-center justify-center pointer-events-none select-none">
                             <Sparkles className="w-4 h-4 text-amber-300/60" />
@@ -820,6 +860,18 @@ export const PlanetDossierModal: React.FC<PlanetDossierModalProps> = React.memo(
                       <button
                         key={card.id || idx}
                         type="button"
+                        onMouseEnter={() =>
+                          prewarmDossierStagePhotos(
+                            photoCards.map((c) => c.url),
+                            idx
+                          )
+                        }
+                        onTouchStart={() =>
+                          prewarmDossierStagePhotos(
+                            photoCards.map((c) => c.url),
+                            idx
+                          )
+                        }
                         onClick={() => {
                           soundManager.playTone(540 + idx * 40, 0.04);
                           setIsZoomed(false);
@@ -832,11 +884,12 @@ export const PlanetDossierModal: React.FC<PlanetDossierModalProps> = React.memo(
                         }`}
                       >
                         {card.url ? (
-                          <img
+                          <WorldResponsiveImage
                             src={card.url}
                             alt={card.title}
+                            variant="thumb"
+                            fadeIn={true}
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                            loading="lazy"
                           />
                         ) : (
                           <div className="w-full h-full bg-[#070d1e] flex items-center justify-center">

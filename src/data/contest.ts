@@ -2,23 +2,24 @@ import { PlanetSubmission, WizardAnswers } from '../types/contest';
 import { PRELAUNCH_GENERATION_LOCKED } from '../config/prelaunch';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { getPioneerMasterVideoUrl } from '../utils/pioneer';
+import {
+  PIONEER_WORLD_ASSET_SETS,
+  buildCanonicalPioneerRenders,
+  getCanonicalPioneerAssetSet,
+} from './pioneerWorldAssets';
 
-// Visual Assets (Sillow Mill High-Resolution Cinematic Sci-Fi Aesthetics)
-import planetHeroImg from '../assets/images/planet_akinoya_1790852629401.jpg';
-import exactPlanetImg from '../assets/images/akinoya_exact_planet_1790853678690.jpg';
-import twilightWorldImg from '../assets/images/akinoya_twilight_world_1790852640934.jpg';
-import mushroomValleyImg from '../assets/images/akinoya_mushroom_valley.webp';
-import visualizerThumbnailImg from '../assets/images/visualizer_thumbnail.webp';
-import heroBgImg from '../assets/images/akinoya_hero_bg.webp';
-import moodboardImg from '../assets/images/Mood.webp';
-import mobileBgImg from '../assets/images/akinoya_mobile_bg_1790853703270.webp';
+// 5 Canonical Pioneer World Local Responsive Asset Sets (AVIF + WebP bundled via Vite)
+const AMLEMI_ASSETS = PIONEER_WORLD_ASSET_SETS['planet-amlemi-genesis-01'];
+const FELIX_ASSETS = PIONEER_WORLD_ASSET_SETS['planet-felix-test-01'];
+const ANKRAU_ASSETS = PIONEER_WORLD_ASSET_SETS['planet-nathan-pioneer-03'];
+const FLORIUM_ASSETS = PIONEER_WORLD_ASSET_SETS['planet-florian-pioneer-04'];
+const SEPPLON_ASSETS = PIONEER_WORLD_ASSET_SETS['planet-seppe-pioneer-05'];
 
-// 5 Canonical Ämlemi Showcase Renders (from Akinoya_Test_Renders)
-import amlemiOrbitalImg from '../assets/images/amlemi_renders/01-orbital.webp';
-import amlemiBotanicalImg from '../assets/images/amlemi_renders/02-botanical.webp';
-import amlemiFaunaImg from '../assets/images/amlemi_renders/03-fauna.webp';
-import amlemiCockpitImg from '../assets/images/amlemi_renders/04-cockpit.webp';
-import amlemiMonumentImg from '../assets/images/amlemi_renders/05-monument.webp';
+const amlemiOrbitalImg = AMLEMI_ASSETS.hero.src;
+const amlemiBotanicalImg = AMLEMI_ASSETS.flora.src;
+const amlemiFaunaImg = AMLEMI_ASSETS.fauna.src;
+const amlemiCockpitImg = AMLEMI_ASSETS.atmosphere.src;
+const amlemiMonumentImg = AMLEMI_ASSETS.landmark.src;
 
 const LOCAL_SUBMISSIONS_KEY = 'akinoya_planet_submissions_v5';
 const LOCAL_CONTEST_VOTES_KEY = 'akinoya_contest_votes';
@@ -1101,19 +1102,19 @@ export const INITIAL_SUBMISSIONS: PlanetSubmission[] = [
     futurePromise: 'With curiosity and grace, the feline cosmos opens its infinite horizons.',
     generatedLore: `Classified by world architect Esther P., Felix is an official VIP frontier sector (#02) situated within the Äkinoya celestial sphere. Cascading across bioluminescent mountain ranges and floating quartz arches reminiscent of an Avatar-style alien paradise, its skies radiate with vibrant neon pink and warm incandescent auroras.\n\nAcross the canyon plateaus roam charming, fluffy rossenhuiskatten (ginger domestic cats) and striking bioluminescent pink sci-fi cats playing amidst glowing whisker-ferns that react to touch. At the planetary meridian stands the colossal Great Sphinx of Felix, an ancient feline monolith carved from rose quartz and copper conduits humming at 432Hz.\n\nFOUNDING CREED:\n"With curiosity and grace, the feline cosmos opens its infinite horizons."`,
     renders: {
-      hero: 'https://v3b.fal.media/files/b/0aaf67e3/QCNr60F4WXHza0PgpPzkm_FpQcg8tP.png',
-      flora: 'https://v3b.fal.media/files/b/0aaf67e5/seICefAuMBvzKL611nP6b_uzsXKplx.png',
-      fauna: 'https://v3b.fal.media/files/b/0aaf67e7/eZc38kitmkVPAAx-omyyR_m9gbfeX5.png',
-      atmosphere: 'https://v3b.fal.media/files/b/0aaf67e8/iSmEn2NslRpLLvBpxK97H_UFxeKMkO.png',
-      landmark: 'https://v3b.fal.media/files/b/0aaf67ea/7BY1x9xCPX1WHrnp7i7nT_5vJ41dxC.png',
-      ecosystem: 'https://v3b.fal.media/files/b/0aaf67e5/seICefAuMBvzKL611nP6b_uzsXKplx.png',
+      hero: FELIX_ASSETS.hero.src,
+      flora: FELIX_ASSETS.flora.src,
+      fauna: FELIX_ASSETS.fauna.src,
+      atmosphere: FELIX_ASSETS.atmosphere.src,
+      landmark: FELIX_ASSETS.landmark.src,
+      ecosystem: FELIX_ASSETS.flora.src,
       videoUrl: '/assets/videos/felix_trailer.mp4',
       falVideoUrl: 'https://v3b.fal.media/files/b/0aaf6d23/O9RBWYVGrZNiF9ppfJDsx_video.mp4',
-      '01_main': 'https://v3b.fal.media/files/b/0aaf67e3/QCNr60F4WXHza0PgpPzkm_FpQcg8tP.png',
-      '02_flora': 'https://v3b.fal.media/files/b/0aaf67e5/seICefAuMBvzKL611nP6b_uzsXKplx.png',
-      '03_fauna': 'https://v3b.fal.media/files/b/0aaf67e7/eZc38kitmkVPAAx-omyyR_m9gbfeX5.png',
-      '04_atmo': 'https://v3b.fal.media/files/b/0aaf67e8/iSmEn2NslRpLLvBpxK97H_UFxeKMkO.png',
-      '05_lore': 'https://v3b.fal.media/files/b/0aaf67ea/7BY1x9xCPX1WHrnp7i7nT_5vJ41dxC.png',
+      '01_main': FELIX_ASSETS.hero.src,
+      '02_flora': FELIX_ASSETS.flora.src,
+      '03_fauna': FELIX_ASSETS.fauna.src,
+      '04_atmo': FELIX_ASSETS.atmosphere.src,
+      '05_lore': FELIX_ASSETS.landmark.src,
     },
     videoUrl: '/assets/videos/felix_trailer.mp4',
     videoStatus: 'READY',
@@ -1163,19 +1164,19 @@ export const INITIAL_SUBMISSIONS: PlanetSubmission[] = [
     futurePromise: 'Across inverted horizons, imagination reshapes the laws of reality.',
     generatedLore: `Classified by world architect Nathan R., Ankrau is an official VIP frontier sector (#03) situated within the Äkinoya celestial sphere. Defying conventional celestial mechanics, Ankrau exists within an inverted gravitational vortex where colossal bioluminescent trees float upside down in mid-air and levitating obsidian shards orbit in zero gravity under violet and electric cyan auroras.\n\nEthereal sky manta rays and fractal shadow-cats glide effortlessly between hovering moss islands. Anchoring the planetary vortex stands the Monolith of Inverted Physics, a shattered, perpetually levitating cubist obelisk channeling cosmic anti-gravity energy.\n\nFOUNDING CREED:\n"Across inverted horizons, imagination reshapes the laws of reality."`,
     renders: {
-      hero: 'https://v3b.fal.media/files/b/0aaf680b/abVXKSJD21rsIkKAINQUP_DMkQXa60.png',
-      flora: 'https://v3b.fal.media/files/b/0aaf680d/NB87mCoA8EG2dU1qtb2ri_rozLGKjR.png',
-      fauna: 'https://v3b.fal.media/files/b/0aaf680f/lF1OMXjKS6OV0w46cRnFI_RQFYB9wW.png',
-      atmosphere: 'https://v3b.fal.media/files/b/0aaf6811/VbHaEEq81S156sf-2H_g-_D23i1FuO.png',
-      landmark: 'https://v3b.fal.media/files/b/0aaf6813/Txn-nAVGcZlb_Y4DuyTS__tHA0X6eE.png',
-      ecosystem: 'https://v3b.fal.media/files/b/0aaf680d/NB87mCoA8EG2dU1qtb2ri_rozLGKjR.png',
+      hero: ANKRAU_ASSETS.hero.src,
+      flora: ANKRAU_ASSETS.flora.src,
+      fauna: ANKRAU_ASSETS.fauna.src,
+      atmosphere: ANKRAU_ASSETS.atmosphere.src,
+      landmark: ANKRAU_ASSETS.landmark.src,
+      ecosystem: ANKRAU_ASSETS.flora.src,
       videoUrl: '/assets/videos/ankrau_trailer.mp4',
       falVideoUrl: 'https://v3b.fal.media/files/b/0aaf6d21/2RmE9WRG5uB4JE9DrJ3kh_video.mp4',
-      '01_main': 'https://v3b.fal.media/files/b/0aaf680b/abVXKSJD21rsIkKAINQUP_DMkQXa60.png',
-      '02_flora': 'https://v3b.fal.media/files/b/0aaf680d/NB87mCoA8EG2dU1qtb2ri_rozLGKjR.png',
-      '03_fauna': 'https://v3b.fal.media/files/b/0aaf680f/lF1OMXjKS6OV0w46cRnFI_RQFYB9wW.png',
-      '04_atmo': 'https://v3b.fal.media/files/b/0aaf6811/VbHaEEq81S156sf-2H_g-_D23i1FuO.png',
-      '05_lore': 'https://v3b.fal.media/files/b/0aaf6813/Txn-nAVGcZlb_Y4DuyTS__tHA0X6eE.png',
+      '01_main': ANKRAU_ASSETS.hero.src,
+      '02_flora': ANKRAU_ASSETS.flora.src,
+      '03_fauna': ANKRAU_ASSETS.fauna.src,
+      '04_atmo': ANKRAU_ASSETS.atmosphere.src,
+      '05_lore': ANKRAU_ASSETS.landmark.src,
     },
     videoUrl: '/assets/videos/ankrau_trailer.mp4',
     videoStatus: 'READY',
@@ -1225,19 +1226,19 @@ export const INITIAL_SUBMISSIONS: PlanetSubmission[] = [
     futurePromise: 'Style, passion, and modern architectural vision illuminate every night horizon.',
     generatedLore: `Classified by world architect Florian H., Florium is an official VIP frontier sector (#04) situated within the Äkinoya celestial sphere. Conceived as a sleek, masculine neo-noir urban wonderworld inspired by Leuven-by-night, Florium merges modern architectural glasslines and reflecting river canals with electric sapphire blue and crisp white stadium floodlights (OHL energy).\n\nVertical bio-forests and illuminated rooftop gardens climb geometric steel towers, while dynamic cybernetic companions walk through pedestrian plazas reflecting floodlit skies. Towering above the water canals is the Stadium of Florium (The King Power Concord), a colossal architectural amphitheater forged from brushed titanium and illuminated glass.\n\nFOUNDING CREED:\n"Style, passion, and modern architectural vision illuminate every night horizon."`,
     renders: {
-      hero: 'https://v3b.fal.media/files/b/0aaf698b/27kxKI6v8phTiLmYnxq3c_au3ooi6U.png',
-      flora: 'https://v3b.fal.media/files/b/0aaf698d/m5M5nw2MGGpCiJKgrwDeR_4q0Kj3qa.png',
-      fauna: 'https://v3b.fal.media/files/b/0aaf698f/pUpRHv_QQrBhGTrRh0po8_F4gtyXNm.png',
-      atmosphere: 'https://v3b.fal.media/files/b/0aaf6991/TfW5CN0GOxdviStakgbNI_YYQ4up7x.png',
-      landmark: 'https://v3b.fal.media/files/b/0aaf6993/NWFOuBxgb2Hg-tC4w5pB5_KI51BOmF.png',
-      ecosystem: 'https://v3b.fal.media/files/b/0aaf698d/m5M5nw2MGGpCiJKgrwDeR_4q0Kj3qa.png',
+      hero: FLORIUM_ASSETS.hero.src,
+      flora: FLORIUM_ASSETS.flora.src,
+      fauna: FLORIUM_ASSETS.fauna.src,
+      atmosphere: FLORIUM_ASSETS.atmosphere.src,
+      landmark: FLORIUM_ASSETS.landmark.src,
+      ecosystem: FLORIUM_ASSETS.flora.src,
       videoUrl: '/assets/videos/florium_trailer.mp4',
       falVideoUrl: 'https://v3b.fal.media/files/b/0aaf6ac4/D2auzhOcimbCYZC5umTeM_video.mp4',
-      '01_main': 'https://v3b.fal.media/files/b/0aaf698b/27kxKI6v8phTiLmYnxq3c_au3ooi6U.png',
-      '02_flora': 'https://v3b.fal.media/files/b/0aaf698d/m5M5nw2MGGpCiJKgrwDeR_4q0Kj3qa.png',
-      '03_fauna': 'https://v3b.fal.media/files/b/0aaf698f/pUpRHv_QQrBhGTrRh0po8_F4gtyXNm.png',
-      '04_atmo': 'https://v3b.fal.media/files/b/0aaf6991/TfW5CN0GOxdviStakgbNI_YYQ4up7x.png',
-      '05_lore': 'https://v3b.fal.media/files/b/0aaf6993/NWFOuBxgb2Hg-tC4w5pB5_KI51BOmF.png',
+      '01_main': FLORIUM_ASSETS.hero.src,
+      '02_flora': FLORIUM_ASSETS.flora.src,
+      '03_fauna': FLORIUM_ASSETS.fauna.src,
+      '04_atmo': FLORIUM_ASSETS.atmosphere.src,
+      '05_lore': FLORIUM_ASSETS.landmark.src,
     },
     videoUrl: '/assets/videos/florium_trailer.mp4',
     videoStatus: 'READY',
@@ -1287,19 +1288,19 @@ export const INITIAL_SUBMISSIONS: PlanetSubmission[] = [
     futurePromise: 'Absolute clarity and precision conquer the deepest cosmic frontiers.',
     generatedLore: `Classified by world architect Seppe G., Sepplon is an official VIP frontier sector (#05) situated within the Äkinoya celestial sphere. Engineered as a masterpiece of mathematical perfection and analytical elegance, its ionized nitrogen atmosphere is mapped by razor-sharp cyan laser meridians and geometric auroral lattices.\n\nTessellated hexagonal silicon crystal groves and fiber-optic pulse trees self-assemble across the surface, patrolled by chrome and obsidian cybernetic falcon sentinels with sapphire optic cores. At the core of the grid pulsates the Grand Calculation Matrix, a colossal hyper-symmetric planetary hypercube constructed from polished platinum and cobalt quantum circuitry.\n\nFOUNDING CREED:\n"Absolute clarity and precision conquer the deepest cosmic frontiers."`,
     renders: {
-      hero: 'https://v3b.fal.media/files/b/0aaf6863/fTRjYgpPsxLtYE5rkxzCH_imKRu1DN.png',
-      flora: 'https://v3b.fal.media/files/b/0aaf6865/0JTHOCwSvlzSDHzK_oJCS_VO54kUyl.png',
-      fauna: 'https://v3b.fal.media/files/b/0aaf6867/WLJOKi6BlgnYV0ZMOaDrx_FDy1JgDw.png',
-      atmosphere: 'https://v3b.fal.media/files/b/0aaf6869/KZcqGlmdpfYJbh59dM81N_tUw4eCG9.png',
-      landmark: 'https://v3b.fal.media/files/b/0aaf686a/F2W0jCmJVs-f0nP_41N59_tjkY7BlY.png',
-      ecosystem: 'https://v3b.fal.media/files/b/0aaf6865/0JTHOCwSvlzSDHzK_oJCS_VO54kUyl.png',
+      hero: SEPPLON_ASSETS.hero.src,
+      flora: SEPPLON_ASSETS.flora.src,
+      fauna: SEPPLON_ASSETS.fauna.src,
+      atmosphere: SEPPLON_ASSETS.atmosphere.src,
+      landmark: SEPPLON_ASSETS.landmark.src,
+      ecosystem: SEPPLON_ASSETS.flora.src,
       videoUrl: '/assets/videos/sepplon_trailer.mp4',
       falVideoUrl: 'https://v3b.fal.media/files/b/0aaf6d23/dE0_HEXLkGCMwR-A5XTkb_video.mp4',
-      '01_main': 'https://v3b.fal.media/files/b/0aaf6863/fTRjYgpPsxLtYE5rkxzCH_imKRu1DN.png',
-      '02_flora': 'https://v3b.fal.media/files/b/0aaf6865/0JTHOCwSvlzSDHzK_oJCS_VO54kUyl.png',
-      '03_fauna': 'https://v3b.fal.media/files/b/0aaf6867/WLJOKi6BlgnYV0ZMOaDrx_FDy1JgDw.png',
-      '04_atmo': 'https://v3b.fal.media/files/b/0aaf6869/KZcqGlmdpfYJbh59dM81N_tUw4eCG9.png',
-      '05_lore': 'https://v3b.fal.media/files/b/0aaf686a/F2W0jCmJVs-f0nP_41N59_tjkY7BlY.png',
+      '01_main': SEPPLON_ASSETS.hero.src,
+      '02_flora': SEPPLON_ASSETS.flora.src,
+      '03_fauna': SEPPLON_ASSETS.fauna.src,
+      '04_atmo': SEPPLON_ASSETS.atmosphere.src,
+      '05_lore': SEPPLON_ASSETS.landmark.src,
     },
     videoUrl: '/assets/videos/sepplon_trailer.mp4',
     videoStatus: 'READY',
@@ -1397,23 +1398,13 @@ export const getStoredPlanetSubmissions = (): PlanetSubmission[] => {
               armId: coords.armId,
               armName: coords.armName,
               renders: (() => {
-                if (isAmlemi) {
-                  return {
-                    hero: amlemiOrbitalImg,
-                    flora: amlemiBotanicalImg,
-                    fauna: amlemiFaunaImg,
-                    atmosphere: amlemiCockpitImg,
-                    landmark: amlemiMonumentImg,
-                    ecosystem: amlemiBotanicalImg,
-                    videoUrl: resolvedVideoUrl,
-                    sfxAudioUrl: resolvedSfxAudioUrl,
-                    sfxStatus: resolvedSfxAudioUrl ? 'READY' : 'QUEUED_PENDING',
-                    '01_main': amlemiOrbitalImg,
-                    '02_flora': amlemiBotanicalImg,
-                    '03_fauna': amlemiFaunaImg,
-                    '04_atmo': amlemiCockpitImg,
-                    '05_lore': amlemiMonumentImg,
-                  };
+                const canonicalPioneerRenders = buildCanonicalPioneerRenders(sub, {
+                  videoUrl: resolvedVideoUrl,
+                  sfxAudioUrl: resolvedSfxAudioUrl,
+                  sfxStatus: resolvedSfxAudioUrl ? 'READY' : 'QUEUED_PENDING',
+                });
+                if (canonicalPioneerRenders) {
+                  return canonicalPioneerRenders;
                 }
                 const current = sub.renders;
                 const hasLeak =
@@ -1601,21 +1592,12 @@ export const fetchPlanetSubmissions = async (voterId?: string, voterEmail?: stri
               armId: coords.armId,
               armName: coords.armName,
               renders: (() => {
-                if (isAmlemi) {
-                  return {
-                    hero: amlemiOrbitalImg,
-                    flora: amlemiBotanicalImg,
-                    fauna: amlemiFaunaImg,
-                    atmosphere: amlemiCockpitImg,
-                    landmark: amlemiMonumentImg,
-                    ecosystem: amlemiBotanicalImg,
-                    videoUrl: resolvedVideoUrl,
-                    '01_main': amlemiOrbitalImg,
-                    '02_flora': amlemiBotanicalImg,
-                    '03_fauna': amlemiFaunaImg,
-                    '04_atmo': amlemiCockpitImg,
-                    '05_lore': amlemiMonumentImg,
-                  };
+                const canonicalPioneerRenders = buildCanonicalPioneerRenders(
+                  { id: d.id, planet_name: d.planet_name, renders: d.renders },
+                  { videoUrl: resolvedVideoUrl }
+                );
+                if (canonicalPioneerRenders) {
+                  return canonicalPioneerRenders;
                 }
                 const current = d.renders;
                 const isItemSandbox = Boolean(d.is_sandbox || d.isSandbox);
@@ -1755,8 +1737,10 @@ export const fetchPlanetSubmissions = async (voterId?: string, voterEmail?: stri
       (sub.pioneerBadge && sub.pioneerBadge.toUpperCase().includes('VIP')) ||
       (sub.pioneer_badge && sub.pioneer_badge.toUpperCase().includes('VIP'))
     );
+    const canonicalRenders = buildCanonicalPioneerRenders(sub);
     return {
       ...sub,
+      ...(canonicalRenders ? { renders: canonicalRenders } : {}),
       votesCount,
       hasVoted: userVoted,
       isPioneer: isAmlemi || (sub.isPioneer ?? isPreRelease),
@@ -2214,10 +2198,13 @@ export interface PlanetPhotoCard {
 
 export const getPlanetPhotoCards = (sub: PlanetSubmission): PlanetPhotoCard[] => {
   const isAmlemi = sub.id === 'planet-amlemi-genesis-01' || sub.planetName === 'Ämlemi';
+  const canonicalPioneerSet = getCanonicalPioneerAssetSet(sub);
   // Legacy sandbox records only (sandbox test mode has been removed from the production flow)
   const isSandbox = Boolean(sub.isSandbox);
-  let renders = sub.renders;
-  if (!isAmlemi && !isSandbox) {
+  let renders = canonicalPioneerSet
+    ? buildCanonicalPioneerRenders(sub) || sub.renders
+    : sub.renders;
+  if (!canonicalPioneerSet && !isAmlemi && !isSandbox) {
     const hasLeak =
       !renders ||
       !renders.hero ||
