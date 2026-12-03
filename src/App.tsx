@@ -4,10 +4,8 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import { Sparkles, ArrowRight, Compass, X } from 'lucide-react';
 import { AkinoyaPlanetCanvas } from './components/AkinoyaPlanetCanvas';
-import { ComingSoonGate } from './components/ComingSoonGate';
 import { UnlockedExperience } from './components/UnlockedExperience';
 import { TopBar } from './components/TopBar';
 import { FloatingAudioControl } from './components/FloatingAudioControl';
@@ -222,9 +220,9 @@ export default function App() {
        localStorage.getItem('akinoya_patron_role') === 'VIP_GUEST'))
   );
 
-  // Persistent Public & Account Unlock:
-  // Automatically bypass all lock gating if authenticated or local storage has an active session/unlock
-  const [publicUnlocked, setPublicUnlocked] = useState<boolean>(() => {
+  // Open Root Access: visitors land directly on the main Home page with zero access-code gate.
+  // Seed initial tab/subview storage synchronously on mount for deep links (#edition, #pass, /visualizer-hub, etc.).
+  useState<boolean>(() => {
     if (typeof window !== 'undefined') {
       const searchParams = new URLSearchParams(window.location.search);
       const hash = window.location.hash.toLowerCase().replace('#', '');
@@ -250,42 +248,22 @@ export default function App() {
         searchParams.get('tab') === 'pass' ||
         searchParams.get('tab') === 'pass-perks';
 
-      if (isEditionHash) {
-        try {
-          localStorage.setItem('akinoya_public_unlocked', 'true');
-          sessionStorage.setItem('akinoya_public_unlocked', 'true');
+      try {
+        localStorage.setItem('akinoya_public_unlocked', 'true');
+        sessionStorage.setItem('akinoya_public_unlocked', 'true');
+        if (isEditionHash) {
           sessionStorage.setItem('akinoya_portal_active_tab', 'edition');
           sessionStorage.removeItem('akinoya_portal_pass_subview');
-        } catch {}
-        return true;
-      }
-
-      if (isPassHash) {
-        try {
-          localStorage.setItem('akinoya_public_unlocked', 'true');
-          sessionStorage.setItem('akinoya_public_unlocked', 'true');
+        } else if (isPassHash) {
           sessionStorage.setItem('akinoya_portal_active_tab', 'pass');
           sessionStorage.setItem('akinoya_portal_pass_subview', 'overview');
-        } catch {}
-        return true;
-      }
-
-      if (isHub) {
-        try {
-          localStorage.setItem('akinoya_public_unlocked', 'true');
-          sessionStorage.setItem('akinoya_public_unlocked', 'true');
+        } else if (isHub) {
           sessionStorage.setItem('akinoya_portal_pass_subview', 'hub');
           sessionStorage.setItem('akinoya_visualizers_unlocked', 'true');
-        } catch {}
-        return true;
-      }
-
-      return (
-        localStorage.getItem('akinoya_public_unlocked') === 'true' ||
-        sessionStorage.getItem('akinoya_public_unlocked') === 'true'
-      );
+        }
+      } catch {}
     }
-    return false;
+    return true;
   });
 
   // Intelligent Background Prefetching (Full Site Hydration):
@@ -305,7 +283,7 @@ export default function App() {
     prefetchFullSiteSecondaryViews();
   }, []);
 
-  // Listen to global logout event & reset state to public landing view (except on /qr-synthesis-gate)
+  // Listen to global logout event & reset state cleanly to Home guest view (except on /qr-synthesis-gate)
   useEffect(() => {
     const handleLogoutSync = () => {
       const onQrGate =
@@ -314,7 +292,6 @@ export default function App() {
       if (onQrGate) {
         return;
       }
-      setPublicUnlocked(false);
       setViewMode('orbit');
       setRoute('home');
       if (typeof window !== 'undefined' && window.location.pathname !== '/') {
@@ -340,31 +317,9 @@ export default function App() {
     return () => window.removeEventListener('akinoya-navigate-home', handleNavigateHome);
   }, []);
 
-  // Safe fallback if user state transitions to unauthenticated
-  useEffect(() => {
-    if (!isAuthenticated && !user && publicUnlocked) {
-      if (
-        typeof window !== 'undefined' &&
-        !localStorage.getItem('akinoya_public_unlocked') &&
-        !sessionStorage.getItem('akinoya_public_unlocked')
-      ) {
-        setPublicUnlocked(false);
-      }
-    }
-  }, [isAuthenticated, user, publicUnlocked]);
-
-  const isSiteUnlocked = Boolean(
-    (isAuthenticated && Boolean(user || profile)) ||
-    (role && role !== 'FREE') ||
-    isUserVip ||
-    (publicUnlocked &&
-      typeof window !== 'undefined' &&
-      (localStorage.getItem('akinoya_public_unlocked') === 'true' ||
-        sessionStorage.getItem('akinoya_public_unlocked') === 'true'))
-  );
+  const isSiteUnlocked = true;
 
   const [viewMode, setViewMode] = useState<'orbit' | 'surface'>('orbit');
-  const [backdropOnly, setBackdropOnly] = useState<boolean>(false);
 
   // VIP Sub-view inside /verify route: 'passport' (HUD Certificate) | 'portal' (Personalized VIP Unlocked Portal)
   const [vipSubView, setVipSubView] = useState<'passport' | 'portal'>('passport');
@@ -553,7 +508,6 @@ export default function App() {
           sessionStorage.setItem('akinoya_public_unlocked', 'true');
           localStorage.setItem('akinoya_public_unlocked', 'true');
         } catch {}
-        setPublicUnlocked(true);
         setRoute('home');
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('akinoya-navigate-my-world'));
@@ -626,7 +580,6 @@ export default function App() {
         sessionStorage.setItem('akinoya_portal_active_tab', 'edition');
         sessionStorage.removeItem('akinoya_portal_pass_subview');
       } catch {}
-      setPublicUnlocked(true);
       setRoute('home');
     };
     const handleLegacyOpenClaim = () => {
@@ -666,7 +619,7 @@ export default function App() {
     scrollToTopInstant();
     const rafId = window.requestAnimationFrame(() => scrollToTopInstant());
     return () => window.cancelAnimationFrame(rafId);
-  }, [route, isSiteUnlocked]);
+  }, [route]);
 
   // Global custom navigation listener (used by embedded components such as CommunityHub footer, GalaxyNavigator & Creative Studio bar)
   useEffect(() => {
@@ -705,7 +658,6 @@ export default function App() {
     } catch {
       // ignore
     }
-    setPublicUnlocked(true);
     navigateTo('home', '/my-world');
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('akinoya-navigate-my-world'));
@@ -773,7 +725,6 @@ export default function App() {
     } catch {
       // Fallback
     }
-    setPublicUnlocked(true);
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('akinoya-navigate-passperks-home'));
       scrollToTopInstant();
@@ -802,21 +753,10 @@ export default function App() {
   };
 
   const handlePublicLock = () => {
-    // If user is authenticated, NEVER force them into a locked state!
-    if (isAuthenticated || Boolean(user || profile) || role !== 'FREE') {
-      return;
-    }
-    try {
-      localStorage.removeItem('akinoya_public_unlocked');
-      sessionStorage.removeItem('akinoya_public_unlocked');
-    } catch {
-      // Fallback
-    }
-    setPublicUnlocked(false);
     setViewMode('orbit');
   };
 
-  const isCanvasUnlocked = route === 'verify' ? true : isSiteUnlocked;
+  const isCanvasUnlocked = true;
   const isVipRoute = route === 'verify';
 
   // Dedicated Hidden QR Synthesis Gate Route (/qr-synthesis-gate & /qr-synthesis-gate/)
@@ -870,7 +810,7 @@ export default function App() {
       )}
 
       {/* Creative Studio Top Announcement Bar (above main header, hidden inside fullscreen Galaxy & on /services itself) */}
-      {!backdropOnly && route !== 'galaxy' && route !== 'services' && (
+      {route !== 'galaxy' && route !== 'services' && (
         <PioneerCampaignBanner
           isUnlocked={isSiteUnlocked}
           onNavigateToServices={() => navigateTo('services', '/services')}
@@ -907,11 +847,11 @@ export default function App() {
 
       {/* Immersive Planet Äkinoya Canvas (hidden on Galaxy Navigator, Community Hub, and lightweight Creative Services routes) */}
       {route !== 'galaxy' && route !== 'community' && route !== 'services' && (
-        <AkinoyaPlanetCanvas viewMode={viewMode} hideOverlay={backdropOnly} isUnlocked={isCanvasUnlocked} />
+        <AkinoyaPlanetCanvas viewMode={viewMode} isUnlocked={isCanvasUnlocked} />
       )}
 
       {/* Top Bar Navigation (Zone 1, 2, 3) */}
-      {!backdropOnly && route !== 'community' && route !== 'creators' && route !== 'contest' && route !== 'galaxy' && (
+      {route !== 'community' && route !== 'creators' && route !== 'contest' && route !== 'galaxy' && (
         <TopBar
           isUnlocked={isVipRoute || isUserVip ? true : isSiteUnlocked}
           isVip={isVipRoute || isUserVip}
@@ -1053,92 +993,44 @@ export default function App() {
             )}
           </div>
         ) : (
-          /* Public Root Domain (100% Locked Site) */
-          <div className={`relative z-20 flex-1 flex flex-col items-center ${isSiteUnlocked ? 'justify-start' : 'justify-center'} py-5 sm:py-8 md:py-10 lg:py-14 px-4 sm:px-5 md:px-6 lg:px-8 max-w-7xl w-full mx-auto box-border`}>
-            <AnimatePresence mode="wait">
-              {!isSiteUnlocked ? (
-                <motion.div
-                  key="gate-view"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0, scale: 0.96 }}
-                  transition={{ duration: 0.5 }}
-                  style={{
-                    transform: 'translateZ(0)',
-                    WebkitTransform: 'translateZ(0)',
-                    willChange: 'transform, opacity',
-                    backfaceVisibility: 'hidden',
-                    WebkitBackfaceVisibility: 'hidden',
-                  }}
-                  className="w-full flex flex-col items-center page-transition-container"
-                >
-                  <ComingSoonGate
-                    onUnlockSuccess={handlePublicUnlockSuccess}
-                    onToggleBackdropMode={() => setBackdropOnly(!backdropOnly)}
-                    backdropOnly={backdropOnly}
-                  />
-
-                  {/* Minimal atmospheric footer metadata beneath gate */}
-                  {!backdropOnly && (
-                    <motion.div
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: 0.25, duration: 0.6 }}
-                      className="mt-4 sm:mt-6 flex flex-wrap items-center justify-center gap-1.5 sm:gap-3 text-[10px] sm:text-[11px] font-mono text-white/50 tracking-wider text-center px-4"
-                    >
-                      <span>ÄKINOYA PROTOCOL</span>
-                      <span className="text-white/20">·</span>
-                      <span>RA 04h 35m / +16° 30'</span>
-                      <span className="text-white/20">·</span>
-                      <span className="text-cyan-400">RELEASE 2027</span>
-                    </motion.div>
-                  )}
-                </motion.div>
-              ) : (
-                <motion.div
-                  key="unlocked-view"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-                  style={{
-                    transform: 'translateZ(0)',
-                    WebkitTransform: 'translateZ(0)',
-                    willChange: 'transform, opacity',
-                    backfaceVisibility: 'hidden',
-                    WebkitBackfaceVisibility: 'hidden',
-                  }}
-                  className="w-full flex items-start justify-center page-transition-container"
-                >
-                  <UnlockedExperience
-                    isVip={isUserVip}
-                    onLockPortal={handlePublicLock}
-                    onToggleViewMode={setViewMode}
-                    currentViewMode={viewMode}
-                    onNavigateToPassport={() => navigateTo('verify', '/verify')}
-                    onNavigateToVerify={() => navigateTo('verify', '/verify')}
-                    onNavigateToContest={() => navigateTo('contest', '/contest')}
-                    onNavigateToGalaxy={(id, from) => navigateToGalaxy(id, from)}
-                    onNavigateToCommunity={() => navigateTo('community', '/community')}
-                  />
-                </motion.div>
-              )}
-            </AnimatePresence>
+          /* Public Root Domain — Direct Home Experience */
+          <div className="relative z-20 flex-1 flex flex-col items-center justify-start py-5 sm:py-8 md:py-10 lg:py-14 px-4 sm:px-5 md:px-6 lg:px-8 max-w-7xl w-full mx-auto box-border">
+            <div
+              style={{
+                transform: 'translateZ(0)',
+                WebkitTransform: 'translateZ(0)',
+                backfaceVisibility: 'hidden',
+                WebkitBackfaceVisibility: 'hidden',
+              }}
+              className="w-full flex items-start justify-center page-transition-container"
+            >
+              <UnlockedExperience
+                isVip={isUserVip}
+                onLockPortal={handlePublicLock}
+                onToggleViewMode={setViewMode}
+                currentViewMode={viewMode}
+                onNavigateToPassport={() => navigateTo('verify', '/verify')}
+                onNavigateToVerify={() => navigateTo('verify', '/verify')}
+                onNavigateToContest={() => navigateTo('contest', '/contest')}
+                onNavigateToGalaxy={(id, from) => navigateToGalaxy(id, from)}
+                onNavigateToCommunity={() => navigateTo('community', '/community')}
+              />
+            </div>
           </div>
         )}
       </ErrorBoundary>
 
       {/* Luxury Minimalist IP Protection & Legal Footer across all scrollable routes (/services renders its own frosted footer over its full-height 2 → 1 → 3 backdrop) */}
-      {!backdropOnly && route !== 'community' && route !== 'galaxy' && route !== 'services' && (
+      {route !== 'community' && route !== 'galaxy' && route !== 'services' && (
         <SiteFooter variant="global" onNavigate={(r, p) => navigateTo(r, p)} />
       )}
 
       {/* Floating Audio Stop/Play Control (Always accessible while scrolling) */}
-      {!backdropOnly && route !== 'community' && route !== 'creators' && (
+      {route !== 'community' && route !== 'creators' && (
         <FloatingAudioControl
           isGalaxy={route === 'galaxy'}
           hasBottomNav={Boolean(
-            isSiteUnlocked && (route === 'home' || (route === 'verify' && vipSubView === 'portal'))
+            route === 'home' || (route === 'verify' && vipSubView === 'portal')
           )}
         />
       )}
