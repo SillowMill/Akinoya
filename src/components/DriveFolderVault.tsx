@@ -38,7 +38,6 @@ import {
   Gift,
   CheckCircle2,
   AudioLines,
-  Clock,
 } from 'lucide-react';
 import { soundManager } from '../utils/audio';
 import { openFreeWallpaperPackModal } from './FreeWallpaperPackModal';
@@ -1424,7 +1423,7 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                   </div>
                 </div>
                 <span className="self-start sm:self-center text-[10px] font-mono px-2.5 py-1 rounded-full bg-emerald-400/15 border border-emerald-400/40 text-emerald-300 font-bold uppercase tracking-wider shrink-0 whitespace-nowrap">
-                  10 TRACKS · 37:52 · 24-BIT WAV
+                  10 TRACKS · 24-BIT WAV
                 </span>
               </div>
 
@@ -1454,7 +1453,7 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <span className="text-[11px] font-mono text-emerald-200/90 tabular-nums">
-                      {playingTrack.duration} · {playingTrack.size}
+                      {playingTrack.typeBadge} · {playingTrack.size}
                     </span>
                     <button
                       type="button"
@@ -1468,16 +1467,15 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                 </div>
               )}
 
-              {/* Full Tracklist Container (Zero Cover Photos) */}
+              {/* Full Tracklist Container (Zero Cover Photos, Zero Duration Column) */}
               {filteredFiles.length > 0 && (
                 <div className="rounded-2xl bg-[#050914]/95 border border-emerald-400/25 overflow-hidden shadow-[0_14px_40px_rgba(0,0,0,0.72)]">
-                  {/* Column Header Row (Tablet & Desktop) */}
-                  <div className="hidden md:grid md:grid-cols-[28px_46px_minmax(0,1fr)_96px_104px] lg:grid-cols-[34px_48px_minmax(0,1fr)_122px_112px_116px] items-center gap-2.5 lg:gap-3 px-4 py-2.5 bg-black/55 border-b border-white/10 text-[10px] font-mono font-bold uppercase tracking-widest text-white/45">
+                  {/* Column Header Row (Tablet & Desktop — 5 Balanced Columns) */}
+                  <div className="hidden md:grid md:grid-cols-[30px_48px_minmax(0,1fr)_116px_106px] lg:grid-cols-[36px_50px_minmax(0,1fr)_148px_120px] items-center gap-2.5 lg:gap-3 px-4 py-2.5 bg-black/55 border-b border-white/10 text-[10px] font-mono font-bold uppercase tracking-widest text-white/45">
                     <span className="text-center">#</span>
                     <span className="text-center">Play</span>
                     <span>Track &amp; Format</span>
-                    <span className="hidden lg:block">Waveform</span>
-                    <span className="text-right lg:text-right">Duration</span>
+                    <span className="text-center">Waveform</span>
                     <span className="text-right">{hasVaultMembership ? 'Master' : 'Access'}</span>
                   </div>
 
@@ -1507,8 +1505,8 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                           }`}
                         >
                           {/* Desktop & Tablet Structured Row */}
-                          <div className="hidden md:grid md:grid-cols-[28px_46px_minmax(0,1fr)_96px_104px] lg:grid-cols-[34px_48px_minmax(0,1fr)_122px_112px_116px] items-center gap-2.5 lg:gap-3">
-                            {/* Track Number */}
+                          <div className="hidden md:grid md:grid-cols-[30px_48px_minmax(0,1fr)_116px_106px] lg:grid-cols-[36px_50px_minmax(0,1fr)_148px_120px] items-center gap-2.5 lg:gap-3">
+                            {/* Track Number (Always Crisp) */}
                             <span
                               className={`text-center font-mono text-xs font-bold tabular-nums transition-colors ${
                                 isPlaying
@@ -1519,7 +1517,7 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                               {trackNum}
                             </span>
 
-                            {/* Prominent Inviting Play Button */}
+                            {/* Prominent Inviting Play Button (Always Crisp) */}
                             <button
                               type="button"
                               data-track-play-btn={track.id}
@@ -1527,7 +1525,13 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                                 e.stopPropagation();
                                 handleToggleAudio(track);
                               }}
-                              aria-label={isPlaying ? `Pause ${track.title}` : `Play ${track.title}`}
+                              aria-label={
+                                hasVaultMembership
+                                  ? isPlaying
+                                    ? `Pause ${track.title}`
+                                    : `Play ${track.title}`
+                                  : `Unlock Track ${trackNum}`
+                              }
                               className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center transition-all cursor-pointer touch-manipulation ${
                                 isPlaying
                                   ? 'bg-emerald-400 text-black shadow-[0_0_20px_rgba(16,185,129,0.55)] scale-105'
@@ -1541,14 +1545,15 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                               )}
                             </button>
 
-                            {/* Track Title + Format Tag + Audio Metadata */}
+                            {/* Track Title (Blurred for Non-Members, Crisp for Members) + Format Tag + Audio Metadata */}
                             <div className="min-w-0 space-y-1">
                               <div
+                                data-track-title={track.id}
                                 className={`text-xs lg:text-[13.5px] font-display font-bold leading-snug transition-colors ${
                                   isPlaying
                                     ? 'text-emerald-200'
                                     : 'text-white group-hover:text-emerald-100'
-                                }`}
+                                } ${!hasVaultMembership ? 'blur-[5.5px] select-none pointer-events-none' : ''}`}
                               >
                                 {track.title}
                               </div>
@@ -1564,16 +1569,16 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                               </div>
                             </div>
 
-                            {/* Desktop Procedural Waveform Visualization */}
+                            {/* Tablet & Desktop Procedural Waveform Visualization */}
                             <div
                               aria-hidden="true"
-                              className="hidden lg:flex items-center justify-between gap-[2px] h-7 px-2 rounded-lg bg-white/[0.025] border border-white/[0.06] group-hover:border-emerald-400/30 transition-colors"
+                              className="flex items-center justify-between gap-[2px] h-7 px-2 rounded-lg bg-white/[0.025] border border-white/[0.06] group-hover:border-emerald-400/30 transition-colors"
                             >
                               {bars.map((heightPct, barIdx) => (
                                 <span
                                   key={barIdx}
                                   style={{ height: `${Math.max(18, Math.round(heightPct * 0.85))}%` }}
-                                  className={`w-[3px] rounded-full transition-colors ${
+                                  className={`w-[2.5px] lg:w-[3px] rounded-full transition-colors ${
                                     isPlaying
                                       ? 'bg-emerald-400 animate-pulse'
                                       : barIdx % 3 === 0
@@ -1584,31 +1589,7 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                               ))}
                             </div>
 
-                            {/* Duration (plus compact waveform on tablet md) */}
-                            <div className="flex flex-col items-end justify-center gap-1">
-                              <span className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-white/80 tabular-nums">
-                                <Clock className="w-3 h-3 text-emerald-400/70 shrink-0" />
-                                <span>{track.duration || '03:30'}</span>
-                              </span>
-                              <div
-                                aria-hidden="true"
-                                className="flex lg:hidden items-end gap-[2px] h-3.5"
-                              >
-                                {bars.slice(0, 12).map((heightPct, barIdx) => (
-                                  <span
-                                    key={barIdx}
-                                    style={{ height: `${Math.max(22, Math.round(heightPct * 0.9))}%` }}
-                                    className={`w-[2.5px] rounded-full ${
-                                      isPlaying
-                                        ? 'bg-emerald-400 animate-pulse'
-                                        : 'bg-emerald-400/45 group-hover:bg-emerald-300/80'
-                                    }`}
-                                  />
-                                ))}
-                              </div>
-                            </div>
-
-                            {/* Right Action / Lock Status */}
+                            {/* Right Action / Lock Status (Always Crisp) */}
                             <div className="flex justify-end">
                               {hasVaultMembership ? (
                                 <button
@@ -1631,7 +1612,7 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                             </div>
                           </div>
 
-                          {/* Mobile Stacked Row (< 768px — Zero Truncation, Zero Overflow) */}
+                          {/* Mobile Stacked Row (< 768px — Crisp Numbers/Tags, Blurred Non-Member Titles, Zero Duration) */}
                           <div className="flex md:hidden items-start gap-3">
                             <button
                               type="button"
@@ -1640,7 +1621,13 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                                 e.stopPropagation();
                                 handleToggleAudio(track);
                               }}
-                              aria-label={isPlaying ? `Pause ${track.title}` : `Play ${track.title}`}
+                              aria-label={
+                                hasVaultMembership
+                                  ? isPlaying
+                                    ? `Pause ${track.title}`
+                                    : `Play ${track.title}`
+                                  : `Unlock Track ${trackNum}`
+                              }
                               className={`mt-0.5 w-11 h-11 min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center shrink-0 transition-all cursor-pointer touch-manipulation ${
                                 isPlaying
                                   ? 'bg-emerald-400 text-black shadow-[0_0_18px_rgba(16,185,129,0.55)]'
@@ -1664,17 +1651,22 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                                   <span className="font-mono text-emerald-400/90 mr-1.5 tabular-nums">
                                     {trackNum}.
                                   </span>
-                                  <span>{track.title}</span>
+                                  <span
+                                    data-track-title-mobile={track.id}
+                                    className={!hasVaultMembership ? 'blur-[5.5px] select-none pointer-events-none' : undefined}
+                                  >
+                                    {track.title}
+                                  </span>
                                 </div>
                               </div>
 
-                              <div className="flex flex-wrap items-center justify-between gap-1">
-                                <div className="flex items-center gap-1.5 min-w-0">
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2 min-w-0">
                                   <span className={`px-1.5 py-0.5 rounded border text-[8.5px] font-mono font-extrabold tracking-normal sm:tracking-wider uppercase whitespace-nowrap ${track.badgeColor}`}>
                                     {track.typeBadge}
                                   </span>
                                   <div aria-hidden="true" className="flex items-end gap-[2px] h-3.5 shrink-0">
-                                    {bars.slice(0, 6).map((heightPct, barIdx) => (
+                                    {bars.slice(0, 10).map((heightPct, barIdx) => (
                                       <span
                                         key={barIdx}
                                         style={{ height: `${Math.max(24, Math.round(heightPct * 0.9))}%` }}
@@ -1684,9 +1676,6 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                                       />
                                     ))}
                                   </div>
-                                  <span className="font-mono text-[10px] font-semibold text-white/75 tabular-nums whitespace-nowrap">
-                                    {track.duration || '03:30'}
-                                  </span>
                                 </div>
 
                                 {hasVaultMembership ? (
@@ -1702,7 +1691,7 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                                     <span>WAV</span>
                                   </button>
                                 ) : (
-                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-amber-500/12 border border-amber-400/35 text-amber-200 font-mono text-[8.5px] font-bold uppercase tracking-wider whitespace-nowrap shrink-0">
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/12 border border-amber-400/35 text-amber-200 font-mono text-[8.5px] font-bold uppercase tracking-wider whitespace-nowrap shrink-0">
                                     <Lock className="w-2.5 h-2.5 text-amber-300 shrink-0" />
                                     <span>Members</span>
                                   </span>
@@ -2114,7 +2103,10 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                             <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-emerald-300/90">
                               TRACK {lockedAudioPromptTrack.trackNumber || '01'} · LOCKED STREAM
                             </div>
-                            <div className="text-xs sm:text-[13px] font-display font-bold text-white leading-snug">
+                            <div
+                              data-lock-modal-track-title="true"
+                              className="text-xs sm:text-[13px] font-display font-bold text-white leading-snug blur-[5.5px] select-none pointer-events-none"
+                            >
                               {lockedAudioPromptTrack.title}
                             </div>
                           </div>
@@ -2127,7 +2119,8 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                             {lockedAudioPromptTrack.typeBadge}
                           </span>
                           <span className="text-[10.5px] font-mono text-white/55 tabular-nums">
-                            {lockedAudioPromptTrack.duration || '03:42'} · {lockedAudioPromptTrack.size}
+                            {lockedAudioPromptTrack.audioMeta ? `${lockedAudioPromptTrack.audioMeta} · ` : ''}
+                            {lockedAudioPromptTrack.size}
                           </span>
                         </div>
                         <div aria-hidden="true" className="flex items-end gap-[2px] h-4 shrink-0">
