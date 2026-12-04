@@ -1745,21 +1745,24 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
       }}
       className="relative z-10 w-full max-w-5xl lg:max-w-6xl xl:max-w-7xl mx-auto px-4 sm:px-5 md:px-6 lg:px-8 py-5 sm:py-7 md:py-8 lg:py-10 page-transition-container box-border"
     >
-      {/* Minified Low-Profile Status Bar Header with Inline Service View Toggle */}
-      <div className={`relative isolate overflow-hidden flex items-center justify-between gap-1.5 sm:gap-3 mb-4 sm:mb-5 bg-[#060c18] bg-gradient-to-r ${mobileRoleConfig.containerBg} border ${mobileRoleConfig.borderColor} rounded-xl px-2.5 py-1.5 sm:px-4 sm:py-2.5 ${mobileRoleConfig.glowColor}`}>
-        <div className="relative z-10 flex items-center gap-1.5 sm:gap-3 min-w-0 flex-1">
-          <div className={`w-6 h-6 sm:w-8 sm:h-8 rounded-lg bg-black/60 border ${mobileRoleConfig.shieldBorderColor} flex items-center justify-center ${mobileRoleConfig.shieldTextColor} shadow-[0_0_12px_rgba(56,189,248,0.22)] shrink-0`}>
+      {/* Minified Low-Profile Status Bar Header with Inline World/Service View Toggle */}
+      <div className={`relative isolate overflow-hidden flex items-center justify-between gap-1 sm:gap-3 mb-4 sm:mb-5 bg-[#060c18] bg-gradient-to-r ${mobileRoleConfig.containerBg} border ${mobileRoleConfig.borderColor} rounded-xl px-2 py-1.5 sm:px-4 sm:py-2.5 ${mobileRoleConfig.glowColor}`}>
+        <div className="relative z-10 flex items-center gap-1 sm:gap-3 min-w-0 flex-1">
+          <div className={`w-5 h-5 sm:w-8 sm:h-8 rounded-md sm:rounded-lg bg-black/60 border ${mobileRoleConfig.shieldBorderColor} flex items-center justify-center ${mobileRoleConfig.shieldTextColor} shadow-[0_0_12px_rgba(56,189,248,0.22)] shrink-0`}>
             <ShieldCheck className="w-3 h-3 sm:w-4 sm:h-4" />
           </div>
-          <div className="min-w-0 flex items-center gap-1.5 sm:gap-2.5 overflow-hidden">
-            <h2 className="text-[11px] sm:text-sm lg:text-base font-display font-bold text-white tracking-wide shrink-0 drop-shadow-[0_2px_10px_rgba(0,0,0,0.65)]">
+          <div className="min-w-0 flex items-center gap-1 sm:gap-2.5">
+            <h2 className="text-[10.5px] sm:text-sm lg:text-base font-display font-bold text-white tracking-wide shrink-0 drop-shadow-[0_2px_10px_rgba(0,0,0,0.65)]">
               <span className="sm:hidden">Welcome</span>
               <span className="hidden sm:inline lg:hidden">Welcome to Äkinoya</span>
               <span className="hidden lg:inline">Welcome to Äkinoya – Unlocked</span>
             </h2>
-            <div className="flex items-center gap-1 sm:gap-1.5 min-w-0 shrink">
+            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
               {/* Scaled-down subtle user status badge (VIP / Member / Holder / Guest) */}
-              <span className={`inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded-md font-mono text-[8.5px] sm:text-[10px] font-bold tracking-wider uppercase border shrink-0 ${mobileRoleConfig.badgeClassName}`}>
+              <span
+                data-welcome-role-badge="true"
+                className={`inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded-md font-mono text-[8px] sm:text-[10px] font-bold tracking-wider uppercase border shrink-0 whitespace-nowrap ${mobileRoleConfig.badgeClassName}`}
+              >
                 <span className={`w-1 h-1 sm:w-1.5 sm:h-1.5 rounded-full ${mobileRoleConfig.dotColor} animate-pulse shrink-0`} />
                 <span>{mobileRoleConfig.label}</span>
               </span>
@@ -1770,25 +1773,41 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
           </div>
         </div>
 
-        {/* Inline View Mode Toggle: Default Purple Mushroom Scene ↔ World View (Planet.png) */}
-        <div className="relative z-10 flex items-center shrink-0 ml-auto pl-1 sm:pl-2">
+        {/* Inline Segmented View Mode Toggle: Default World View (Planet.png) ↔ Service View (Purple Scene) */}
+        <div
+          role="group"
+          aria-label="Background view mode"
+          className="relative z-10 inline-flex items-center p-0.5 rounded-lg bg-black/55 border border-white/15 backdrop-blur-md shrink-0 ml-auto gap-0.5 shadow-sm"
+        >
           <button
             type="button"
-            onClick={() => onToggleViewMode(currentViewMode === 'orbit' ? 'surface' : 'orbit')}
-            title={currentViewMode === 'orbit' ? 'Switch to World View' : 'Switch to Service View'}
-            className="flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 text-[9px] sm:text-xs font-mono text-cyan-300 hover:text-white bg-cyan-950/70 hover:bg-cyan-950/95 border border-cyan-500/40 hover:border-cyan-400/70 rounded-lg transition-all cursor-pointer min-h-[30px] sm:min-h-[36px] whitespace-nowrap shrink-0 shadow-sm"
+            data-view-toggle="world"
+            aria-pressed={currentViewMode === 'surface'}
+            onClick={() => onToggleViewMode('surface')}
+            title="World View (Planet Äkinoya)"
+            className={`flex items-center justify-center gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 py-1 sm:py-1.5 text-[8px] sm:text-xs font-mono font-bold tracking-tight sm:tracking-normal rounded-md transition-all cursor-pointer min-h-[28px] sm:min-h-[32px] whitespace-nowrap shrink-0 touch-manipulation ${
+              currentViewMode === 'surface'
+                ? 'bg-cyan-500/25 border border-cyan-400/60 text-cyan-200 shadow-[0_0_12px_rgba(56,189,248,0.28)]'
+                : 'border border-transparent text-white/55 hover:text-white hover:bg-white/5'
+            }`}
           >
-            {currentViewMode === 'orbit' ? (
-              <>
-                <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-300 shrink-0" />
-                <span className="leading-none">World View</span>
-              </>
-            ) : (
-              <>
-                <Sliders className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-cyan-400 shrink-0" />
-                <span className="leading-none">Service View</span>
-              </>
-            )}
+            <Sparkles className="hidden sm:block w-3.5 h-3.5 text-amber-300 shrink-0" />
+            <span className="leading-none">World View</span>
+          </button>
+          <button
+            type="button"
+            data-view-toggle="service"
+            aria-pressed={currentViewMode === 'orbit'}
+            onClick={() => onToggleViewMode('orbit')}
+            title="Switch to Service View (Purple Twilight Scene)"
+            className={`flex items-center justify-center gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 py-1 sm:py-1.5 text-[8px] sm:text-xs font-mono font-bold tracking-tight sm:tracking-normal rounded-md transition-all cursor-pointer min-h-[28px] sm:min-h-[32px] whitespace-nowrap shrink-0 touch-manipulation ${
+              currentViewMode === 'orbit'
+                ? 'bg-purple-500/30 border border-purple-400/65 text-purple-200 shadow-[0_0_12px_rgba(192,132,252,0.32)]'
+                : 'border border-transparent text-white/55 hover:text-white hover:bg-white/5'
+            }`}
+          >
+            <Sliders className="hidden sm:block w-3.5 h-3.5 text-purple-300 shrink-0" />
+            <span className="leading-none">Service View</span>
           </button>
         </div>
       </div>

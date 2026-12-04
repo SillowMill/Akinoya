@@ -295,7 +295,7 @@ export default function App() {
       if (onQrGate) {
         return;
       }
-      setViewMode('orbit');
+      setViewMode('surface');
       setRoute('home');
       if (typeof window !== 'undefined' && window.location.pathname !== '/') {
         window.history.replaceState({}, '', '/');
@@ -322,7 +322,8 @@ export default function App() {
 
   const isSiteUnlocked = true;
 
-  const [viewMode, setViewMode] = useState<'orbit' | 'surface'>('orbit');
+  // Default initial load: 'surface' = World View (Planet.png); 'orbit' = Service View (Purple Twilight Scene)
+  const [viewMode, setViewMode] = useState<'orbit' | 'surface'>('surface');
 
   // VIP Sub-view inside /verify route: 'passport' (HUD Certificate) | 'portal' (Personalized VIP Unlocked Portal)
   const [vipSubView, setVipSubView] = useState<'passport' | 'portal'>('passport');
@@ -756,7 +757,7 @@ export default function App() {
   };
 
   const handlePublicLock = () => {
-    setViewMode('orbit');
+    setViewMode('surface');
   };
 
   const isCanvasUnlocked = true;

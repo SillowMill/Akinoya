@@ -23,7 +23,7 @@ interface Particle {
 }
 
 export const AkinoyaPlanetCanvas: React.FC<AkinoyaPlanetCanvasProps> = ({
-  viewMode = 'orbit',
+  viewMode = 'surface',
   isUnlocked = false,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -153,13 +153,13 @@ export const AkinoyaPlanetCanvas: React.FC<AkinoyaPlanetCanvasProps> = ({
     };
   }, []);
 
-  // Pre-warm World View (Planet.png) on idle once unlocked so clicking "World View" cross-fades instantaneously
+  // Pre-warm Service View (purple twilight background) on idle once unlocked so switching to "Service View" cross-fades instantaneously
   useEffect(() => {
     if (!isUnlocked || typeof window === 'undefined') return;
     const warm = () => {
       const img = new Image();
       img.decoding = 'async';
-      img.src = worldViewPlanetBg;
+      img.src = akinoyaVistaImg;
     };
     const w = window as Window & {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
@@ -174,12 +174,13 @@ export const AkinoyaPlanetCanvas: React.FC<AkinoyaPlanetCanvasProps> = ({
   }, [isUnlocked]);
 
   // Strictly two unlocked main-page views:
-  // Default ('orbit') = Original purple mushroom & mountain scene;
-  // Toggled ('surface') = Crisp, bright Planet.png (2.png stays exclusively on /services).
+  // Default ('surface') = World View with crisp Planet.png;
+  // Toggled ('orbit') = Service View with the purple mushroom & mountain twilight scene.
   const isWorldPlanetActive = isUnlocked && viewMode === 'surface';
 
   return (
     <div
+      data-active-view={isWorldPlanetActive ? 'world-view' : 'service-view'}
       className="akinoya-bg-layer fixed top-0 left-0 right-0 pointer-events-none overflow-hidden bg-[#02050b] z-0"
       style={{ transform: 'translateZ(0)', WebkitTransform: 'translateZ(0)', willChange: 'transform' }}
     >
