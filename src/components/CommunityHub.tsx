@@ -1462,6 +1462,10 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
                   <Check className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
                   <span>Unreleased Music &amp; Digital Comic Book — Exclusive downloadable tracks + complete Bingäa comic PDF inside the vault</span>
                 </div>
+                <div className="flex items-start gap-2">
+                  <Check className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  <span>Future Character &amp; World Creation (Coming Soon) — Create your character, avatar, or world to collaborate with Odi</span>
+                </div>
               </div>
 
               {/* Actions */}

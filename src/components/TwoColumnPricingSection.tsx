@@ -15,6 +15,7 @@ import {
   BookOpen,
   QrCode,
   Globe2,
+  UserPlus,
 } from 'lucide-react';
 import { soundManager } from '../utils/audio';
 import { navigateToComicEdition } from '../utils/pioneer';
@@ -22,7 +23,9 @@ import { BingaaCoverImage } from './BingaaCoverImage';
 import { openFreeWallpaperPackModal } from './FreeWallpaperPackModal';
 import akinoyaPassCard from '../assets/images/akinoya_pass_card_1790852652003.webp';
 import akinoyaHeroBg from '../assets/images/akinoya_hero_bg.webp';
-import createYourWorldPreview from '../assets/images/amlemi_renders/01-orbital.webp';
+import planetPreviewWebp from '../assets/images/world_view_planet.webp';
+import odiCharacterWebp from '../assets/images/character_locking/Odi.webp';
+import odiCharacterJpg from '../assets/images/character_locking/Odi.JPG';
 
 export interface CheckoutProductPayload {
   id: string;
@@ -89,13 +92,13 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
     openProductCheckout({
       id: 'membership',
       title: 'Sillow Mill — The Membership Pass',
-      subtitle: 'All-Access Vault · VIP Lounge, Instant Library & 5-Folder Drive Asset Vault',
+      subtitle: 'All-Access Vault · VIP Lounge, 5-Folder Drive Asset Vault & Future Character Creation',
       badge: 'ALL-ACCESS VAULT · €60/YR',
       priceValue: '60.00',
       isPhysical: true,
       image: akinoyaPassCard,
       allocationNotice:
-        'VIP & Member Lounge Access, Instant Full Library, Continuous Vault Updates, Production Workflow PDF, Logic Pro Template, Monthly A Cappella Stems, Unreleased Music & Digital Comic',
+        'VIP & Member Lounge Access, Instant Full Library, Continuous Vault Updates, Production Workflow PDF, Logic Pro Template, Monthly A Cappella Stems, Unreleased Music, Digital Comic & Future Character Creation',
       deliveryNotice: 'Instant Digital Access • Incl. VAT',
     });
   };
@@ -130,21 +133,21 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-cyan-950/90 border border-cyan-400/50 text-cyan-300 font-bold tracking-wider flex items-center gap-1.5 shadow-[0_0_10px_rgba(56,189,248,0.2)]">
                   <Sparkles className="w-3 h-3 text-cyan-400" />
-                  OFFICIAL RELEASES &amp; VAULT
+                  BINGÄA COMIC &amp; ALL-ACCESS MEMBERSHIP
                 </span>
-                <span className="text-[10px] font-mono text-amber-300 font-bold px-2.5 py-0.5 rounded-full bg-amber-950/80 border border-amber-400/40">
-                  ALL-ACCESS VAULT PASS
+                <span className="text-[10px] font-mono text-emerald-300 font-bold px-2.5 py-0.5 rounded-full bg-emerald-950/80 border border-emerald-400/40">
+                  FREE WALLPAPER PACK &amp; COMMUNITY HUB
                 </span>
               </div>
               <h2 className="text-xl sm:text-2xl lg:text-3xl font-display font-black text-white tracking-wide leading-tight">
-                Packs, Comic &amp; Membership
+                Comic Book &amp; Membership Pass
               </h2>
               <p className="text-xs sm:text-sm font-sans text-white/75 leading-relaxed">
-                Catch the physical collector&apos;s edition of <em>Bingäa</em> to create your own world in the Äkinoya galaxy, or unlock the full VIP Lounge &amp; 5-folder Community Hub Drive Asset Vault with The Membership Pass.
+                Get the physical <strong className="text-white"><em>Bingäa</em> Comic Book (€19,99)</strong> with the <strong className="text-sky-200">Craze Your World Planet</strong> experience below, or unlock the VIP Lounge &amp; 5-folder Drive Asset Vault with <strong className="text-amber-200">The Membership Pass</strong>. Claim your free <strong className="text-emerald-300">Wallpaper Pack</strong> or explore the <strong className="text-cyan-300">Community Hub</strong> on the right.
               </p>
             </div>
 
-            {/* Clean On-Click Actions: Wallpaper Pack (Free) + Community Hub */}
+            {/* Two Right-Side Action Buttons: WALLPAPER PACK FREE + COMMUNITY HUB -> */}
             <div className="shrink-0 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full lg:w-auto">
               <button
                 type="button"
@@ -176,7 +179,7 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
         </div>
       )}
 
-      {/* Two Balanced High-End Cards: Natural expansion, side-by-side on desktop (lg:grid-cols-2), stacked cleanly on tablet/mobile */}
+      {/* Two Balanced High-End Cards: Side-by-side on desktop (lg:grid-cols-2), stacked cleanly on tablet/mobile */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8 items-stretch">
         {/* ========================================================= */}
         {/* CARD 1: Get Your Comic Book (€19,99 — One-Time Purchase)  */}
@@ -189,7 +192,7 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
             transform: 'translateZ(0)',
           }}
         >
-          {/* Full-Bleed Subtle Atmospheric Planet Background */}
+          {/* Full-Bleed Subtle Atmospheric Background */}
           <img
             src={akinoyaHeroBg}
             alt=""
@@ -278,7 +281,7 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                   </span>
                   <span>
                     Physical collector&apos;s edition of the <strong className="text-white"><em>Bingäa</em> Comic Book</strong>{' '}
-                    <em className="text-sky-100/70">(heavyweight 170gsm archival print)</em>
+                    <em className="text-sky-100/70">(heavyweight 170gsm bioluminescent foil print)</em>
                   </span>
                 </li>
 
@@ -288,58 +291,71 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                   </span>
                   <span>
                     <strong className="text-sky-200">Craze Your World Planet</strong> plugin included{' '}
-                    <em className="text-sky-100/70">(custom planet minting inside the Äkinoya galaxy)</em>
+                    <em className="text-sky-100/70">(mint and name your own planet in the Äkinoya galaxy)</em>
+                  </span>
+                </li>
+
+                <li className="flex items-start gap-2.5">
+                  <span className="w-5 h-5 rounded-full bg-sky-400/20 border border-sky-300/70 text-sky-200 flex items-center justify-center shrink-0 mt-0.5 text-[11px] font-black shadow-[0_0_10px_rgba(56,189,248,0.3)]">
+                    ✓
+                  </span>
+                  <span>
+                    <strong className="text-white">Exclusive Final-Page QR Code</strong>{' '}
+                    <em className="text-sky-100/70">(account-verified gateway to unlock your custom Pioneer world)</em>
+                  </span>
+                </li>
+
+                <li className="flex items-start gap-2.5">
+                  <span className="w-5 h-5 rounded-full bg-sky-400/20 border border-sky-300/70 text-sky-200 flex items-center justify-center shrink-0 mt-0.5 text-[11px] font-black shadow-[0_0_10px_rgba(56,189,248,0.3)]">
+                    ✓
+                  </span>
+                  <span>
+                    <strong className="text-white">Official Pioneer World Dossier</strong>{' '}
+                    <em className="text-sky-100/70">(your planet permanently charted inside the interactive Galaxy Navigator)</em>
                   </span>
                 </li>
               </ul>
             </div>
 
-            {/* Enriched "Catch your comic to create your world" Visual Showcase Block */}
-            <div className="flex-1 flex flex-col justify-end pt-1">
+            {/* Enriched "Catch your comic to create your world" Visual Showcase Block using real Planet.png */}
+            <div className="flex-1 flex flex-col justify-end gap-3.5 pt-1">
               <div className="rounded-2xl bg-gradient-to-b from-sky-950/60 via-[#061329]/90 to-[#040b18]/95 border border-sky-300/40 overflow-hidden shadow-[0_12px_34px_rgba(0,0,0,0.6),0_0_24px_rgba(56,189,248,0.16)]">
-                {/* Visual Preview Image of "Create Your World" */}
+                {/* Clean Header Strip Above Artwork (Zero Overlay Covering Planet.png) */}
+                <div className="px-3.5 py-2.5 bg-[#040c1c]/95 border-b border-sky-300/25 flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-cyan-200 font-mono text-[10px] font-extrabold uppercase tracking-wider">
+                    <Globe2 className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+                    <span>CREATE YOUR WORLD PREVIEW</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-400/15 border border-sky-300/40 text-sky-200 font-mono text-[9.5px] font-bold uppercase tracking-wider">
+                    <QrCode className="w-3 h-3 text-sky-300 shrink-0" />
+                    <span>FINAL-PAGE QR</span>
+                  </span>
+                </div>
+
+                {/* Real Planet.png Preview Visual (Unobstructed 16:9) */}
                 <button
                   type="button"
                   onClick={handleComicClick}
                   className="relative block w-full aspect-[16/9] overflow-hidden bg-[#020611] group/world cursor-pointer text-left border-b border-sky-300/25"
-                  aria-label="Preview Create Your World Planet experience"
+                  aria-label="Preview Craze Your World Planet experience"
                 >
                   <img
-                    src={createYourWorldPreview}
-                    alt="Create Your World — Custom Ringed Planet orbiting inside the Äkinoya Galaxy"
-                    width={1280}
-                    height={720}
+                    src={planetPreviewWebp}
+                    alt="Create Your World — Äkinoya Planet from Planet.png"
+                    width={2048}
+                    height={1157}
                     loading="lazy"
                     decoding="async"
                     className="w-full h-full object-cover object-center group-hover/world:scale-105 transition-transform duration-700"
                   />
                   <div
                     aria-hidden="true"
-                    className="absolute inset-0 bg-gradient-to-t from-[#040b18] via-[#040b18]/20 to-black/35 pointer-events-none"
+                    className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-[#040b18]/80 to-transparent pointer-events-none"
                   />
-
-                  {/* Top Preview Badges */}
-                  <div className="absolute top-2.5 inset-x-2.5 flex items-center justify-between gap-2 pointer-events-none">
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/70 backdrop-blur-md border border-cyan-300/45 text-cyan-200 font-mono text-[9.5px] sm:text-[10px] font-extrabold uppercase tracking-wider shadow-md">
-                      <Globe2 className="w-3 h-3 text-cyan-300 shrink-0" />
-                      <span>CREATE YOUR WORLD PREVIEW</span>
-                    </span>
-                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-sky-950/85 backdrop-blur-md border border-sky-300/45 text-sky-200 font-mono text-[9.5px] font-bold uppercase tracking-wider">
-                      <QrCode className="w-3 h-3 text-sky-300 shrink-0" />
-                      <span>FINAL-PAGE QR</span>
-                    </span>
-                  </div>
-
-                  {/* Bottom Subtle Title Strip over Visual */}
-                  <div className="absolute bottom-2.5 inset-x-3 flex items-center justify-between gap-2 pointer-events-none">
-                    <span className="text-[11px] sm:text-xs font-mono font-bold text-white/95 drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]">
-                      Craze Your World Planet · Interactive Galaxy Mint
-                    </span>
-                  </div>
                 </button>
 
                 {/* Highlighted "Catch your comic to create your world" Copy & Context */}
-                <div className="p-3.5 sm:p-4 space-y-2.5">
+                <div className="p-4 sm:p-5 space-y-2.5">
                   <div className="flex items-center gap-2 text-xs sm:text-sm font-display font-black text-sky-200 leading-snug">
                     <Sparkles className="w-4 h-4 text-sky-300 shrink-0" />
                     <span>Catch your comic to create your world</span>
@@ -361,6 +377,14 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                     </span>
                   </div>
                 </div>
+              </div>
+
+              {/* Collector's Shipping & QR Guarantee Strip (Mirrors Card 2's Vault Delivery Note) */}
+              <div className="p-3 rounded-xl bg-gradient-to-r from-sky-950/60 via-cyan-950/35 to-sky-950/60 border border-sky-300/35 text-sky-100 flex items-start gap-2.5">
+                <ShieldCheck className="w-4 h-4 text-sky-300 shrink-0 mt-0.5" />
+                <p className="text-[11px] sm:text-xs font-sans leading-relaxed">
+                  Ships worldwide free with your <strong className="text-white">1-of-1 final-page QR code</strong> ready to unlock <strong className="text-sky-200">Craze Your World Planet</strong> the moment your comic arrives.
+                </p>
               </div>
             </div>
           </div>
@@ -387,7 +411,7 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
         {/* ========================================================= */}
         <article
           id="membership-pass-section"
-          className="relative flex flex-col justify-between rounded-3xl bg-gradient-to-b from-[#100d05] via-[#090804] to-black border-2 border-amber-400/80 p-5 sm:p-7 lg:p-8 overflow-hidden shadow-[0_0_40px_rgba(245,158,11,0.22)] scroll-mt-24 w-full max-w-full box-border"
+          className="relative flex flex-col justify-between rounded-3xl bg-gradient-to-b from-[#100d05] via-[#090804] to-black border-2 border-amber-400/80 p-5 sm:p-7 lg:p-8 overflow-hidden shadow-[0_0_40px_rgba(245,158,11,0.22)] scroll-mt-24 w-full max-w-full box-border group"
           style={{
             WebkitMaskImage: '-webkit-radial-gradient(white, black)',
             transform: 'translateZ(0)',
@@ -444,13 +468,13 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
               </div>
             </div>
 
-            {/* Expanded, High-Value Checkmark List */}
-            <div className="space-y-2.5 flex-1">
+            {/* Expanded, High-Value Checkmark List (All 8 core + Coming Soon upsell) */}
+            <div className="space-y-2.5">
               <div className="text-[11px] font-mono font-bold tracking-wider text-amber-300/85 uppercase">
                 Included With Your Membership Pass:
               </div>
 
-              <ul className="space-y-2.5 text-xs sm:text-[13.5px] text-white/90 font-sans leading-relaxed">
+              <ul className="space-y-2 text-xs sm:text-[13px] text-white/90 font-sans leading-relaxed">
                 <li className="flex items-start gap-2.5">
                   <span className="w-5 h-5 rounded-full bg-cyan-400/20 border border-cyan-400/75 text-cyan-300 flex items-center justify-center shrink-0 mt-0.5 text-[11px] font-black shadow-[0_0_8px_rgba(34,211,238,0.35)]">
                     ✓
@@ -535,15 +559,91 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                     <em className="text-white/70">(direct download inside the vault)</em>
                   </span>
                 </li>
+
+                <li className="flex items-start gap-2.5">
+                  <span className="w-5 h-5 rounded-full bg-amber-400/25 border border-amber-300/80 text-amber-200 flex items-center justify-center shrink-0 mt-0.5 text-[11px] font-black shadow-[0_0_10px_rgba(245,158,11,0.3)]">
+                    ✓
+                  </span>
+                  <span>
+                    <strong className="text-amber-300">Future Character &amp; World Creation (Coming Soon)</strong>{' '}
+                    <em className="text-amber-100/75">
+                      (create your character, avatar, or world to collaborate with Odi in upcoming Äkinoya releases)
+                    </em>
+                  </span>
+                </li>
               </ul>
             </div>
 
-            {/* Hub Vault Delivery Note */}
-            <div className="p-3 rounded-xl bg-gradient-to-r from-amber-950/60 via-yellow-950/35 to-amber-950/60 border border-amber-400/40 text-amber-200 flex items-start gap-2.5">
-              <ShieldCheck className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
-              <p className="text-[11px] sm:text-xs font-sans leading-relaxed">
-                Unlocks the <strong className="text-white">VIP &amp; Member Lounge</strong> and all <strong className="text-white">5 exclusive member folders</strong> inside your Community Hub Drive Asset Vault immediately upon joining.
-              </p>
+            {/* COMING SOON · "Create your own future character" Feature Preview Block with Odi Character Locking Art */}
+            <div className="flex-1 flex flex-col justify-end gap-3.5 pt-1">
+              <div className="rounded-2xl bg-gradient-to-b from-amber-950/50 via-[#120e06]/95 to-[#080603]/98 border border-amber-400/45 overflow-hidden shadow-[0_12px_34px_rgba(0,0,0,0.65),0_0_24px_rgba(245,158,11,0.14)]">
+                {/* Clean Header Strip Above Artwork (Zero Overlay Covering Odi's Head/Face) */}
+                <div className="px-3.5 py-2.5 bg-[#120d05]/95 border-b border-amber-400/25 flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-amber-300 font-mono text-[10px] font-extrabold uppercase tracking-wider">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                    <span>COMING SOON · FUTURE MEMBER FEATURE</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/40 text-amber-200 font-mono text-[9.5px] font-bold uppercase tracking-wider">
+                    <UserPlus className="w-3 h-3 text-amber-300 shrink-0" />
+                    <span>ODI · CHARACTER LOCKING</span>
+                  </span>
+                </div>
+
+                {/* Odi Character Locking Visual (Unobstructed 16:9 turnaround sheet) */}
+                <div className="relative w-full aspect-[16/9] overflow-hidden bg-[#060912] border-b border-amber-400/25">
+                  <picture className="block w-full h-full">
+                    <source srcSet={odiCharacterWebp} type="image/webp" />
+                    <img
+                      src={odiCharacterJpg}
+                      alt="Odi Character Locking Reference — Create Your Own Future Character Preview"
+                      width={1600}
+                      height={908}
+                      loading="lazy"
+                      decoding="async"
+                      className="w-full h-full object-cover object-top group-hover:scale-[1.03] transition-transform duration-700"
+                    />
+                  </picture>
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-[#080603]/70 to-transparent pointer-events-none"
+                  />
+                </div>
+
+                {/* Copy & Member Future-Creation Context */}
+                <div className="p-4 sm:p-5 space-y-2.5">
+                  <div className="flex items-center gap-2 text-xs sm:text-sm font-display font-black text-amber-200 leading-snug">
+                    <Crown className="w-4 h-4 text-amber-300 shrink-0" />
+                    <span>Create your own future character</span>
+                  </div>
+
+                  <p className="text-[11.5px] sm:text-xs font-sans text-amber-100/85 leading-relaxed">
+                    &ldquo;Create your character, or your avatar, or your world to collaborate with me.&rdquo;{' '}
+                    <span className="text-white/75">
+                      Upcoming member-exclusive character creation linked directly to your planet inside the expanding Äkinoya universe.
+                    </span>
+                  </p>
+
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-lg bg-amber-400/12 border border-amber-300/35 text-amber-200 font-semibold">
+                      Custom Character / Avatar
+                    </span>
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-lg bg-cyan-400/10 border border-cyan-300/30 text-cyan-200 font-semibold">
+                      Tied to Your Planet
+                    </span>
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-lg bg-white/[0.05] border border-white/15 text-white/80 font-semibold">
+                      Collaborate With Odi
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Hub Vault Delivery Note */}
+              <div className="p-3 rounded-xl bg-gradient-to-r from-amber-950/60 via-yellow-950/35 to-amber-950/60 border border-amber-400/40 text-amber-200 flex items-start gap-2.5">
+                <ShieldCheck className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
+                <p className="text-[11px] sm:text-xs font-sans leading-relaxed">
+                  Unlocks the <strong className="text-white">VIP &amp; Member Lounge</strong> and all <strong className="text-white">5 exclusive member folders</strong> inside your Community Hub Drive Asset Vault immediately upon joining.
+                </p>
+              </div>
             </div>
           </div>
 
