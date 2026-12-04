@@ -1348,6 +1348,66 @@ a.logo-wrapper {
   }
 }
 
+/* ==========================================================================
+   Comic Cover Corner "Purchase Now" Badge & Subtle Blue Tap Cue Animation
+   Strictly GPU-composited (transform + opacity) with reduced-motion fallback.
+   ========================================================================== */
+@keyframes comicPurchaseTapBeat {
+  0%, 62%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.96;
+  }
+  74% {
+    transform: translate3d(0, 1px, 0) scale(0.965);
+    opacity: 1;
+  }
+  86% {
+    transform: translate3d(0, 0, 0) scale(1.015);
+    opacity: 1;
+  }
+}
+
+@keyframes comicPurchaseTapRing {
+  0%, 66% {
+    transform: translate3d(0, 0, 0) scale(0.75);
+    opacity: 0;
+  }
+  74% {
+    transform: translate3d(0, 0, 0) scale(0.95);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(2.15);
+    opacity: 0;
+  }
+}
+
+.comic-purchase-badge-tap {
+  animation: comicPurchaseTapBeat 3.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.comic-purchase-tap-ring {
+  animation: comicPurchaseTapRing 3.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .comic-purchase-badge-tap,
+  .comic-purchase-tap-ring {
+    animation: none !important;
+    transform: none !important;
+  }
+
+  .comic-purchase-tap-ring {
+    opacity: 0.35 !important;
+  }
+}
+
 
 
 

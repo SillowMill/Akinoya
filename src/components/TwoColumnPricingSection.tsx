@@ -218,52 +218,73 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
           />
 
           {/* Top & Middle Content */}
-          <div className="relative z-10 space-y-5 flex-1 flex flex-col">
+          <div className="relative z-10 space-y-4 md:space-y-5 flex-1 flex flex-col">
             {/* Badges */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[10px] font-mono font-extrabold tracking-widest text-sky-200 uppercase px-2.5 py-1 rounded-full bg-sky-400/20 border border-sky-300/50 inline-flex items-center gap-1.5 w-fit">
+            <div className="flex flex-wrap items-center justify-between gap-1.5 md:gap-2">
+              <span className="text-[9.5px] md:text-[10px] font-mono font-extrabold tracking-wider md:tracking-widest text-sky-200 uppercase px-2 md:px-2.5 py-0.5 md:py-1 rounded-full bg-sky-400/20 border border-sky-300/50 inline-flex items-center gap-1.5 w-fit">
                 <BookOpen className="w-3 h-3 text-sky-300 shrink-0" />
                 <span>PHYSICAL COLLECTOR&apos;S EDITION</span>
               </span>
-              <span className="text-[10px] font-mono font-bold tracking-wider uppercase px-2.5 py-1 rounded-full bg-cyan-950/90 border border-cyan-400/40 text-cyan-200">
+              <span className="text-[9.5px] md:text-[10px] font-mono font-bold tracking-wider uppercase px-2 md:px-2.5 py-0.5 md:py-1 rounded-full bg-cyan-950/90 border border-cyan-400/40 text-cyan-200">
                 CRAZE YOUR WORLD INCLUDED
               </span>
             </div>
 
-            {/* Cover + Title + Price */}
-            <div className="flex items-start sm:items-center gap-3 sm:gap-5">
+            {/* Cover + Title (+ Desktop/Tablet Inline Price); Mobile (<768px) keeps tight zero-gap alignment */}
+            <div className="flex items-center gap-3.5 md:gap-5">
               <button
                 type="button"
                 onClick={handleComicCheckoutClick}
-                className="relative block p-0 shrink-0 w-[86px] sm:w-[116px] md:w-[124px] aspect-[3/4] rounded-xl overflow-hidden cursor-pointer group/thumb text-left border border-sky-300/65 hover:border-cyan-300 bg-gradient-to-br from-[#071936] via-[#061229] to-[#0a2748] shadow-[0_10px_28px_rgba(0,0,0,0.65),0_0_22px_rgba(56,189,248,0.28)] hover:shadow-[0_12px_34px_rgba(56,189,248,0.45)] transition-all touch-manipulation"
-                aria-label="Order Bingäa Collector's Graphic Novel — €19,99"
+                className="relative block p-0 shrink-0 w-[96px] sm:w-[104px] md:w-[124px] aspect-[3/4] rounded-xl overflow-hidden cursor-pointer group/thumb text-left border border-sky-300/65 hover:border-cyan-300 bg-gradient-to-br from-[#071936] via-[#061229] to-[#0a2748] shadow-[0_10px_28px_rgba(0,0,0,0.65),0_0_22px_rgba(56,189,248,0.28)] hover:shadow-[0_12px_34px_rgba(56,189,248,0.45)] transition-all touch-manipulation"
+                aria-label="Purchase Now — Bingäa Collector's Graphic Novel (€19,99)"
               >
                 <BingaaCoverImage
                   priority
-                  sizes="(max-width: 639px) 86px, (max-width: 767px) 116px, 124px"
+                  sizes="(max-width: 639px) 96px, (max-width: 767px) 104px, 124px"
                   alt="Sillow Mill — Bingäa Collector's Edition Comic Book Cover"
                   pictureClassName="absolute inset-0 w-full h-full block"
                   className="w-full h-full object-cover object-center group-hover/thumb:scale-105 transition-transform duration-300"
                 />
+
+                {/* Subtle Bottom Vignette so Corner Badge Stays Crisp Without Darkening Art */}
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-x-0 bottom-0 h-11 bg-gradient-to-t from-[#020817]/90 via-[#020817]/40 to-transparent pointer-events-none"
+                />
+
+                {/* Refined Corner "Purchase Now" Badge with Subtle Blue Tap Animation */}
+                <span
+                  aria-hidden="true"
+                  className="comic-purchase-badge-tap absolute bottom-1.5 right-1.5 md:bottom-2 md:right-2 z-10 inline-flex items-center gap-1 md:gap-1.5 px-1.5 py-0.5 md:px-2 md:py-1 rounded-lg bg-[#040d1e]/92 backdrop-blur-md border border-sky-400/75 group-hover/thumb:border-cyan-300 group-hover/thumb:bg-[#071a38]/95 shadow-[0_4px_14px_rgba(0,0,0,0.85),0_0_12px_rgba(56,189,248,0.38)] transition-colors pointer-events-none"
+                >
+                  <span className="relative flex items-center justify-center w-2.5 h-2.5 md:w-3 md:h-3 shrink-0">
+                    <span className="comic-purchase-tap-ring absolute inset-0 rounded-full border border-sky-300/90" />
+                    <span className="relative w-1.5 h-1.5 rounded-full bg-sky-300 shadow-[0_0_6px_rgba(56,189,248,0.95)]" />
+                  </span>
+                  <span className="text-[7.5px] sm:text-[8px] md:text-[8.5px] font-mono font-extrabold tracking-tight md:tracking-wide text-sky-100 group-hover/thumb:text-white leading-none whitespace-nowrap uppercase">
+                    Purchase Now
+                  </span>
+                </span>
               </button>
 
-              <div className="flex flex-col justify-center gap-2 min-w-0 flex-1">
+              <div className="flex flex-col justify-center gap-1.5 md:gap-2 min-w-0 flex-1">
                 <div>
-                  <h3 className="text-lg sm:text-2xl font-display font-black text-white tracking-wide leading-tight">
+                  <h3 className="text-lg sm:text-xl md:text-2xl font-display font-black text-white tracking-wide leading-tight">
                     Get Your Comic Book
                   </h3>
-                  <p className="text-xs sm:text-sm font-sans text-sky-100/75 mt-1 leading-relaxed">
+                  <p className="text-xs sm:text-[13px] md:text-sm font-sans text-sky-100/80 mt-1 leading-relaxed">
                     Limited physical print of <em>Bingäa</em> with exclusive planet creation built right in.
                   </p>
                 </div>
 
-                <div className="pt-1 space-y-1.5">
+                {/* Desktop & Tablet (>=768px) Inline Price Block — Completely Untouched */}
+                <div className="hidden md:block pt-1 space-y-1.5">
                   <div className="flex flex-wrap items-baseline gap-2">
-                    <span className="text-[26px] sm:text-4xl xl:text-[44px] font-display font-black text-sky-300 tracking-tight drop-shadow-[0_2px_16px_rgba(56,189,248,0.4)] whitespace-nowrap inline-flex items-baseline gap-0.5 leading-none">
+                    <span className="text-4xl xl:text-[44px] font-display font-black text-sky-300 tracking-tight drop-shadow-[0_2px_16px_rgba(56,189,248,0.4)] whitespace-nowrap inline-flex items-baseline gap-0.5 leading-none">
                       <span>€</span>
                       <span>19,99</span>
                     </span>
-                    <span className="px-2.5 py-1 rounded-full bg-sky-400/15 border border-sky-300/40 text-sky-200 font-mono text-[10px] sm:text-[10.5px] font-bold uppercase tracking-wider">
+                    <span className="px-2.5 py-1 rounded-full bg-sky-400/15 border border-sky-300/40 text-sky-200 font-mono text-[10.5px] font-bold uppercase tracking-wider">
                       ONE-TIME PURCHASE
                     </span>
                   </div>
@@ -271,6 +292,22 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                     Incl. VAT · Free Global Shipping
                   </div>
                 </div>
+              </div>
+            </div>
+
+            {/* Mobile-Only (<768px) Full-Width Price Strip Directly Below Cover + Title Row (Zero Empty Void) */}
+            <div className="md:hidden rounded-2xl bg-sky-950/45 border border-sky-300/30 px-3.5 py-2.5 flex flex-col gap-1 shadow-[inset_0_1px_0_rgba(125,211,252,0.12)]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[22px] xs:text-2xl font-display font-black text-sky-300 tracking-tight drop-shadow-[0_2px_14px_rgba(56,189,248,0.4)] whitespace-nowrap inline-flex items-baseline gap-0.5 leading-none">
+                  <span>€</span>
+                  <span>19,99</span>
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-sky-400/15 border border-sky-300/40 text-sky-200 font-mono text-[9px] font-bold uppercase tracking-wider whitespace-nowrap shrink-0">
+                  ONE-TIME PURCHASE
+                </span>
+              </div>
+              <div className="text-[10.5px] font-mono text-sky-200/85">
+                Incl. VAT · Free Global Shipping
               </div>
             </div>
 
@@ -332,13 +369,13 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                 className="block w-full text-left rounded-2xl bg-gradient-to-b from-sky-950/60 via-[#061329]/90 to-[#040b18]/95 border border-sky-300/40 hover:border-cyan-300/80 overflow-hidden shadow-[0_12px_34px_rgba(0,0,0,0.6),0_0_24px_rgba(56,189,248,0.16)] hover:shadow-[0_14px_38px_rgba(56,189,248,0.28)] cursor-pointer group/world transition-all touch-manipulation p-0"
               >
                 {/* Clean Header Strip Above Artwork (Zero Overlay Covering Planet.png) */}
-                <div className="px-3.5 py-2.5 bg-[#040c1c]/95 border-b border-sky-300/25 flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-cyan-200 group-hover/world:text-white font-mono text-[10px] font-extrabold uppercase tracking-wider transition-colors">
-                    <Globe2 className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
-                    <span>CREATE YOUR WORLD PREVIEW</span>
+                <div className="px-2.5 py-2 md:px-3.5 md:py-2.5 bg-[#040c1c]/95 border-b border-sky-300/25 flex items-center justify-between gap-1.5 md:gap-2">
+                  <span className="inline-flex items-center gap-1 md:gap-1.5 text-cyan-200 group-hover/world:text-white font-mono text-[8.5px] md:text-[10px] font-extrabold tracking-normal md:tracking-wider uppercase transition-colors whitespace-nowrap min-w-0 truncate">
+                    <Globe2 className="w-3 h-3 md:w-3.5 md:h-3.5 text-cyan-300 shrink-0" />
+                    <span className="truncate">CREATE YOUR WORLD PREVIEW</span>
                   </span>
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-400/15 border border-sky-300/40 text-sky-200 font-mono text-[9.5px] font-bold uppercase tracking-wider">
-                    <QrCode className="w-3 h-3 text-sky-300 shrink-0" />
+                  <span className="inline-flex items-center gap-1 px-1.5 md:px-2 py-0.5 rounded-full bg-sky-400/15 border border-sky-300/40 text-sky-200 font-mono text-[8px] md:text-[9.5px] font-bold tracking-normal md:tracking-wider uppercase whitespace-nowrap shrink-0">
+                    <QrCode className="w-2.5 h-2.5 md:w-3 md:h-3 text-sky-300 shrink-0" />
                     <span>FINAL-PAGE QR</span>
                   </span>
                 </div>
@@ -360,8 +397,8 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                   />
                 </div>
 
-                {/* Highlighted "Catch your comic to create your world" Copy & Context */}
-                <div className="p-4 sm:p-5 space-y-2.5">
+                {/* Highlighted "Catch your comic to create your world" Copy & Context (mobile right padding clears floating PLAY button) */}
+                <div className="pl-3.5 pr-[78px] py-3.5 md:p-5 space-y-2.5">
                   <div className="flex items-center gap-2 text-xs sm:text-sm font-display font-black text-sky-200 group-hover/world:text-white transition-colors leading-snug">
                     <Sparkles className="w-4 h-4 text-sky-300 shrink-0" />
                     <span>Catch your comic to create your world</span>
