@@ -8,68 +8,50 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   X,
-  Download,
   Sparkles,
   Smartphone,
   Tablet,
+  Monitor,
   CheckCircle2,
   Mail,
   Gift,
-  Unlock,
-  Lock,
+  Clock,
+  Bell,
 } from 'lucide-react';
 import { soundManager } from '../utils/audio';
 
-import iphonePreviewWebp from '../assets/images/wallpapers/wallpaper_iphone_preview.webp';
-import tabletPreviewWebp from '../assets/images/wallpapers/wallpaper_tablet_preview.webp';
-import mobilePreviewWebp from '../assets/images/wallpapers/wallpaper_mobile_preview.webp';
-
-export const WALLPAPER_PACK_ZIP_URL = '/assets/wallpapers/Sillow-Mill-Akinoya-Free-Wallpaper-Pack.zip';
-export const WALLPAPER_PACK_ZIP_FILENAME = 'Sillow-Mill-Akinoya-Free-Wallpaper-Pack.zip';
 export const OPEN_WALLPAPER_PACK_EVENT = 'akinoya-open-wallpaper-pack';
-const WALLPAPER_EMAIL_STORAGE_KEY = 'akinoya_wallpaper_email';
+const WALLPAPER_WAITLIST_STORAGE_KEY = 'akinoya_wallpaper_waitlist_email';
 
-export interface WallpaperDeviceItem {
-  id: 'iphone' | 'tablet' | 'mobile';
+export interface WallpaperDeviceSlot {
+  id: 'mobile' | 'tablet' | 'desktop';
   label: string;
   spec: string;
-  previewSrc: string;
-  previewWidth: number;
-  previewHeight: number;
-  downloadUrl: string;
-  downloadFileName: string;
+  frameClass: string;
+  glowGradient: string;
 }
 
-export const FREE_WALLPAPER_ITEMS: WallpaperDeviceItem[] = [
+export const FREE_WALLPAPER_SLOTS: WallpaperDeviceSlot[] = [
   {
-    id: 'iphone',
-    label: 'iPhone',
+    id: 'mobile',
+    label: 'Mobile',
     spec: '1290 × 2796',
-    previewSrc: iphonePreviewWebp,
-    previewWidth: 270,
-    previewHeight: 585,
-    downloadUrl: '/assets/wallpapers/akinoya-wallpaper-iphone.jpg',
-    downloadFileName: 'Sillow-Mill-Akinoya-iPhone-Wallpaper.jpg',
+    frameClass: 'h-full max-w-full aspect-[9/16]',
+    glowGradient: 'from-cyan-400/35 via-sky-500/20 to-indigo-600/35',
   },
   {
     id: 'tablet',
     label: 'Tablet',
     spec: '2048 × 1536',
-    previewSrc: tabletPreviewWebp,
-    previewWidth: 480,
-    previewHeight: 360,
-    downloadUrl: '/assets/wallpapers/akinoya-wallpaper-tablet.jpg',
-    downloadFileName: 'Sillow-Mill-Akinoya-Tablet-Wallpaper.jpg',
+    frameClass: 'w-full max-h-full aspect-[4/3]',
+    glowGradient: 'from-sky-400/35 via-cyan-500/20 to-emerald-500/30',
   },
   {
-    id: 'mobile',
-    label: 'Mobile',
-    spec: '1440 × 2560',
-    previewSrc: mobilePreviewWebp,
-    previewWidth: 270,
-    previewHeight: 480,
-    downloadUrl: '/assets/wallpapers/akinoya-wallpaper-mobile.jpg',
-    downloadFileName: 'Sillow-Mill-Akinoya-Mobile-Wallpaper.jpg',
+    id: 'desktop',
+    label: 'Desktop',
+    spec: '3840 × 2160',
+    frameClass: 'w-full max-h-full aspect-[16/9]',
+    glowGradient: 'from-indigo-400/35 via-cyan-400/25 to-amber-400/25',
   },
 ];
 
@@ -77,17 +59,6 @@ export function openFreeWallpaperPackModal(): void {
   if (typeof window === 'undefined') return;
   soundManager.playTone(620, 0.05);
   window.dispatchEvent(new CustomEvent(OPEN_WALLPAPER_PACK_EVENT));
-}
-
-function triggerFileDownload(url: string, filename: string): void {
-  if (typeof document === 'undefined') return;
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.rel = 'noopener';
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
 }
 
 export interface FreeWallpaperPackModalProps {
@@ -98,17 +69,16 @@ export interface FreeWallpaperPackModalProps {
 export const FreeWallpaperPackModal: React.FC<FreeWallpaperPackModalProps> = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [email, setEmail] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isUnlocked, setIsUnlocked] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
+  const [registeredEmail, setRegisteredEmail] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
     try {
-      return Boolean(localStorage.getItem(WALLPAPER_EMAIL_STORAGE_KEY));
+      return localStorage.getItem(WALLPAPER_WAITLIST_STORAGE_KEY);
     } catch {
-      return false;
+      return null;
     }
   });
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [emailError, setEmailError] = useState<string | null>(null);
-  const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
 
   const handleClose = useCallback(() => {
     soundManager.playTone(420, 0.04);
@@ -120,9 +90,9 @@ export const FreeWallpaperPackModal: React.FC<FreeWallpaperPackModalProps> = () 
     if (typeof window === 'undefined') return;
     const handleManualOpen = () => {
       try {
-        const savedEmail = localStorage.getItem(WALLPAPER_EMAIL_STORAGE_KEY);
+        const savedEmail = localStorage.getItem(WALLPAPER_WAITLIST_STORAGE_KEY);
         if (savedEmail) {
-          setIsUnlocked(true);
+          setRegisteredEmail(savedEmail);
           setEmail(savedEmail);
         }
       } catch {}
@@ -148,18 +118,11 @@ export const FreeWallpaperPackModal: React.FC<FreeWallpaperPackModalProps> = () 
     };
   }, [isOpen, handleClose]);
 
-  const handlePackDownload = (label = 'Complete Free Wallpaper Pack (iPhone, Tablet & Mobile)') => {
-    soundManager.playTone(700, 0.06);
-    triggerFileDownload(WALLPAPER_PACK_ZIP_URL, WALLPAPER_PACK_ZIP_FILENAME);
-    setDownloadNotice(`Downloading ${label}…`);
-    window.setTimeout(() => setDownloadNotice(null), 4000);
-  };
-
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = email.trim().toLowerCase();
     if (!cleaned || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleaned)) {
-      setEmailError('Please enter a valid email address to unlock your free Wallpaper Pack.');
+      setEmailError('Please enter a valid email address to get notified when the pack goes live.');
       return;
     }
 
@@ -173,18 +136,17 @@ export const FreeWallpaperPackModal: React.FC<FreeWallpaperPackModalProps> = () 
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           email: cleaned,
-          source: 'Free Äkinoya Wallpaper Pack',
-          chapter: 'Free Äkinoya Wallpaper Pack (iPhone, Tablet & Mobile)',
-          notes: 'Unlocked Free Wallpaper Pack via email capture',
+          source: 'Free Äkinoya Wallpaper Pack Early Access',
+          chapter: 'Free Äkinoya Wallpaper Pack (Mobile, Tablet & Desktop)',
+          notes: 'Early access notification & instant unlock when Mobile, Tablet & Desktop Wallpaper Pack drops',
         }),
       }).catch(() => {});
 
       try {
-        localStorage.setItem(WALLPAPER_EMAIL_STORAGE_KEY, cleaned);
+        localStorage.setItem(WALLPAPER_WAITLIST_STORAGE_KEY, cleaned);
       } catch {}
 
-      setIsUnlocked(true);
-      handlePackDownload('Free Äkinoya Wallpaper Pack (ZIP)');
+      setRegisteredEmail(cleaned);
     } finally {
       setIsSubmitting(false);
     }
@@ -219,21 +181,17 @@ export const FreeWallpaperPackModal: React.FC<FreeWallpaperPackModalProps> = () 
               WebkitMaskImage: '-webkit-radial-gradient(white, black)',
             }}
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-2xl max-h-[90dvh] overflow-y-auto overscroll-contain rounded-3xl bg-gradient-to-b from-[#0b1326] via-[#060a14] to-[#04070e] border border-cyan-400/45 shadow-[0_24px_80px_rgba(0,0,0,0.94),0_0_50px_rgba(56,189,248,0.2)] p-4 sm:p-6 md:p-7 text-white box-border"
+            className="relative w-full max-w-2xl max-h-[90dvh] overflow-y-auto overflow-x-hidden overscroll-contain rounded-3xl bg-gradient-to-b from-[#0b1326] via-[#060a14] to-[#04070e] border border-cyan-400/45 shadow-[0_24px_80px_rgba(0,0,0,0.94),0_0_50px_rgba(56,189,248,0.2)] p-4 sm:p-6 md:p-7 text-white box-border"
           >
-            {/* Top Cyan-Gold Ambient Glow Beam */}
+            {/* Clipped Decorative Ambient Glows (zero horizontal scroll bleed) */}
             <div
               aria-hidden="true"
-              className="absolute inset-x-10 top-0 h-[2px] bg-gradient-to-r from-transparent via-cyan-400 via-amber-300 to-transparent pointer-events-none rounded-full"
-            />
-            <div
-              aria-hidden="true"
-              className="absolute -top-24 -right-24 w-64 h-64 rounded-full bg-cyan-500/12 blur-3xl pointer-events-none"
-            />
-            <div
-              aria-hidden="true"
-              className="absolute -bottom-24 -left-24 w-64 h-64 rounded-full bg-amber-400/10 blur-3xl pointer-events-none"
-            />
+              className="absolute inset-0 overflow-hidden rounded-3xl pointer-events-none"
+            >
+              <div className="absolute inset-x-10 top-0 h-[2px] bg-gradient-to-r from-transparent via-cyan-400 via-amber-300 to-transparent rounded-full" />
+              <div className="absolute -top-24 -right-24 w-64 h-64 rounded-full bg-cyan-500/12 blur-3xl" />
+              <div className="absolute -bottom-24 -left-24 w-64 h-64 rounded-full bg-amber-400/10 blur-3xl" />
+            </div>
 
             {/* Prominent Touch-Friendly Close Button (min 44x44px) */}
             <button
@@ -250,125 +208,105 @@ export const FreeWallpaperPackModal: React.FC<FreeWallpaperPackModalProps> = () 
               {/* Header */}
               <div className="space-y-1.5 sm:space-y-2 pr-12">
                 <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-950/90 border border-emerald-400/50 text-emerald-300 text-[10px] font-mono font-extrabold tracking-wider uppercase shadow-[0_0_12px_rgba(16,185,129,0.2)]">
+                  <span className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-0.5 rounded-full bg-emerald-950/90 border border-emerald-400/50 text-emerald-300 text-[9px] sm:text-[10px] font-mono font-extrabold tracking-wider uppercase shadow-[0_0_12px_rgba(16,185,129,0.2)] whitespace-nowrap">
                     <Gift className="w-3 h-3 text-emerald-400 shrink-0" />
                     <span>100% FREE FOR EVERYONE</span>
                   </span>
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-cyan-950/85 border border-cyan-400/40 text-cyan-200 text-[10px] font-mono font-bold tracking-wider uppercase">
+                  <span className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 rounded-full bg-cyan-950/85 border border-cyan-400/40 text-cyan-200 text-[9px] sm:text-[10px] font-mono font-bold tracking-wider uppercase whitespace-nowrap">
                     <Sparkles className="w-3 h-3 text-amber-300 shrink-0" />
-                    <span>NO MEMBERSHIP REQUIRED</span>
+                    <span>COMING SOON · NO MEMBERSHIP REQUIRED</span>
                   </span>
                 </div>
 
                 <h2
                   id="free-wallpaper-pack-title"
-                  className="text-base sm:text-2xl font-display font-black text-white tracking-wide leading-snug"
+                  className="text-[15px] sm:text-[21px] font-display font-black text-white tracking-wide leading-snug"
                 >
-                  Free Äkinoya Wallpaper Pack — For iPhone, Tablet &amp; Mobile
+                  Free Äkinoya Wallpaper Pack — For Mobile, Tablet &amp; Desktop
                 </h2>
 
                 <p className="text-[11.5px] sm:text-sm font-sans text-white/75 leading-relaxed">
-                  High-resolution Äkinoya artwork crafted for iPhone, tablet, and mobile. Enter your email below to immediately unlock and download all three device wallpapers for free.
+                  Final high-resolution Äkinoya wallpapers formatted for Mobile, Tablet, and Desktop are launching soon. Enter your email below to get notified and receive instant free access the moment Odi drops the pack.
                 </p>
               </div>
 
-              {/* 3 Device Preview Cards (Crisp, explicit aspect ratios, zero CLS) */}
+              {/* 3 Blurred Frosted "Coming Soon" Device Cards (Mobile, Tablet, Desktop) */}
               <div className="grid grid-cols-3 gap-2 sm:gap-3.5 items-stretch">
-                {FREE_WALLPAPER_ITEMS.map((item) => {
-                  const DeviceIcon = item.id === 'tablet' ? Tablet : Smartphone;
+                {FREE_WALLPAPER_SLOTS.map((slot) => {
+                  const DeviceIcon =
+                    slot.id === 'desktop' ? Monitor : slot.id === 'tablet' ? Tablet : Smartphone;
                   return (
                     <div
-                      key={item.id}
-                      className="rounded-2xl bg-[#040812]/90 border border-cyan-400/25 hover:border-cyan-300/60 p-2 sm:p-3 flex flex-col justify-between gap-2 transition-colors shadow-[0_8px_24px_rgba(0,0,0,0.65)]"
+                      key={slot.id}
+                      data-wallpaper-device={slot.id}
+                      className="rounded-2xl bg-[#040812]/90 border border-cyan-400/25 p-2 sm:p-3 flex flex-col justify-between gap-2 shadow-[0_8px_24px_rgba(0,0,0,0.65)]"
                     >
-                      {/* Fixed-height balanced showcase stage so portrait & landscape tablet previews sit crisply side-by-side */}
-                      <div className="w-full h-24 sm:h-40 rounded-xl bg-[#02050c] border border-white/10 flex items-center justify-center p-1.5 sm:p-2 overflow-hidden">
+                      {/* Frosted Dark Blurred Stage with Authentic Device Silhouette + Centered COMING SOON Badge */}
+                      <div className="relative w-full h-24 sm:h-40 rounded-xl bg-[#02050c] border border-white/10 flex items-center justify-center p-2 sm:p-2.5 overflow-hidden">
+                        {/* Soft ambient color wash heavily blurred behind frosted glass (zero placeholder artwork) */}
                         <div
-                          className={`relative ${
-                            item.id === 'tablet'
-                              ? 'w-full max-h-full aspect-[4/3]'
-                              : 'h-full max-w-full aspect-[9/16]'
-                          } rounded-lg overflow-hidden border border-cyan-300/35 shadow-[0_6px_18px_rgba(0,0,0,0.85)] bg-[#060c18]`}
+                          aria-hidden="true"
+                          className={`relative ${slot.frameClass} rounded-lg overflow-hidden border border-cyan-300/30 bg-[#050c1b] shadow-[0_6px_18px_rgba(0,0,0,0.85)]`}
                         >
-                          <img
-                            src={item.previewSrc}
-                            alt={`Free Äkinoya ${item.label} Wallpaper`}
-                            width={item.previewWidth}
-                            height={item.previewHeight}
-                            loading="eager"
-                            decoding="async"
-                            className="w-full h-full object-cover"
+                          <div
+                            className={`absolute -inset-3 bg-gradient-to-br ${slot.glowGradient} blur-xl opacity-85`}
                           />
+                          <div className="absolute inset-0 bg-[#040a18]/55 backdrop-blur-xl" />
+                          <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,rgba(56,189,248,0.22),transparent_68%)]" />
+                        </div>
+
+                        {/* Heavy Frosted Dark Glass Overlay + Crisp Centered COMING SOON Pill */}
+                        <div className="absolute inset-0 bg-[#030712]/35 backdrop-blur-[3px] flex items-center justify-center p-1.5">
+                          <span className="inline-flex items-center justify-center px-2 py-1 sm:px-2.5 sm:py-1 rounded-full bg-[#040b18]/90 backdrop-blur-md border border-cyan-400/50 text-cyan-200 font-mono text-[8px] sm:text-[9.5px] font-extrabold uppercase tracking-wider shadow-[0_4px_16px_rgba(0,0,0,0.8),0_0_14px_rgba(56,189,248,0.22)] whitespace-nowrap">
+                            COMING SOON
+                          </span>
                         </div>
                       </div>
 
                       <div className="space-y-1.5 text-center">
                         <div className="flex items-center justify-center gap-1 text-[11px] sm:text-xs font-display font-bold text-white">
                           <DeviceIcon className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
-                          <span>{item.label}</span>
+                          <span>{slot.label}</span>
                         </div>
                         <span className="block text-[9px] sm:text-[10px] font-mono text-white/55">
-                          {item.spec}
+                          {slot.spec}
                         </span>
-
-                        {isUnlocked ? (
-                          <a
-                            href={item.downloadUrl}
-                            download={item.downloadFileName}
-                            onClick={() => {
-                              soundManager.playTone(660, 0.05);
-                              setDownloadNotice(`Saving ${item.label} wallpaper (${item.spec})…`);
-                              window.setTimeout(() => setDownloadNotice(null), 3500);
-                            }}
-                            className="w-full min-h-[44px] px-2 py-2 rounded-xl bg-cyan-950/85 hover:bg-cyan-900/95 border border-cyan-400/50 hover:border-cyan-300 text-cyan-200 hover:text-white font-mono text-[10px] sm:text-[11px] font-bold flex items-center justify-center gap-1 transition-all cursor-pointer touch-manipulation"
-                          >
-                            <Download className="w-3 h-3 shrink-0" />
-                            <span>Save</span>
-                          </a>
-                        ) : (
-                          <div className="w-full min-h-[34px] px-1.5 py-1 rounded-xl bg-white/[0.04] border border-white/10 text-white/55 font-mono text-[9.5px] sm:text-[10px] font-semibold flex items-center justify-center gap-1">
-                            <Lock className="w-2.5 h-2.5 text-emerald-400 shrink-0" />
-                            <span>Included</span>
-                          </div>
-                        )}
+                        <div className="w-full min-h-[34px] px-1 sm:px-2 py-1 rounded-xl bg-white/[0.04] border border-cyan-400/20 text-cyan-200/80 font-mono text-[8.5px] sm:text-[10px] font-semibold flex items-center justify-center gap-1 whitespace-nowrap">
+                          <Clock className="w-2.5 h-2.5 text-cyan-300 shrink-0" />
+                          <span>Coming Soon</span>
+                        </div>
                       </div>
                     </div>
                   );
                 })}
               </div>
 
-              {/* Download Feedback Banner */}
-              {downloadNotice && (
-                <div className="px-3.5 py-2.5 rounded-xl bg-emerald-950/75 border border-emerald-400/45 text-emerald-200 text-xs font-mono flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>{downloadNotice}</span>
-                </div>
-              )}
-
-              {/* Email Capture -> Immediate Unlock & Download Box */}
+              {/* Email Capture — Early Access Notification & Instant Launch Unlock */}
               <div className="rounded-2xl bg-[#040915]/95 border border-white/12 p-3.5 sm:p-4 space-y-3">
-                {isUnlocked ? (
+                {registeredEmail ? (
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="flex items-start gap-2.5">
                       <div className="w-8 h-8 rounded-xl bg-emerald-500/20 border border-emerald-400/45 flex items-center justify-center text-emerald-300 shrink-0 mt-0.5">
-                        <Unlock className="w-4 h-4" />
+                        <CheckCircle2 className="w-4 h-4" />
                       </div>
                       <div className="space-y-0.5">
                         <div className="text-xs sm:text-sm font-mono font-bold text-emerald-300">
-                          Wallpaper Pack Unlocked — Ready to Download
+                          You&apos;re on the Early Access List!
                         </div>
-                        <p className="text-[11px] sm:text-xs font-sans text-white/70">
-                          Download the full ZIP below, or tap any individual device format above to save directly.
+                        <p className="text-[11px] sm:text-xs font-sans text-white/75 leading-relaxed">
+                          We&apos;ll notify <strong className="text-white">{registeredEmail}</strong> and unlock your free <strong className="text-cyan-200">Mobile, Tablet &amp; Desktop</strong> wallpaper pack the moment it goes live.
                         </p>
                       </div>
                     </div>
                     <button
                       type="button"
-                      onClick={() => handlePackDownload()}
-                      className="shrink-0 min-h-[46px] px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-300 hover:from-amber-300 hover:to-yellow-200 text-black font-mono font-black text-xs tracking-wide flex items-center justify-center gap-1.5 cursor-pointer shadow-[0_0_20px_rgba(245,158,11,0.35)] touch-manipulation"
+                      onClick={() => {
+                        setRegisteredEmail(null);
+                        setEmail('');
+                      }}
+                      className="shrink-0 min-h-[44px] px-3.5 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-white/80 hover:text-white font-mono font-bold text-[11px] tracking-wide transition-colors cursor-pointer touch-manipulation"
                     >
-                      <Download className="w-4 h-4 shrink-0" />
-                      <span>Download Full Pack (ZIP)</span>
+                      Change Email
                     </button>
                   </div>
                 ) : (
@@ -377,7 +315,7 @@ export const FreeWallpaperPackModal: React.FC<FreeWallpaperPackModalProps> = () 
                       htmlFor="wallpaper-pack-email"
                       className="block text-[11px] sm:text-xs font-mono font-semibold text-cyan-200/95"
                     >
-                      Enter your email to immediately unlock &amp; download the Free Wallpaper Pack:
+                      Enter your email to get notified &amp; unlock instant access when the pack goes live:
                     </label>
                     <div className="flex flex-col sm:flex-row gap-2">
                       <div className="relative flex-1 min-w-0">
@@ -400,17 +338,17 @@ export const FreeWallpaperPackModal: React.FC<FreeWallpaperPackModalProps> = () 
                       <button
                         type="submit"
                         disabled={isSubmitting}
-                        className="shrink-0 min-h-[46px] px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-300 hover:from-amber-300 hover:to-yellow-200 text-black font-mono font-black text-xs sm:text-sm tracking-wide shadow-[0_0_24px_rgba(245,158,11,0.4)] transition-all cursor-pointer flex items-center justify-center gap-2 touch-manipulation disabled:opacity-60"
+                        className="shrink-0 min-h-[46px] px-4 sm:px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-300 hover:from-amber-300 hover:to-yellow-200 text-black font-mono font-black text-xs sm:text-[13px] tracking-wide shadow-[0_0_24px_rgba(245,158,11,0.4)] transition-all cursor-pointer flex items-center justify-center gap-2 touch-manipulation disabled:opacity-60 whitespace-nowrap"
                       >
-                        <Unlock className="w-4 h-4 shrink-0" />
-                        <span>{isSubmitting ? 'Unlocking…' : 'Unlock Free Pack'}</span>
+                        <Bell className="w-4 h-4 shrink-0" />
+                        <span>{isSubmitting ? 'Joining…' : 'Notify Me & Unlock When Live'}</span>
                       </button>
                     </div>
                     {emailError && (
                       <p className="text-[11px] font-mono text-amber-300">{emailError}</p>
                     )}
                     <p className="text-[10.5px] font-mono text-white/50">
-                      Instant unlock · Includes iPhone, Tablet &amp; Mobile formats (2.1 MB ZIP) · Free personal use
+                      Includes Mobile, Tablet &amp; Desktop formats · 100% free personal use · Zero spam
                     </p>
                   </form>
                 )}

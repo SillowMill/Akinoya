@@ -694,7 +694,7 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                 100% FREE · NO MEMBERSHIP NEEDED
               </span>
               <span className="text-[10px] font-mono text-cyan-200/80 uppercase">
-                IPHONE · TABLET · MOBILE
+                MOBILE · TABLET · DESKTOP
               </span>
             </div>
             <h3 className="text-xs sm:text-sm font-display font-bold text-white leading-snug">
