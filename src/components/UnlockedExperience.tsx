@@ -56,10 +56,8 @@ import {
   Crown,
   EyeOff,
   Users,
-  Gift,
 } from 'lucide-react';
 import { soundManager } from '../utils/audio';
-import { openFreeWallpaperPackModal } from './FreeWallpaperPackModal';
 import { planetSoundtrack } from '../utils/soundtrack';
 import { useHolderName, isValidPassId, TOTAL_EDITION_LIMIT, formatTitleCaseUserName } from '../utils/holder';
 import { useVipAccess } from '../context/VipAccessContext';
@@ -1772,18 +1770,8 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
           </div>
         </div>
 
-        {/* Inline Mobile Wallpaper Pack Trigger + View Mode Toggle */}
-        <div className="relative z-10 flex items-center gap-1.5 shrink-0 ml-auto pl-1 sm:pl-2">
-          <button
-            type="button"
-            onClick={openFreeWallpaperPackModal}
-            title="Free Äkinoya Wallpaper Pack"
-            className="sm:hidden flex items-center justify-center gap-1 px-2 py-1 text-[9px] font-mono font-bold text-emerald-200 hover:text-white bg-emerald-950/80 hover:bg-emerald-900/90 border border-emerald-400/50 rounded-lg transition-all cursor-pointer min-h-[30px] whitespace-nowrap shrink-0 shadow-sm touch-manipulation"
-          >
-            <Gift className="w-3 h-3 text-emerald-300 shrink-0" />
-            <span className="leading-none">Wallpaper Pack</span>
-          </button>
-
+        {/* Inline View Mode Toggle: Default Purple Mushroom Scene ↔ World View (Planet.png) */}
+        <div className="relative z-10 flex items-center shrink-0 ml-auto pl-1 sm:pl-2">
           <button
             type="button"
             onClick={() => onToggleViewMode(currentViewMode === 'orbit' ? 'surface' : 'orbit')}

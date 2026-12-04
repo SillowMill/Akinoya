@@ -149,7 +149,7 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                 Comic Book &amp; Membership Pass
               </h2>
               <p className="text-xs sm:text-sm font-sans text-white/75 leading-relaxed">
-                Get the physical <strong className="text-white"><em>Bingäa</em> Comic Book (€19,99)</strong> with the <strong className="text-sky-200">Craze Your World Planet</strong> experience below, or unlock the VIP Lounge &amp; 5-folder Drive Asset Vault with <strong className="text-amber-200">The Membership Pass</strong>. Claim your free <strong className="text-emerald-300">Wallpaper Pack</strong> or explore the <strong className="text-cyan-300">Community Hub</strong> on the right.
+                Get the physical <strong className="text-white"><em>Bingäa</em> Comic Book (€19,99)</strong> with the <strong className="text-sky-200">Craze Your World Planet</strong> experience below, or unlock the VIP Lounge &amp; 5-folder Drive Asset Vault with <strong className="text-amber-200">The Membership Pass</strong>. Claim your free <strong className="text-emerald-300">Wallpaper Pack</strong> or explore the <strong className="text-cyan-300">Community Hub</strong>.
               </p>
             </div>
 

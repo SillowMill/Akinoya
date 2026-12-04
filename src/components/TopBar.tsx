@@ -1,12 +1,10 @@
 import React from 'react';
-import { Gift } from 'lucide-react';
 import { SoundtrackButton } from './SoundtrackButton';
 import { AuthHeaderButton } from './AuthHeaderButton';
 import { useAuth } from '../context/AuthContext';
 import { getUserStatusConfig } from '../utils/statusPill';
 import { soundManager } from '../utils/audio';
 import { HeaderStarfield } from './HeaderStarfield';
-import { openFreeWallpaperPackModal } from './FreeWallpaperPackModal';
 import sillowMillLogoUrl from '../assets/images/Sillowmilllogo_header.webp?inline';
 
 interface TopBarProps {
@@ -123,25 +121,14 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
         </a>
 
         {/* Zone 2: Actions & Essential System Status Tags (Streamlined Ultra-Clean Header) */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 relative z-20">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0 relative z-20">
           <SoundtrackButton />
           <AuthHeaderButton />
-
-          {/* On-Click Free Wallpaper Pack Trigger integrated directly in the PUBLIC ACCESS area */}
-          <button
-            type="button"
-            onClick={openFreeWallpaperPackModal}
-            title="Get Free Äkinoya Wallpaper Pack (iPhone, Tablet & Mobile)"
-            className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[34px] text-[10.5px] font-mono font-extrabold tracking-wide rounded-xl bg-emerald-950/80 hover:bg-emerald-900/90 border border-emerald-400/50 hover:border-emerald-300 text-emerald-200 hover:text-white shadow-[0_0_14px_rgba(16,185,129,0.2)] transition-all cursor-pointer whitespace-nowrap shrink-0 active:scale-95 touch-manipulation"
-          >
-            <Gift className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
-            <span>Wallpaper Pack</span>
-          </button>
 
           {/* ACCESS GRANTED / PUBLIC ACCESS Indicator Box */}
           <div
             title={statusConfig.indicatorLabel}
-            className={`hidden md:flex items-center gap-1.5 px-2.5 py-1 text-[10.5px] rounded-xl whitespace-nowrap shrink-0 ${statusConfig.indicatorClassName}`}
+            className={`hidden sm:flex items-center gap-1.5 px-2.5 py-1 text-[10.5px] rounded-xl whitespace-nowrap shrink-0 ${statusConfig.indicatorClassName}`}
           >
             <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusConfig.dotColorClassName}`} />
             <span className="tracking-wide font-bold">{statusConfig.indicatorLabel}</span>
