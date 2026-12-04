@@ -253,22 +253,22 @@ export const WelcomeVisionPortal: React.FC<WelcomeVisionPortalProps> = ({
         {/* THE NARRATIVE & META-VISION (3 CORE PILLARS)             */}
         {/* ======================================================== */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-stretch">
-          {/* Pillar 1: The Hybrid Production Blueprint */}
+          {/* Pillar 1: Production Workflow PDF Folder */}
           <div className="p-6 rounded-3xl bg-[#070b16] border border-cyan-500/35 space-y-3.5 shadow-[0_0_30px_rgba(0,242,254,0.12)] flex flex-col justify-between">
             <div className="space-y-2.5">
               <div className="w-10 h-10 rounded-xl bg-cyan-950/80 border border-cyan-400/50 flex items-center justify-center text-cyan-300 shadow-[0_0_15px_rgba(0,242,254,0.3)]">
                 <Sliders className="w-5 h-5 text-cyan-400" />
               </div>
               <span className="text-[10px] font-mono font-bold text-cyan-400 uppercase tracking-wider block">
-                PILLAR 01 · PRODUCTION BLUEPRINT
+                PILLAR 01 · PRODUCTION WORKFLOW PDF
               </span>
               <h3 className="text-lg font-display font-extrabold text-white">
-                The 5-Stage Hybrid Pipeline
+                Odi&apos;s Production Workflow Folder
               </h3>
               <p className="text-xs sm:text-sm text-white/75 font-sans leading-relaxed">
-                Zero generic one-prompt AI slop. Sillow Mill combines hand-drawn 2.39:1 CinemaScope
-                storyboards, Blender 3D kinematic camera rigs, structured 4-block prompt syntax bibles,
-                and uncompressed 24-bit 96kHz audio masters.
+                Everything compiled cleanly inside the Drive Asset Vault: download Odi&apos;s full
+                Workflow PDF with visual references, production assets, behind-the-scenes videos,
+                and Logic Pro vocal chain templates.
               </p>
             </div>
 
@@ -277,7 +277,7 @@ export const WelcomeVisionPortal: React.FC<WelcomeVisionPortalProps> = ({
               onClick={onNavigateToWorkflows}
               className="pt-2 text-xs font-mono font-bold text-cyan-300 hover:text-cyan-100 flex items-center gap-1.5 transition-colors cursor-pointer group"
             >
-              <span>Explore 5-Stage Workflow</span>
+              <span>Open Production Workflow Folder</span>
               <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
             </button>
           </div>
@@ -289,15 +289,15 @@ export const WelcomeVisionPortal: React.FC<WelcomeVisionPortalProps> = ({
                 <FolderDown className="w-5 h-5 text-purple-400" />
               </div>
               <span className="text-[10px] font-mono font-bold text-purple-400 uppercase tracking-wider block">
-                PILLAR 02 · 1-TO-1 ASSET DELIVERABLES
+                PILLAR 02 · ALL-ACCESS MEMBER VAULT
               </span>
               <h3 className="text-lg font-display font-extrabold text-white">
-                5-Folder Drive Vault Directory
+                5-Folder Drive Asset Vault
               </h3>
               <p className="text-xs sm:text-sm text-white/75 font-sans leading-relaxed">
-                Inspect every asset from greybox to final neural finishing. Explore raw Blender
-                .blend greybox environments, 24fps Workbench previz timelines, canonical @TAG
-                reference sheets, and Logic_Pro_Master_Template.logicx + WAV stems.
+                Five dedicated member folders inside one clean directory: Production Workflow PDF,
+                Logic Template &amp; Vocal Chain, Monthly A Cappella Stems (unlocking on the 9th),
+                Unreleased Music, and the Digital Comic Book.
               </p>
             </div>
 
@@ -372,9 +372,9 @@ export const WelcomeVisionPortal: React.FC<WelcomeVisionPortalProps> = ({
               className="p-4 sm:p-5 rounded-2xl bg-cyan-400 hover:bg-cyan-300 text-black font-mono font-bold text-xs sm:text-sm transition-all cursor-pointer shadow-[0_0_25px_rgba(0,242,254,0.5)] flex flex-col items-center justify-center gap-2 group hover:scale-[1.02]"
             >
               <Sliders className="w-6 h-6 text-black" />
-              <span>Explore 5-Step Workflow →</span>
+              <span>Open Workflow PDF Folder →</span>
               <span className="text-[10px] font-sans font-normal text-black/70">
-                3D Greybox, 24fps Previz, Logic Pro
+                Workflow PDF, References &amp; Videos
               </span>
             </button>
 
@@ -388,9 +388,9 @@ export const WelcomeVisionPortal: React.FC<WelcomeVisionPortalProps> = ({
               className="p-4 sm:p-5 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/20 hover:border-cyan-400 text-white font-mono font-bold text-xs sm:text-sm transition-all cursor-pointer flex flex-col items-center justify-center gap-2 group hover:scale-[1.02]"
             >
               <FolderDown className="w-6 h-6 text-cyan-400" />
-              <span>Inspect Asset Vault →</span>
+              <span>Inspect Drive Asset Vault →</span>
               <span className="text-[10px] font-sans font-normal text-white/60">
-                5 Workflow-Mapped Folders
+                5 Exclusive Member Folders
               </span>
             </button>
 

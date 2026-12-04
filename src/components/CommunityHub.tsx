@@ -63,9 +63,6 @@ const CreatorLeaderboard = React.lazy(() =>
 const LoreGovernancePortal = React.lazy(() =>
   import('./LoreGovernancePortal').then((m) => ({ default: m.LoreGovernancePortal }))
 );
-const AkinoyaLabsHub = React.lazy(() =>
-  import('./AkinoyaLabsHub').then((m) => ({ default: m.AkinoyaLabsHub }))
-);
 const DriveFolderVault = React.lazy(() =>
   import('./DriveFolderVault').then((m) => ({ default: m.DriveFolderVault }))
 );
@@ -94,13 +91,12 @@ import {
   openMembershipGateModal,
   hasPaidMembership,
 } from '../utils/pioneer';
-import { VAULT_STAGE_FOLDER_IDS, VAULT_STAGE_NAMES, getVaultFolderIdForStage } from '../utils/drive';
-import { scrollElementIntoContainer } from '../utils/scroll';
+import { VAULT_FOLDER_IDS } from '../utils/drive';
 
 export const MEMBERSHIP_LAUNCH_DATE = new Date('2027-01-09T00:00:00Z');
 export const isMembershipLaunchLocked = !isPostLaunch();
 
-export type CreativeHubSection = 'welcome' | 'workflows' | 'downloads' | 'drive-vault' | 'discussion' | 'creators' | 'governance';
+export type CreativeHubSection = 'welcome' | 'downloads' | 'drive-vault' | 'discussion' | 'creators' | 'governance';
 
 interface AssetVaultItem {
   id: string;
@@ -302,8 +298,10 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
   const normalizeHubSection = (raw: string | null | undefined): CreativeHubSection | null => {
     if (!raw) return null;
     const c = raw.toLowerCase().replace('#', '').trim();
-    if (c === 'drive-vault' || c === 'downloads' || c === 'vault') return 'downloads';
-    if (c === 'workflows' || c === 'labs' || c.startsWith('stage-')) return 'workflows';
+    // Legacy #workflows / #labs / #stage-* bookmarks redirect cleanly to Drive Asset Vault (Folder 1)
+    if (c === 'drive-vault' || c === 'downloads' || c === 'vault' || c === 'workflows' || c === 'labs' || c.startsWith('stage-')) {
+      return 'downloads';
+    }
     if (c === 'discussion' || c === 'chat' || c === 'comm-net') return 'discussion';
     if (c === 'creators' || c === 'leaderboard' || c === 'planets') return 'creators';
     if (c === 'governance' || c === 'lore') return 'governance';
@@ -328,40 +326,23 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
     return 'welcome';
   });
 
-  const [activeStageId, setActiveStageId] = useState<number>(() => {
-    if (typeof window !== 'undefined') {
-      const hash = window.location.hash.toLowerCase().replace('#', '');
-      if (hash.startsWith('stage-')) {
-        const num = Number(hash.replace('stage-', ''));
-        if (num >= 1 && num <= 5) return num;
-      }
-      const saved = sessionStorage.getItem('akinoya_hub_active_stage');
-      const num = Number(saved);
-      if (num >= 1 && num <= 5) return num;
-    }
-    return 1;
-  });
-
   const [targetVaultFolderId, setTargetVaultFolderId] = useState<string>(() => {
     if (typeof window !== 'undefined') {
       const urlParams = new URLSearchParams(window.location.search);
       const folderParam = urlParams.get('folder');
+      if (folderParam) return folderParam;
+      const hash = window.location.hash.toLowerCase().replace('#', '');
+      const tabParam = (urlParams.get('tab') || urlParams.get('section') || '').toLowerCase();
+      if (hash === 'workflows' || hash === 'labs' || hash.startsWith('stage-') || tabParam === 'workflows' || tabParam === 'labs') {
+        return VAULT_FOLDER_IDS.PRODUCTION_WORKFLOW;
+      }
       const saved = sessionStorage.getItem('akinoya_hub_vault_folder');
-      return folderParam || saved || 'root';
+      return saved || 'root';
     }
     return 'root';
   });
 
   const isInitialMountRef = useRef(true);
-
-  // Standardized 5-Step 3D-to-AI Workflow Stages for Left Sidebar & Mobile Quick-Jump Strip
-  const WORKFLOW_STAGES = [
-    { id: 1, num: '01', title: 'World Greyboxing' },
-    { id: 2, num: '02', title: 'Spatial Blocking & Proxies' },
-    { id: 3, num: '03', title: '24fps Workbench Previz' },
-    { id: 4, num: '04', title: '@TAG Scene Direction' },
-    { id: 5, num: '05', title: 'Neural Render & Logic DAW' },
-  ];
 
   const [tappingHubTab, setTappingHubTab] = useState<string | null>(null);
   const hubNavTouchStartRef = useRef<{ x: number; y: number; time: number; key: string } | null>(null);
@@ -478,18 +459,13 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
     sessionStorage.setItem('akinoya_hub_active_section', activeSection);
     try {
       const currentHash = window.location.hash.toLowerCase().replace('#', '');
-      if (currentHash !== activeSection && !currentHash.startsWith('stage-')) {
+      if (currentHash !== activeSection) {
         const url = new URL(window.location.href);
         url.hash = activeSection;
         window.history.replaceState(null, '', url.toString());
       }
     } catch {}
   }, [activeSection]);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    sessionStorage.setItem('akinoya_hub_active_stage', String(activeStageId));
-  }, [activeStageId]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -508,13 +484,8 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
 
       if (folderParam) {
         setTargetVaultFolderId(folderParam);
-      }
-
-      if (hash.startsWith('stage-')) {
-        const num = Number(hash.replace('stage-', ''));
-        if (num >= 1 && num <= 5) {
-          setActiveStageId(num);
-        }
+      } else if (hash === 'workflows' || hash === 'labs' || hash.startsWith('stage-')) {
+        setTargetVaultFolderId(VAULT_FOLDER_IDS.PRODUCTION_WORKFLOW);
       }
 
       const resolved = normalizeHubSection(tabParam) || normalizeHubSection(hash);
@@ -598,182 +569,12 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
     };
   }, []);
 
-  const pipelineStagesTrayRef = useRef<HTMLDivElement | null>(null);
-  const programmaticStageScrollUntilRef = useRef<number>(0);
-
-  // Scroll-spy for Stage 01–05 (Labs & Workflows) driving BOTH the desktop left sidebar
-  // AND the sticky bottom "PIPELINE STAGES" bar on mobile and tablet viewports in real time.
-  useEffect(() => {
-    if (typeof window === 'undefined' || activeSection !== 'workflows') return;
-
-    let observer: IntersectionObserver | null = null;
-    let mutationObserver: MutationObserver | null = null;
-    let rafId: number | null = null;
-
-    const computeActiveStageFromScroll = () => {
-      if (Date.now() < programmaticStageScrollUntilRef.current) return;
-      const root = hubScrollRef.current;
-      const rootRect =
-        root && root.clientHeight > 0
-          ? root.getBoundingClientRect()
-          : { top: 0, height: window.innerHeight };
-      const activationY = rootRect.top + rootRect.height * 0.38;
-
-      let candidate = 1;
-      let anyFound = false;
-      for (let i = 1; i <= 5; i++) {
-        const el = document.getElementById(`stage-${i}`);
-        if (!el) continue;
-        anyFound = true;
-        const rect = el.getBoundingClientRect();
-        if (rect.top <= activationY) {
-          candidate = i;
-        }
-      }
-      if (anyFound) {
-        setActiveStageId((prev) => (prev === candidate ? prev : candidate));
-      }
-    };
-
-    const handleScrollSpy = () => {
-      if (rafId !== null) return;
-      rafId = window.requestAnimationFrame(() => {
-        rafId = null;
-        computeActiveStageFromScroll();
-      });
-    };
-
-    const root = hubScrollRef.current;
-    if (root) {
-      root.addEventListener('scroll', handleScrollSpy, { passive: true });
-    }
-    window.addEventListener('scroll', handleScrollSpy, { passive: true });
-
-    if (typeof IntersectionObserver !== 'undefined') {
-      observer = new IntersectionObserver(
-        (entries) => {
-          if (Date.now() < programmaticStageScrollUntilRef.current) return;
-          for (const entry of entries) {
-            if (entry.isIntersecting) {
-              const stageNum = Number(entry.target.id.replace('stage-', ''));
-              if (stageNum >= 1 && stageNum <= 5) {
-                setActiveStageId((prev) => (prev === stageNum ? prev : stageNum));
-              }
-            }
-          }
-          computeActiveStageFromScroll();
-        },
-        { root, rootMargin: '-32% 0px -62% 0px', threshold: 0 }
-      );
-
-      const observeStages = () => {
-        let found = 0;
-        for (let i = 1; i <= 5; i++) {
-          const el = document.getElementById(`stage-${i}`);
-          if (el) {
-            observer?.observe(el);
-            found++;
-          }
-        }
-        return found;
-      };
-
-      if (observeStages() < 5 && typeof MutationObserver !== 'undefined') {
-        mutationObserver = new MutationObserver(() => {
-          if (observeStages() >= 5) {
-            mutationObserver?.disconnect();
-            mutationObserver = null;
-            computeActiveStageFromScroll();
-          }
-        });
-        mutationObserver.observe(root || document.body, { childList: true, subtree: true });
-      }
-    }
-
-    // Initial check once mounted
-    const initTimer = window.setTimeout(computeActiveStageFromScroll, 120);
-
-    return () => {
-      if (root) {
-        root.removeEventListener('scroll', handleScrollSpy);
-      }
-      window.removeEventListener('scroll', handleScrollSpy);
-      if (rafId !== null) {
-        window.cancelAnimationFrame(rafId);
-      }
-      window.clearTimeout(initTimer);
-      observer?.disconnect();
-      mutationObserver?.disconnect();
-    };
-  }, [activeSection]);
-
-  // Keep active stage button centered in the mobile/tablet bottom "PIPELINE STAGES" strip as user scrolls
-  useEffect(() => {
-    if (typeof window === 'undefined' || activeSection !== 'workflows') return;
-    sessionStorage.setItem('akinoya_hub_active_stage', String(activeStageId));
-    const tray = pipelineStagesTrayRef.current;
-    if (!tray) return;
-    const activeBtn = tray.querySelector<HTMLElement>(`[data-pipeline-stage="${activeStageId}"]`);
-    if (activeBtn) {
-      const targetLeft =
-        activeBtn.offsetLeft - tray.clientWidth / 2 + activeBtn.offsetWidth / 2;
-      tray.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
-    }
-  }, [activeStageId, activeSection]);
-
-  // Auto-scroll to active stage on initial load/section switch in workflows when hash specifies #stage-N
-  useEffect(() => {
-    if (typeof window === 'undefined' || activeSection !== 'workflows') return;
-    const hash = window.location.hash.toLowerCase();
-    const targetStage = hash.startsWith('#stage-')
-      ? Number(hash.replace('#stage-', ''))
-      : 0;
-
-    if (targetStage > 1 && targetStage <= 5) {
-      programmaticStageScrollUntilRef.current = Date.now() + 700;
-      const delays = [150, 400];
-      delays.forEach((delay) => {
-        setTimeout(() => {
-          const el = document.getElementById(`stage-${targetStage}`);
-          if (el) {
-            el.scrollIntoView({ behavior: 'instant' as ScrollBehavior, block: 'start' });
-          }
-        }, delay);
-      });
-    }
-  }, [activeSection]);
-
-  const handleJumpToStage = (stageNum: number) => {
-    programmaticStageScrollUntilRef.current = Date.now() + 700;
-    setActiveStageId(stageNum);
-    soundManager.playTone(580, 0.05);
-    if (typeof window !== 'undefined') {
-      sessionStorage.setItem('akinoya_hub_active_stage', String(stageNum));
-      try {
-        const url = new URL(window.location.href);
-        url.hash = `stage-${stageNum}`;
-        window.history.replaceState(null, '', url.toString());
-      } catch {}
-
-      // Dispatch universal event so the stage deep-dive modal opens reliably
-      window.dispatchEvent(
-        new CustomEvent('open-workflow-stage-modal', { detail: { stageId: stageNum } })
-      );
-    }
-    const target = document.getElementById(`stage-${stageNum}`);
-    if (target) {
-      // Header is static above the internal scroller, so only a small breathing margin is needed
-      scrollElementIntoContainer(target, 16);
-    }
-  };
-
   const getDynamicHeaderTitle = () => {
     switch (activeSection) {
       case 'welcome':
         return 'ÄKINOYA COMMUNITY HUB · WELCOME & VISION';
-      case 'workflows':
-        return 'ÄKINOYA COMMUNITY HUB · LABS & WORKFLOWS';
       case 'downloads':
+      case 'drive-vault':
         return 'ÄKINOYA COMMUNITY HUB · DRIVE ASSET VAULT';
       case 'discussion':
         return 'ÄKINOYA COMMUNITY HUB · PIONEER LOUNGE';
@@ -1240,7 +1041,7 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
       )}
 
       {/* ======================================================== */}
-      {/* 6 HUB TABS (WELCOME FIRST PROTOCOL)                      */}
+      {/* 5 HUB TABS (WELCOME FIRST PROTOCOL)                      */}
       {/* ======================================================== */}
       {(() => {
         const HUB_TABS = [
@@ -1253,18 +1054,10 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
             count: 'START',
           },
           {
-            id: 'workflows',
-            label: 'Äkinoya Labs & Workflows',
-            shortLabel: 'Labs & Workflows',
-            desc: '5-Stage Production Pipeline',
-            icon: Sliders,
-            count: '5 Stages',
-          },
-          {
             id: 'downloads',
             label: 'Drive Asset Vault',
             shortLabel: 'Drive Vault',
-            desc: '5-Stage Folder Directory',
+            desc: '5 Exclusive Member Folders',
             icon: FolderDown,
             count: '5 Folders',
           },
@@ -1315,41 +1108,7 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
                   onTouchStart={(e) => e.stopPropagation()}
                   onPointerDown={(e) => e.stopPropagation()}
                 >
-                  {/* 5-Stage Pipeline Quick-Jump Strip when on Äkinoya Labs & Workflows */}
-                  {activeSection === 'workflows' && (
-                    <div
-                      ref={pipelineStagesTrayRef}
-                      className="scifi-bottom-tray-scroll px-2.5 pt-2 pb-1 border-b border-white/10"
-                    >
-                      <span className="text-[9px] font-mono font-bold uppercase tracking-wider text-cyan-400/90 shrink-0 self-center pr-1">
-                        PIPELINE STAGES:
-                      </span>
-                      {WORKFLOW_STAGES.map((st) => {
-                        const isStageActive = activeStageId === st.id;
-                        return (
-                          <button
-                            key={st.id}
-                            type="button"
-                            data-pipeline-stage={st.id}
-                            {...getHubNavTouchHandlers(`stage-${st.id}`, () => handleJumpToStage(st.id))}
-                            className={`scifi-nav-item shrink-0 px-2.5 py-1 rounded-lg text-[10.5px] font-mono flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                              isStageActive
-                                ? 'is-active bg-cyan-500/20 text-cyan-200 border border-cyan-400/60 font-bold'
-                                : 'bg-white/[0.04] text-white/65 hover:text-white border border-white/10'
-                            }`}
-                          >
-                            <span className={isStageActive ? 'text-[#ffb700] font-bold' : 'text-white/45'}>
-                              [{st.num}]
-                            </span>
-                            <span>{st.title}</span>
-                            <span className="scifi-gold-underline" />
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {/* Primary Horizontally Swipable Bottom Tray with All 6 Exact Desktop Modules + Claim Your World */}
+                  {/* Primary Horizontally Swipable Bottom Tray with All 5 Hub Modules + Comic CTA */}
                   <div className="scifi-bottom-tray-scroll px-2.5 py-0.5">
                     {HUB_TABS.map((tab) => {
                       const Icon = tab.icon;
@@ -1422,7 +1181,7 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
                       COMMUNITY OS v2.4
                     </span>
                     <span className="text-[9px] font-mono px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-white/60">
-                      6 MODULES
+                      5 MODULES
                     </span>
                   </div>
                   <div className="text-xs font-display font-black text-white tracking-wide">
@@ -1477,47 +1236,6 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
                             {tab.count}
                           </span>
                         </button>
-
-                        {/* Nested Pipeline Stages sub-menu when on Labs & Workflows */}
-                        {isActive && tab.id === 'workflows' && (
-                          <div className="ml-3 pl-3 border-l-2 border-cyan-500/40 space-y-1 pt-1.5 pb-1">
-                            <span className="text-[9px] font-mono font-bold uppercase tracking-wider text-cyan-400/90 block px-2 pb-0.5">
-                              PIPELINE STAGES
-                            </span>
-                            {WORKFLOW_STAGES.map((st) => {
-                              const isStageActive = activeStageId === st.id;
-                              return (
-                                <button
-                                  key={st.id}
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleJumpToStage(st.id);
-                                  }}
-                                  className={`w-full text-left px-2.5 py-1.5 rounded-xl text-xs font-mono transition-all flex items-center justify-between cursor-pointer ${
-                                    isStageActive
-                                      ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/60 shadow-[0_0_12px_rgba(0,242,254,0.35)] font-bold'
-                                      : 'text-white/60 hover:text-white hover:bg-white/5 border border-transparent'
-                                  }`}
-                                >
-                                  <span className="flex items-center gap-1.5 truncate">
-                                    <span
-                                      className={`text-[10px] ${
-                                        isStageActive ? 'text-cyan-300 font-bold' : 'text-white/40'
-                                      }`}
-                                    >
-                                      [{st.num}]
-                                    </span>
-                                    <span className="truncate text-[11px]">{st.title}</span>
-                                  </span>
-                                  {isStageActive && (
-                                    <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse shrink-0 ml-1 shadow-[0_0_6px_#00f2fe]" />
-                                  )}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )}
                       </div>
                     );
                   })}
@@ -1528,9 +1246,7 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
               <main
                 ref={hubScrollRef}
                 data-scroll-container="community-hub"
-                className={`hub-main-scroll community-feed ${
-                  activeSection === 'workflows' ? 'portrait-bottom-safe-pad-workflows' : 'portrait-bottom-safe-pad'
-                } relative z-0 isolate flex-1 min-w-0 min-h-0 h-full overflow-y-auto overflow-x-hidden overscroll-contain px-4 py-6 sm:px-6 sm:py-8 lg:p-8 space-y-6 sm:space-y-8`}
+                className="hub-main-scroll community-feed portrait-bottom-safe-pad relative z-0 isolate flex-1 min-w-0 min-h-0 h-full overflow-y-auto overflow-x-hidden overscroll-contain px-4 py-6 sm:px-6 sm:py-8 lg:p-8 space-y-6 sm:space-y-8"
                 style={{ contain: 'layout', WebkitOverflowScrolling: 'touch', overflowAnchor: 'none' }}
               >
                 {/* ======================================================== */}
@@ -1547,7 +1263,7 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
                     <React.Suspense fallback={<HubModuleLoading label="INITIALIZING VISION PORTAL..." />}>
                       <WelcomeVisionPortal
                         isMember={userHasAnnual}
-                        onNavigateToWorkflows={() => handleSwitchSection('workflows')}
+                        onNavigateToWorkflows={() => handleNavigateToVault(VAULT_FOLDER_IDS.PRODUCTION_WORKFLOW)}
                         onNavigateToVault={() => handleNavigateToVault('root')}
                         onNavigateToDiscussion={() => handleSwitchSection('discussion')}
                         onNavigateToLeaderboard={() => handleSwitchSection('creators')}
@@ -1558,35 +1274,9 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
                 )}
 
                 {/* ======================================================== */}
-                {/* SECTION 1: ÄKINOYA LABS UNIVERSAL WORKFLOW & CASE STUDIES */}
+                {/* SECTION 1: DRIVE ASSET VAULT (5 EXCLUSIVE MEMBER FOLDERS)*/}
                 {/* ======================================================== */}
-                {activeSection === 'workflows' && (
-                  <motion.div
-                    key="section-workflows"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.15 }}
-                    style={{ willChange: 'opacity, transform' }}
-                    className="space-y-6 w-full bg-[#040711] rounded-3xl p-1.5 sm:p-3 md:p-5 border border-cyan-500/25 shadow-[0_12px_45px_rgba(0,0,0,0.95)] transform-gpu"
-                  >
-                    <React.Suspense fallback={<HubModuleLoading label="LOADING WORKFLOW LABS..." />}>
-                      <AkinoyaLabsHub
-                        isMember={userHasAnnual}
-                        onOpenAuthModal={() => openAuthModal('signin')}
-                        onNavigateVerify={() => {
-                          window.location.href = '/verify';
-                        }}
-                        onNavigateToVault={handleNavigateToVault}
-                      />
-                    </React.Suspense>
-                  </motion.div>
-                )}
-
-                {/* ======================================================== */}
-                {/* SECTION 2: ASSET & DOWNLOAD VAULT (DRIVE DIRECTORY UI)   */}
-                {/* ======================================================== */}
-                {activeSection === 'downloads' && (
+                {(activeSection === 'downloads' || activeSection === 'drive-vault') && (
                   <motion.div
                     key="section-downloads"
                     initial={{ opacity: 0, y: 12 }}
@@ -1750,23 +1440,23 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
               <div className="p-4 rounded-xl bg-black/60 border border-white/10 space-y-2 text-xs font-sans text-white/80">
                 <div className="flex items-center gap-2">
                   <Check className="w-4 h-4 text-cyan-400 shrink-0" />
-                  <span>Unrestricted 1-Click Downloads for All 4K Wallpapers &amp; Art</span>
+                  <span>Production Workflow Folder — Downloadable Workflow PDF with references, assets &amp; videos</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Check className="w-4 h-4 text-cyan-400 shrink-0" />
-                  <span>Full Logic Pro Master Templates (.LOGICX), Vocal Chains &amp; 3D Greybox Files</span>
+                  <span>Logic Pro Template &amp; Vocal Chain — Complete master template &amp; channel strip presets</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Check className="w-4 h-4 text-cyan-400 shrink-0" />
-                  <span>Uncompressed 24-Bit / 96kHz VIP Audio Masters &amp; Project Files</span>
+                  <span>Monthly A Cappella Stems — Jan 9: &ldquo;Don&apos;t Need&rdquo; · Feb 9: &ldquo;Could Forget&rdquo; · Mar 9: &ldquo;Memories&rdquo; · Apr 9: &ldquo;Bingäa&rdquo;</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Check className="w-4 h-4 text-cyan-400 shrink-0" />
-                  <span>Unreleased Video Visualizers &amp; 3D Production Shaders</span>
+                  <span>Unreleased Music — Exclusive member-only downloadable tracks</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Check className="w-4 h-4 text-cyan-400 shrink-0" />
-                  <span>Binding Lore Governance Votes &amp; Wave 2 Merch Priority Whitelist</span>
+                  <span>Digital Comic Book — Direct download of the complete Bingäa comic inside the vault</span>
                 </div>
               </div>
 

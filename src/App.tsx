@@ -51,6 +51,9 @@ const MembershipGateModal = React.lazy(() =>
 const SecureOrderCheckoutModal = React.lazy(() =>
   import('./components/SecureOrderCheckoutModal').then((m) => ({ default: m.SecureOrderCheckoutModal }))
 );
+const FreeWallpaperPackModal = React.lazy(() =>
+  import('./components/FreeWallpaperPackModal').then((m) => ({ default: m.FreeWallpaperPackModal }))
+);
 
 /**
  * Structural Skeleton Fallback (CLS Elimination):
@@ -133,6 +136,7 @@ function prefetchFullSiteSecondaryViews() {
       () => import('./components/GalaxyNavigator'),
       () => import('./components/MembershipGateModal'),
       () => import('./components/SecureOrderCheckoutModal'),
+      () => import('./components/FreeWallpaperPackModal'),
     ];
 
     // Stage 2: Deep secondary views & nested modules
@@ -147,7 +151,6 @@ function prefetchFullSiteSecondaryViews() {
       () => import('./components/KycVerification'),
       () => import('./components/CreatorLeaderboard'),
       () => import('./components/LoreGovernancePortal'),
-      () => import('./components/AkinoyaLabsHub'),
       () => import('./components/DriveFolderVault'),
       () => import('./components/WelcomeVisionPortal'),
       () => import('./components/PioneerLounge'),
@@ -1039,6 +1042,7 @@ export default function App() {
       <React.Suspense fallback={null}>
         <MembershipGateModal />
         <SecureOrderCheckoutModal />
+        <FreeWallpaperPackModal route={route} />
       </React.Suspense>
     </main>
   );
