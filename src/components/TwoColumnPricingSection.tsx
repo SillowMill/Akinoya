@@ -23,6 +23,7 @@ import { BingaaCoverImage } from './BingaaCoverImage';
 import { openFreeWallpaperPackModal } from './FreeWallpaperPackModal';
 import akinoyaPassCard from '../assets/images/akinoya_pass_card_1790852652003.webp';
 import akinoyaHeroBg from '../assets/images/akinoya_hero_bg.webp';
+import bingaaComicCover from '../assets/images/bingaa_comic_cover.webp';
 import planetPreviewWebp from '../assets/images/world_view_planet.webp';
 import odiCharacterWebp from '../assets/images/character_locking/Odi.webp';
 import odiCharacterJpg from '../assets/images/character_locking/Odi.JPG';
@@ -103,12 +104,27 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
     });
   };
 
-  const handleComicClick = () => {
+  const handleViewComicDetails = () => {
     soundManager.playTone(620, 0.05);
     if (onSelectComicTab) {
       onSelectComicTab();
     }
     navigateToComicEdition();
+  };
+
+  const handleComicCheckoutClick = () => {
+    soundManager.playTone(660, 0.08);
+    openProductCheckout({
+      id: 'comic',
+      title: "Sillow Mill — Bingäa (Collector's Graphic Novel)",
+      subtitle: "Bingäa Issue #01 — Collector's Print",
+      badge: "PHYSICAL PRINT · COLLECTOR'S ITEM",
+      priceValue: '19.99',
+      isPhysical: true,
+      image: bingaaComicCover,
+      allocationNotice: 'Craze Your World QR · Wave 2 Allocation',
+      deliveryNotice: 'Free Global Shipping • Incl. VAT',
+    });
   };
 
   return (
@@ -228,9 +244,9 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
             <div className="flex items-start sm:items-center gap-3 sm:gap-5">
               <button
                 type="button"
-                onClick={handleComicClick}
+                onClick={handleViewComicDetails}
                 className="relative block p-0 shrink-0 w-[86px] sm:w-[116px] md:w-[124px] aspect-[3/4] rounded-xl overflow-hidden cursor-pointer group/thumb text-left border border-sky-300/65 bg-gradient-to-br from-[#071936] via-[#061229] to-[#0a2748] shadow-[0_10px_28px_rgba(0,0,0,0.65),0_0_22px_rgba(56,189,248,0.28)]"
-                aria-label="View Bingäa Collector's Graphic Novel"
+                aria-label="View Bingäa Collector's Graphic Novel details"
               >
                 <BingaaCoverImage
                   priority
@@ -270,8 +286,20 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
 
             {/* Clean Checkmark List */}
             <div className="space-y-2.5 pt-1">
-              <div className="text-[11px] font-mono font-bold tracking-wider text-sky-300/85 uppercase">
-                What&apos;s Included:
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[11px] font-mono font-bold tracking-wider text-sky-300/85 uppercase">
+                  What&apos;s Included:
+                </div>
+                <a
+                  href="/#edition"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    handleViewComicDetails();
+                  }}
+                  className="text-[10.5px] font-mono font-semibold text-cyan-300 hover:text-white underline underline-offset-4 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  Full Comic Details →
+                </a>
               </div>
 
               <ul className="space-y-2.5 text-xs sm:text-[13.5px] text-white/90 font-sans leading-relaxed">
@@ -335,7 +363,7 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                 {/* Real Planet.png Preview Visual (Unobstructed 16:9) */}
                 <button
                   type="button"
-                  onClick={handleComicClick}
+                  onClick={handleViewComicDetails}
                   className="relative block w-full aspect-[16/9] overflow-hidden bg-[#020611] group/world cursor-pointer text-left border-b border-sky-300/25"
                   aria-label="Preview Craze Your World Planet experience"
                 >
@@ -389,20 +417,17 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
             </div>
           </div>
 
-          {/* Primary CTA Button */}
+          {/* Primary CTA Button — Direct €19,99 Checkout on Homepage */}
           <div className="relative z-10 pt-5">
-            <a
-              href="/#edition"
-              onClick={(e) => {
-                e.preventDefault();
-                handleComicClick();
-              }}
+            <button
+              type="button"
+              onClick={handleComicCheckoutClick}
               className="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-sky-400 via-cyan-400 to-sky-300 hover:from-sky-300 hover:to-cyan-200 text-slate-950 font-mono font-black text-sm sm:text-base tracking-wide shadow-[0_0_28px_rgba(56,189,248,0.45)] hover:shadow-[0_0_40px_rgba(56,189,248,0.65)] transition-all cursor-pointer flex items-center justify-center gap-2.5 min-h-[52px] transform-gpu hover:scale-[1.015] active:scale-[0.99] touch-manipulation"
             >
               <ShoppingBag className="w-5 h-5 text-slate-950 shrink-0" />
               <span>Get Your Comic Book</span>
               <ArrowRight className="w-5 h-5 text-slate-950 shrink-0" />
-            </a>
+            </button>
           </div>
         </article>
 
