@@ -1464,7 +1464,7 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
                 </div>
                 <div className="flex items-start gap-2">
                   <Check className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                  <span>Future Character &amp; World Creation (Coming Soon) — Create your character, avatar, or world to collaborate with Odi</span>
+                  <span>Future Character &amp; World Creation (Coming Soon) — Collaborate with Sillow Mill &amp; appear in upcoming music release visualizers</span>
                 </div>
               </div>
 

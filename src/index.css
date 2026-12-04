@@ -1398,7 +1398,8 @@ a.logo-wrapper {
 
 @media (prefers-reduced-motion: reduce) {
   .comic-purchase-badge-tap,
-  .comic-purchase-tap-ring {
+  .comic-purchase-tap-ring,
+  .collab-sillow-glow-dot {
     animation: none !important;
     transform: none !important;
   }
@@ -1406,6 +1407,23 @@ a.logo-wrapper {
   .comic-purchase-tap-ring {
     opacity: 0.35 !important;
   }
+}
+
+/* Soft ambient glow dot for "Collaborate With Sillow Mill" membership mini-widget */
+@keyframes collabSillowSoftPulse {
+  0%, 100% {
+    opacity: 0.72;
+    transform: translate3d(0, 0, 0) scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1.18);
+  }
+}
+
+.collab-sillow-glow-dot {
+  animation: collabSillowSoftPulse 3s ease-in-out infinite;
+  will-change: transform, opacity;
 }
 
 

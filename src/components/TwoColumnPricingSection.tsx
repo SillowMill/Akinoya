@@ -380,42 +380,57 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                   </span>
                 </div>
 
-                {/* Real Planet.png Preview Visual (Unobstructed 16:9) */}
+                {/* Real Planet.png Preview Visual with Clickable "Catch Your Comic Now" Badge */}
                 <div className="relative block w-full aspect-[16/9] overflow-hidden bg-[#020611] border-b border-sky-300/25">
                   <img
                     src={planetPreviewWebp}
                     alt="Create Your World — Äkinoya Planet from Planet.png"
                     width={2048}
                     height={1157}
-                    loading="lazy"
+                    loading="eager"
                     decoding="async"
                     className="w-full h-full object-cover object-center group-hover/world:scale-105 transition-transform duration-700"
                   />
                   <div
                     aria-hidden="true"
-                    className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-[#040b18]/80 to-transparent pointer-events-none"
+                    className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#040b18]/85 via-[#040b18]/35 to-transparent pointer-events-none"
                   />
+
+                  {/* Clickable "Catch Your Comic Now" CTA Pill with Subtle Blue Tap Cue */}
+                  <span
+                    data-planet-cta="catch-your-comic-now"
+                    className="comic-purchase-badge-tap absolute bottom-2.5 right-2.5 sm:bottom-3 sm:right-3 z-10 inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-1.5 rounded-xl bg-[#041024]/92 backdrop-blur-md border border-sky-400/75 group-hover/world:border-cyan-300 group-hover/world:bg-[#071c3c]/95 text-sky-100 group-hover/world:text-white shadow-[0_6px_18px_rgba(0,0,0,0.85),0_0_16px_rgba(56,189,248,0.38)] transition-colors"
+                  >
+                    <span className="relative flex items-center justify-center w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0">
+                      <span className="comic-purchase-tap-ring absolute inset-0 rounded-full border border-sky-300/90" />
+                      <span className="relative w-1.5 h-1.5 rounded-full bg-sky-300 shadow-[0_0_6px_rgba(56,189,248,0.95)]" />
+                    </span>
+                    <span className="text-[9.5px] sm:text-[10.5px] font-mono font-extrabold tracking-wide uppercase whitespace-nowrap leading-none">
+                      Catch Your Comic Now
+                    </span>
+                    <ArrowRight className="w-3 h-3 text-cyan-300 group-hover/world:translate-x-0.5 transition-transform shrink-0" />
+                  </span>
                 </div>
 
-                {/* Highlighted "Catch your comic to create your world" Copy & Context (mobile right padding clears floating PLAY button) */}
-                <div className="pl-3.5 pr-[78px] py-3.5 md:p-5 space-y-2.5">
-                  <div className="flex items-center gap-2 text-xs sm:text-sm font-display font-black text-sky-200 group-hover/world:text-white transition-colors leading-snug">
-                    <Sparkles className="w-4 h-4 text-sky-300 shrink-0" />
+                {/* Highlighted "Catch your comic to create your world" Copy & Context — Even, Balanced Padding */}
+                <div className="px-4 py-4 sm:px-5 sm:py-5 space-y-3">
+                  <div className="flex items-start gap-2 text-[13px] sm:text-sm font-display font-black text-sky-200 group-hover/world:text-white transition-colors leading-snug">
+                    <Sparkles className="w-4 h-4 text-sky-300 shrink-0 mt-0.5" />
                     <span>Catch your comic to create your world</span>
                   </div>
 
-                  <p className="text-[11.5px] sm:text-xs font-sans text-sky-100/85 leading-relaxed">
+                  <p className="text-xs font-sans text-sky-100/85 leading-relaxed">
                     Scan the exclusive QR code printed on the final page of your physical comic to launch <strong className="text-white">Craze Your World Planet</strong> and forge your own custom planet inside the Äkinoya galaxy.
                   </p>
 
                   <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-lg bg-sky-400/12 border border-sky-300/30 text-sky-200 font-semibold">
+                    <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-sky-400/12 border border-sky-300/30 text-sky-200 font-semibold">
                       QR Code on Final Page
                     </span>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-lg bg-cyan-400/12 border border-cyan-300/30 text-cyan-200 font-semibold">
+                    <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-cyan-400/12 border border-cyan-300/30 text-cyan-200 font-semibold">
                       Custom Planet in Äkinoya Galaxy
                     </span>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-lg bg-white/[0.05] border border-white/15 text-white/80 font-semibold">
+                    <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-white/[0.05] border border-white/15 text-white/80 font-semibold">
                       Official Pioneer Dossier
                     </span>
                   </div>
@@ -607,7 +622,7 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                   <span>
                     <strong className="text-amber-300">Future Character &amp; World Creation (Coming Soon)</strong>{' '}
                     <em className="text-amber-100/75">
-                      (create your character, avatar, or world to collaborate with Odi in upcoming Äkinoya releases)
+                      (create your character, avatar, or world to collaborate with Sillow Mill and appear inside upcoming music release visualizers)
                     </em>
                   </span>
                 </li>
@@ -638,7 +653,7 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                       alt="Odi Character Locking Reference — Create Your Own Future Character Preview"
                       width={1600}
                       height={908}
-                      loading="lazy"
+                      loading="eager"
                       decoding="async"
                       className="w-full h-full object-cover object-top group-hover:scale-[1.03] transition-transform duration-700"
                     />
@@ -650,28 +665,32 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                 </div>
 
                 {/* Copy & Member Future-Creation Context */}
-                <div className="p-4 sm:p-5 space-y-2.5">
-                  <div className="flex items-center gap-2 text-xs sm:text-sm font-display font-black text-amber-200 leading-snug">
-                    <Crown className="w-4 h-4 text-amber-300 shrink-0" />
+                <div className="px-4 py-4 sm:px-5 sm:py-5 space-y-3">
+                  <div className="flex items-start gap-2 text-[13px] sm:text-sm font-display font-black text-amber-200 leading-snug">
+                    <Crown className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
                     <span>Create your own future character</span>
                   </div>
 
-                  <p className="text-[11.5px] sm:text-xs font-sans text-amber-100/85 leading-relaxed">
+                  <p className="text-xs font-sans text-amber-100/85 leading-relaxed">
                     &ldquo;Create your character, or your avatar, or your world to collaborate with me.&rdquo;{' '}
-                    <span className="text-white/75">
-                      Upcoming member-exclusive character creation linked directly to your planet inside the expanding Äkinoya universe.
+                    <span className="text-white/80">
+                      Collaborate directly with <strong className="text-amber-200">Sillow Mill</strong>—your member character or avatar can appear inside the <strong className="text-white">visualizers of Sillow Mill&apos;s music releases</strong> and across your planet in the Äkinoya universe.
                     </span>
                   </p>
 
                   <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-lg bg-amber-400/12 border border-amber-300/35 text-amber-200 font-semibold">
+                    <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-amber-400/12 border border-amber-300/35 text-amber-200 font-semibold">
                       Custom Character / Avatar
                     </span>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-lg bg-cyan-400/10 border border-cyan-300/30 text-cyan-200 font-semibold">
+                    <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-cyan-400/10 border border-cyan-300/30 text-cyan-200 font-semibold">
                       Tied to Your Planet
                     </span>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-lg bg-white/[0.05] border border-white/15 text-white/80 font-semibold">
-                      Collaborate With Odi
+                    <span
+                      data-collab-pill="sillow-mill"
+                      className="inline-flex items-center gap-1.5 text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-gradient-to-r from-amber-400/22 via-yellow-400/16 to-cyan-400/20 border border-amber-300/65 text-amber-100 shadow-[0_0_16px_rgba(245,158,11,0.38),inset_0_0_10px_rgba(251,191,36,0.18)]"
+                    >
+                      <span className="collab-sillow-glow-dot w-1.5 h-1.5 rounded-full bg-amber-300 shadow-[0_0_8px_rgba(251,191,36,0.95)] shrink-0" />
+                      <span>Collaborate With Sillow Mill</span>
                     </span>
                   </div>
                 </div>
