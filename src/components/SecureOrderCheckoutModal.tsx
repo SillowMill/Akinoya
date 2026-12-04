@@ -687,19 +687,37 @@ export const SecureOrderCheckoutModal: React.FC<SecureOrderCheckoutModalProps> =
                       </div>
                     )}
 
-                    {/* Never Lose Your Files Guarantee Widget (Strict English Copy) */}
+                    {/* Product-Specific Proof of Ownership / Vault Access Guarantee Widget */}
                     <div className="p-3.5 rounded-xl bg-gradient-to-r from-emerald-950/70 via-cyan-950/40 to-emerald-950/70 border border-emerald-400/40 text-emerald-200 flex items-start gap-3 shadow-[0_0_20px_rgba(16,185,129,0.15)] mb-4">
                       <div className="p-1.5 rounded-lg bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 shrink-0 mt-0.5">
                         <ShieldCheck className="w-4 h-4 text-emerald-400" />
                       </div>
                       <div className="text-left text-xs leading-relaxed space-y-0.5">
                         <span className="font-mono font-bold uppercase tracking-wider text-emerald-300 block text-[11px]">
-                          NEVER LOSE YOUR FILES GUARANTEE
+                          {checkoutProduct.id === 'comic'
+                            ? 'NEVER LOSE YOUR PROOF OF OWNERSHIP'
+                            : 'NEVER LOSE YOUR PROOF OF OWNERSHIP & VAULT ACCESS'}
                         </span>
                         <span className="text-emerald-100/90 font-sans text-[11.5px] block leading-normal">
-                          {isAuthenticated
-                            ? 'Your purchased stems, comics, and assets will be instantly and permanently linked to your signed-in Sillow Mill account, accessible anytime via the Drive Asset Vault.'
-                            : 'Sign in with Google or set up your free Sillow Mill account below. Your purchased stems, comics, and assets will be instantly and permanently linked to your profile, accessible anytime via the Drive Asset Vault.'}
+                          {checkoutProduct.id === 'comic' ? (
+                            isAuthenticated ? (
+                              <>
+                                Your purchase is permanently linked to your signed-in Sillow Mill profile and issues an <strong className="text-white">official Ownership Certificate</strong> confirming you are a <strong className="text-emerald-200">100% verified owner</strong> of the <em>Bingäa</em> collector&apos;s comic book—alongside your <em>Craze Your World</em> planet access.
+                              </>
+                            ) : (
+                              <>
+                                Sign in with Google or create your free Sillow Mill account below to permanently link this purchase to your profile and issue an <strong className="text-white">official Ownership Certificate</strong> confirming you are a <strong className="text-emerald-200">100% verified owner</strong> of the <em>Bingäa</em> collector&apos;s comic book—alongside your <em>Craze Your World</em> planet access.
+                              </>
+                            )
+                          ) : isAuthenticated ? (
+                            <>
+                              Your verified <strong className="text-white">Membership Ownership Certificate</strong> is permanently linked to your signed-in Sillow Mill profile. As an added member benefit, <strong className="text-emerald-200">all member files, workflows, templates, stems, and releases</strong> are permanently stored and instantly accessible anytime inside your <strong className="text-white">Drive Asset Vault</strong>.
+                            </>
+                          ) : (
+                            <>
+                              Sign in with Google or create your free Sillow Mill account below to permanently link your verified <strong className="text-white">Membership Ownership Certificate</strong> to your profile. As an added member benefit, <strong className="text-emerald-200">all member files, workflows, templates, stems, and releases</strong> are permanently stored and instantly accessible anytime inside your <strong className="text-white">Drive Asset Vault</strong>.
+                            </>
+                          )}
                         </span>
                       </div>
                     </div>
