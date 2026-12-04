@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Folder,
@@ -36,6 +37,8 @@ import {
   Headphones,
   Gift,
   CheckCircle2,
+  AudioLines,
+  Clock,
 } from 'lucide-react';
 import { soundManager } from '../utils/audio';
 import { openFreeWallpaperPackModal } from './FreeWallpaperPackModal';
@@ -49,8 +52,6 @@ import stage05Img from '../assets/images/stage_05_cinematic_color_grading_wavefo
 import vocalAcapellaImg from '../assets/images/vocal_acapella_remix_pack.webp';
 import bingaaComicCover from '../assets/images/bingaa_comic_cover.webp';
 import akinoyaPassCard from '../assets/images/akinoya_pass_card_1790852652003.webp';
-import akinoyaVistaImg from '../assets/images/akinoya_twilight_world_1790852640934.webp';
-import visualizerThumbnailImg from '../assets/images/visualizer_thumbnail.webp';
 
 export interface DriveFolderVaultProps {
   isMember?: boolean;
@@ -77,6 +78,11 @@ export interface DriveFile {
   unlockIsoDate?: string;
   unlockDateLabel?: string;
   songTitle?: string;
+  /** Optional track metadata for Folder 04 Unreleased Music Library */
+  trackNumber?: string;
+  duration?: string;
+  audioMeta?: string;
+  waveform?: number[];
 }
 
 export interface DriveFolder {
@@ -91,6 +97,7 @@ export interface DriveFolder {
   itemCount: number;
   totalSize: string;
   isAcapellaSchedule?: boolean;
+  isMusicLibrary?: boolean;
   previewHighlights?: string[];
   files: DriveFile[];
 }
@@ -308,72 +315,222 @@ const VAULT_FOLDERS: DriveFolder[] = [
   },
 
   // =========================================================================
-  // FOLDER 4 — Unreleased Music
+  // FOLDER 4 — Unreleased Music (Full Vault Library Tracklist · 10 Tracks)
   // =========================================================================
   {
     id: VAULT_FOLDER_IDS.UNRELEASED_MUSIC,
     numberLabel: 'FOLDER 04',
     name: '04_Unreleased_Music',
     displayName: 'Unreleased Music',
-    subtitleTag: 'Exclusive Tracks',
+    subtitleTag: '10 Exclusive Tracks',
     description:
-      'Stream and download exclusive unreleased Sillow Mill / Äkinoya tracks, studio cuts, and vault-only alternate mixes.',
+      'Stream and download exclusive unreleased Sillow Mill / Äkinoya tracks, studio cuts, raw vocal demos, and vault-only alternate mixes.',
     accentClass: 'border-emerald-400/40 hover:border-emerald-300/75',
     iconBgClass: 'bg-emerald-950/80 border-emerald-400/45 text-emerald-300',
-    itemCount: 3,
-    totalSize: '196 MB',
-    previewHighlights: ['Vault Studio Cuts', 'Stream & Download WAV', 'Member-Only Releases'],
+    itemCount: 10,
+    totalSize: '633 MB',
+    isMusicLibrary: true,
+    previewHighlights: ['10 Unreleased Tracks', '24-Bit WAV & Studio Demos', 'Stream & Download'],
     files: [
       {
         id: 'unreleased-01',
-        name: 'Akinoya_Vault_Session_01_Unreleased_Master.wav',
+        trackNumber: '01',
+        name: '01_Akinoya_Vault_Session_01_Unreleased_Cut.wav',
         title: 'Äkinoya Vault Session 01 (Unreleased Cut)',
         extension: 'WAV',
         size: '68.4 MB',
-        typeBadge: 'UNRELEASED TRACK',
+        duration: '03:42',
+        audioMeta: '122 BPM · F#m',
+        typeBadge: '24-BIT WAV',
         badgeColor: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/45',
         modified: 'Vault Exclusive',
         isAudio: true,
         audioSrc: '/audio/bws.wav',
         downloadUrl: '/audio/bws.wav',
-        downloadFileName: 'Sillow-Mill-Akinoya-Vault-Session-01.wav',
-        previewImg: visualizerThumbnailImg,
+        downloadFileName: '01-Sillow-Mill-Akinoya-Vault-Session-01.wav',
+        waveform: [26, 48, 72, 58, 86, 64, 94, 78, 52, 88, 96, 70, 62, 84, 54, 68, 42, 30],
         description:
           'Unreleased 24-bit studio cut recorded directly in the Sillow Mill home studio—exclusive to Membership Pass holders.',
       },
       {
         id: 'unreleased-02',
-        name: 'Obsidian_Spire_432Hz_Late_Night_Demo.wav',
+        trackNumber: '02',
+        name: '02_Obsidian_Spire_Late_Night_Studio_Demo.wav',
         title: 'Obsidian Spire (Late Night Studio Demo)',
         extension: 'WAV',
         size: '62.1 MB',
+        duration: '04:15',
+        audioMeta: '116 BPM · Cm',
         typeBadge: 'STUDIO DEMO',
-        badgeColor: 'bg-teal-500/20 text-teal-200 border-teal-400/40',
+        badgeColor: 'bg-teal-500/20 text-teal-200 border-teal-400/45',
         modified: 'Vault Exclusive',
         isAudio: true,
         audioSrc: '/audio/bws.wav',
         downloadUrl: '/audio/bws.wav',
-        downloadFileName: 'Sillow-Mill-Obsidian-Spire-Demo.wav',
-        previewImg: akinoyaVistaImg,
+        downloadFileName: '02-Sillow-Mill-Obsidian-Spire-Demo.wav',
+        waveform: [22, 36, 54, 78, 66, 44, 60, 88, 92, 74, 56, 48, 82, 76, 62, 46, 34, 24],
         description:
           'Atmospheric late-night modular synth demo exploring the sonic palette of Äkinoya before final album arrangement.',
       },
       {
         id: 'unreleased-03',
-        name: 'Bingaa_Alternate_Cinematic_Mix.wav',
+        trackNumber: '03',
+        name: '03_Bingaa_Alternate_Cinematic_Vault_Mix.wav',
         title: 'Bingäa (Alternate Cinematic Vault Mix)',
         extension: 'WAV',
         size: '65.5 MB',
+        duration: '03:56',
+        audioMeta: '124 BPM · Dm',
         typeBadge: 'ALTERNATE MIX',
-        badgeColor: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/40',
+        badgeColor: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/45',
         modified: 'Vault Exclusive',
         isAudio: true,
         audioSrc: '/audio/bws.wav',
         downloadUrl: '/audio/bws.wav',
-        downloadFileName: 'Sillow-Mill-Bingaa-Alternate-Vault-Mix.wav',
-        previewImg: visualizerThumbnailImg,
+        downloadFileName: '03-Sillow-Mill-Bingaa-Alternate-Vault-Mix.wav',
+        waveform: [32, 62, 84, 70, 56, 90, 98, 82, 68, 76, 94, 88, 64, 72, 80, 58, 44, 28],
         description:
           'Extended alternate mix featuring raw analog synth beds and stripped-back vocal sections exclusively for vault members.',
+      },
+      {
+        id: 'unreleased-04',
+        trackNumber: '04',
+        name: '04_Biolume_Horizon_Modular_Synth_Sketch.wav',
+        title: 'Biolume Horizon (Modular Synth Sketch)',
+        extension: 'WAV',
+        size: '54.8 MB',
+        duration: '03:18',
+        audioMeta: '118 BPM · Am',
+        typeBadge: 'STUDIO DEMO',
+        badgeColor: 'bg-teal-500/20 text-teal-200 border-teal-400/45',
+        modified: 'Vault Exclusive',
+        isAudio: true,
+        audioSrc: '/audio/bws.wav',
+        downloadUrl: '/audio/bws.wav',
+        downloadFileName: '04-Sillow-Mill-Biolume-Horizon-Sketch.wav',
+        waveform: [20, 40, 60, 48, 74, 82, 64, 52, 70, 86, 78, 58, 44, 68, 74, 50, 38, 22],
+        description:
+          'Bioluminescent analog synthesizer sketch patched live in the studio—capturing raw arpeggiator motion and deep sub harmonics.',
+      },
+      {
+        id: 'unreleased-05',
+        trackNumber: '05',
+        name: '05_Echoes_Below_The_Canopy_Raw_Vocal_Demo.wav',
+        title: 'Echoes Below the Canopy (Raw Vocal Demo)',
+        extension: 'WAV',
+        size: '58.2 MB',
+        duration: '03:29',
+        audioMeta: '110 BPM · Em',
+        typeBadge: 'VOCAL DEMO',
+        badgeColor: 'bg-amber-500/20 text-amber-200 border-amber-400/45',
+        modified: 'Vault Exclusive',
+        isAudio: true,
+        audioSrc: '/audio/bws.wav',
+        downloadUrl: '/audio/bws.wav',
+        downloadFileName: '05-Sillow-Mill-Echoes-Below-The-Canopy-Demo.wav',
+        waveform: [24, 34, 58, 76, 88, 62, 46, 72, 84, 66, 54, 78, 90, 68, 48, 36, 28, 20],
+        description:
+          'Intimate first-take vocal sketch layered over sparse ambient pads—straight from Odi’s midnight vocal booth sessions.',
+      },
+      {
+        id: 'unreleased-06',
+        trackNumber: '06',
+        name: '06_Drift_Through_Sector_9_Instrumental_Master.wav',
+        title: 'Drift Through Sector 9 (Instrumental Master)',
+        extension: 'WAV',
+        size: '71.6 MB',
+        duration: '04:08',
+        audioMeta: '126 BPM · Gm',
+        typeBadge: '24-BIT WAV',
+        badgeColor: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/45',
+        modified: 'Vault Exclusive',
+        isAudio: true,
+        audioSrc: '/audio/bws.wav',
+        downloadUrl: '/audio/bws.wav',
+        downloadFileName: '06-Sillow-Mill-Drift-Through-Sector-9-Master.wav',
+        waveform: [36, 68, 78, 92, 74, 86, 64, 90, 96, 80, 72, 88, 84, 76, 66, 58, 42, 30],
+        description:
+          'Full uncompressed 24-bit instrumental master built around driving percussion, shimmering top-end textures, and cinematic bass swells.',
+      },
+      {
+        id: 'unreleased-07',
+        trackNumber: '07',
+        name: '07_Velvet_Spores_24Bit_Studio_Cut.wav',
+        title: 'Velvet Spores (24-Bit Studio Cut)',
+        extension: 'WAV',
+        size: '61.9 MB',
+        duration: '03:34',
+        audioMeta: '120 BPM · Bm',
+        typeBadge: '24-BIT WAV',
+        badgeColor: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/45',
+        modified: 'Vault Exclusive',
+        isAudio: true,
+        audioSrc: '/audio/bws.wav',
+        downloadUrl: '/audio/bws.wav',
+        downloadFileName: '07-Sillow-Mill-Velvet-Spores-24bit.wav',
+        waveform: [28, 52, 66, 84, 70, 58, 80, 94, 76, 62, 74, 86, 68, 56, 64, 48, 36, 26],
+        description:
+          'Lush, hypnotic 24-bit vault cut blending textured organic percussion with warm analog chords—unreleased on streaming platforms.',
+      },
+      {
+        id: 'unreleased-08',
+        trackNumber: '08',
+        name: '08_Beyond_The_Rift_Early_Arrangement.wav',
+        title: 'Beyond the Rift (Early Arrangement)',
+        extension: 'WAV',
+        size: '74.3 MB',
+        duration: '04:27',
+        audioMeta: '114 BPM · Fm',
+        typeBadge: 'ALTERNATE MIX',
+        badgeColor: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/45',
+        modified: 'Vault Exclusive',
+        isAudio: true,
+        audioSrc: '/audio/bws.wav',
+        downloadUrl: '/audio/bws.wav',
+        downloadFileName: '08-Sillow-Mill-Beyond-The-Rift-Early.wav',
+        waveform: [22, 42, 56, 68, 82, 90, 74, 60, 78, 92, 86, 70, 64, 80, 72, 54, 40, 26],
+        description:
+          'Extended early arrangement preserving the original cinematic bridge and unreleased counter-melody before album restructuring.',
+      },
+      {
+        id: 'unreleased-09',
+        trackNumber: '09',
+        name: '09_Starlight_Telemetry_Analog_Tape_Cut.wav',
+        title: 'Starlight Telemetry (Analog Tape Cut)',
+        extension: 'WAV',
+        size: '64.0 MB',
+        duration: '03:51',
+        audioMeta: '121 BPM · C#m',
+        typeBadge: '24-BIT WAV',
+        badgeColor: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/45',
+        modified: 'Vault Exclusive',
+        isAudio: true,
+        audioSrc: '/audio/bws.wav',
+        downloadUrl: '/audio/bws.wav',
+        downloadFileName: '09-Sillow-Mill-Starlight-Telemetry-Tape.wav',
+        waveform: [30, 56, 74, 62, 88, 80, 68, 92, 84, 72, 60, 82, 76, 64, 52, 46, 34, 24],
+        description:
+          'Bounced through saturated analog tape emulation for warm low-end glue and crisp transient shimmer—vault master exclusive.',
+      },
+      {
+        id: 'unreleased-10',
+        trackNumber: '10',
+        name: '10_Signal_From_Akinoya_Unreleased_Outro.wav',
+        title: 'Signal From Äkinoya (Unreleased Outro)',
+        extension: 'WAV',
+        size: '52.6 MB',
+        duration: '03:12',
+        audioMeta: '108 BPM · Abm',
+        typeBadge: 'STUDIO DEMO',
+        badgeColor: 'bg-teal-500/20 text-teal-200 border-teal-400/45',
+        modified: 'Vault Exclusive',
+        isAudio: true,
+        audioSrc: '/audio/bws.wav',
+        downloadUrl: '/audio/bws.wav',
+        downloadFileName: '10-Sillow-Mill-Signal-From-Akinoya-Outro.wav',
+        waveform: [18, 32, 46, 62, 74, 58, 48, 66, 78, 68, 52, 44, 56, 48, 36, 28, 22, 16],
+        description:
+          'Widescreen closing sketch originally written as the secret outro transmission of the Äkinoya soundscape.',
       },
     ],
   },
@@ -462,6 +619,7 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedFileForPreview, setSelectedFileForPreview] = useState<DriveFile | null>(null);
+  const [lockedAudioPromptTrack, setLockedAudioPromptTrack] = useState<DriveFile | null>(null);
   const [playingAudioId, setPlayingAudioId] = useState<string | null>(null);
   const [vaultToast, setVaultToast] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -488,6 +646,22 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
       }
     };
   }, []);
+
+  // Escape-to-close & scroll lock for Member-Only Audio Lock Modal
+  useEffect(() => {
+    if (!lockedAudioPromptTrack || typeof document === 'undefined') return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLockedAudioPromptTrack(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [lockedAudioPromptTrack]);
 
   // Resolve initialFolderId (supports both new 5-folder IDs and legacy stage/folder aliases)
   useEffect(() => {
@@ -561,8 +735,9 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
   };
 
   const handleToggleAudio = (file: DriveFile) => {
+    // Non-members: never play audio — show immediate Member-Only Audio Lock prompt
     if (!hasVaultMembership) {
-      handleUnlockVaultCheckout();
+      setLockedAudioPromptTrack(file);
       return;
     }
 
@@ -577,7 +752,12 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
       audioRef.current.pause();
     }
 
-    if (file.audioSrc && typeof Audio !== 'undefined') {
+    if (!file.audioSrc) {
+      showToast(`"${file.title}" is queued for playback as soon as the studio WAV master finishes syncing.`);
+      return;
+    }
+
+    if (typeof Audio !== 'undefined') {
       const audio = new Audio(file.audioSrc);
       audio.onended = () => setPlayingAudioId(null);
       audio.play().catch(() => {});
@@ -589,7 +769,11 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
 
   const handleDownloadFile = (file: DriveFile) => {
     if (!hasVaultMembership) {
-      handleUnlockVaultCheckout();
+      if (file.isAudio) {
+        setLockedAudioPromptTrack(file);
+      } else {
+        handleUnlockVaultCheckout();
+      }
       return;
     }
 
@@ -619,6 +803,11 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
 
   const allFiles = useMemo(() => VAULT_FOLDERS.flatMap((f) => f.files), []);
 
+  const playingTrack = useMemo(
+    () => (playingAudioId ? allFiles.find((f) => f.id === playingAudioId) || null : null),
+    [playingAudioId, allFiles]
+  );
+
   const filteredFolders = useMemo(() => {
     if (currentFolder) return [];
     const q = searchQuery.trim().toLowerCase();
@@ -632,6 +821,7 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
           (file) =>
             file.title.toLowerCase().includes(q) ||
             file.name.toLowerCase().includes(q) ||
+            file.typeBadge.toLowerCase().includes(q) ||
             (file.songTitle || '').toLowerCase().includes(q)
         )
     );
@@ -646,6 +836,8 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
           file.title.toLowerCase().includes(q) ||
           file.name.toLowerCase().includes(q) ||
           file.extension.toLowerCase().includes(q) ||
+          file.typeBadge.toLowerCase().includes(q) ||
+          (file.audioMeta || '').toLowerCase().includes(q) ||
           (file.songTitle || '').toLowerCase().includes(q)
       );
     }
@@ -655,6 +847,8 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
         file.title.toLowerCase().includes(q) ||
         file.name.toLowerCase().includes(q) ||
         file.extension.toLowerCase().includes(q) ||
+        file.typeBadge.toLowerCase().includes(q) ||
+        (file.audioMeta || '').toLowerCase().includes(q) ||
         (file.songTitle || '').toLowerCase().includes(q)
     );
   }, [currentFolder, searchQuery, allFiles]);
@@ -1003,7 +1197,7 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
 
                         <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-white/10">
                           <span className="text-[10px] font-mono text-white/45">
-                            {folder.itemCount} items · {folder.totalSize}
+                            {folder.itemCount} {folder.isMusicLibrary ? 'tracks' : 'items'} · {folder.totalSize}
                           </span>
                           {hasVaultMembership ? (
                             <span className="text-[10px] font-mono px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 font-bold flex items-center gap-1 whitespace-nowrap">
@@ -1091,7 +1285,7 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
 
                       <div className="pt-4 mt-4 border-t border-white/10 flex items-center justify-between gap-2">
                         <span className="text-[10.5px] font-mono text-white/50">
-                          {folder.itemCount} items · {folder.totalSize}
+                          {folder.itemCount} {folder.isMusicLibrary ? 'tracks' : 'items'} · {folder.totalSize}
                         </span>
 
                         <span className="text-xs font-mono font-bold text-cyan-300 group-hover:text-white inline-flex items-center gap-1 transition-colors">
@@ -1208,9 +1402,327 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
           )}
 
           {/* ======================================================== */}
-          {/* STANDARD FOLDER FILES LIST / GRID (FOLDERS 1, 2, 4, 5)   */}
+          {/* FOLDER 4 DEDICATED VIEW: UNRELEASED MUSIC LIBRARY        */}
           {/* ======================================================== */}
-          {filteredFiles.length > 0 && !currentFolder?.isAcapellaSchedule && (
+          {currentFolder?.isMusicLibrary && (
+            <div className="space-y-4" data-unreleased-music-library="true">
+              {/* Studio Archive Header Strip */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3.5 sm:px-4 sm:py-3.5 rounded-2xl bg-gradient-to-r from-emerald-950/55 via-[#07131e]/95 to-cyan-950/45 border border-emerald-400/35">
+                <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-400/40 flex items-center justify-center text-emerald-300 shrink-0">
+                    <AudioLines className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs sm:text-[13px] font-mono font-bold text-emerald-200 leading-snug">
+                      Unreleased Music Library · {filteredFiles.length} {filteredFiles.length === 1 ? 'Track' : 'Tracks'}
+                    </div>
+                    <div className="text-[10.5px] font-mono text-white/60">
+                      {hasVaultMembership
+                        ? 'Click any Play button to stream in-vault or download uncompressed 24-bit WAV masters.'
+                        : 'Press Play on any track to preview member access — full 24-bit streaming & downloads included with the Membership Pass.'}
+                    </div>
+                  </div>
+                </div>
+                <span className="self-start sm:self-center text-[10px] font-mono px-2.5 py-1 rounded-full bg-emerald-400/15 border border-emerald-400/40 text-emerald-300 font-bold uppercase tracking-wider shrink-0 whitespace-nowrap">
+                  10 TRACKS · 37:52 · 24-BIT WAV
+                </span>
+              </div>
+
+              {/* Active Member "Now Playing" Bar */}
+              {hasVaultMembership && playingTrack && (
+                <div className="rounded-2xl bg-gradient-to-r from-emerald-950/80 via-[#081b26] to-cyan-950/75 border border-emerald-400/50 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-[0_0_28px_rgba(16,185,129,0.18)]">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleAudio(playingTrack)}
+                      aria-label={`Pause ${playingTrack.title}`}
+                      className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-emerald-400 hover:bg-emerald-300 text-black flex items-center justify-center shrink-0 cursor-pointer shadow-[0_0_18px_rgba(16,185,129,0.45)] transition-transform active:scale-95 touch-manipulation"
+                    >
+                      <Pause className="w-4 h-4 fill-black" />
+                    </button>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="inline-flex items-center gap-1 text-[9.5px] font-mono font-extrabold uppercase tracking-widest text-emerald-300">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                          NOW STREAMING · TRACK {playingTrack.trackNumber}
+                        </span>
+                      </div>
+                      <div className="text-xs sm:text-sm font-display font-bold text-white leading-snug">
+                        {playingTrack.title}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-[11px] font-mono text-emerald-200/90 tabular-nums">
+                      {playingTrack.duration} · {playingTrack.size}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadFile(playingTrack)}
+                      className="min-h-[44px] px-3.5 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-black font-mono font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors touch-manipulation"
+                    >
+                      <Download className="w-3.5 h-3.5 shrink-0" />
+                      <span>Download WAV</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Full Tracklist Container (Zero Cover Photos) */}
+              {filteredFiles.length > 0 && (
+                <div className="rounded-2xl bg-[#050914]/95 border border-emerald-400/25 overflow-hidden shadow-[0_14px_40px_rgba(0,0,0,0.72)]">
+                  {/* Column Header Row (Tablet & Desktop) */}
+                  <div className="hidden md:grid md:grid-cols-[28px_46px_minmax(0,1fr)_96px_104px] lg:grid-cols-[34px_48px_minmax(0,1fr)_122px_112px_116px] items-center gap-2.5 lg:gap-3 px-4 py-2.5 bg-black/55 border-b border-white/10 text-[10px] font-mono font-bold uppercase tracking-widest text-white/45">
+                    <span className="text-center">#</span>
+                    <span className="text-center">Play</span>
+                    <span>Track &amp; Format</span>
+                    <span className="hidden lg:block">Waveform</span>
+                    <span className="text-right lg:text-right">Duration</span>
+                    <span className="text-right">{hasVaultMembership ? 'Master' : 'Access'}</span>
+                  </div>
+
+                  <div className="divide-y divide-white/[0.07]">
+                    {filteredFiles.map((track, idx) => {
+                      const trackNum = track.trackNumber || String(idx + 1).padStart(2, '0');
+                      const isPlaying = hasVaultMembership && playingAudioId === track.id;
+                      const bars = track.waveform || [28, 52, 74, 60, 86, 68, 92, 74, 54, 80, 88, 66, 58, 76, 50, 62, 40, 26];
+
+                      return (
+                        <div
+                          key={track.id}
+                          data-unreleased-track-row={track.id}
+                          onClick={() => handleToggleAudio(track)}
+                          role="button"
+                          tabIndex={0}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              handleToggleAudio(track);
+                            }
+                          }}
+                          className={`group px-3 sm:px-4 py-3 sm:py-3.5 transition-all cursor-pointer outline-none focus-visible:bg-emerald-950/40 ${
+                            isPlaying
+                              ? 'bg-emerald-950/45 border-l-2 border-l-emerald-400'
+                              : 'hover:bg-white/[0.035]'
+                          }`}
+                        >
+                          {/* Desktop & Tablet Structured Row */}
+                          <div className="hidden md:grid md:grid-cols-[28px_46px_minmax(0,1fr)_96px_104px] lg:grid-cols-[34px_48px_minmax(0,1fr)_122px_112px_116px] items-center gap-2.5 lg:gap-3">
+                            {/* Track Number */}
+                            <span
+                              className={`text-center font-mono text-xs font-bold tabular-nums transition-colors ${
+                                isPlaying
+                                  ? 'text-emerald-300'
+                                  : 'text-white/45 group-hover:text-emerald-300'
+                              }`}
+                            >
+                              {trackNum}
+                            </span>
+
+                            {/* Prominent Inviting Play Button */}
+                            <button
+                              type="button"
+                              data-track-play-btn={track.id}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleToggleAudio(track);
+                              }}
+                              aria-label={isPlaying ? `Pause ${track.title}` : `Play ${track.title}`}
+                              className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center transition-all cursor-pointer touch-manipulation ${
+                                isPlaying
+                                  ? 'bg-emerald-400 text-black shadow-[0_0_20px_rgba(16,185,129,0.55)] scale-105'
+                                  : 'bg-emerald-500/15 hover:bg-emerald-400 group-hover:bg-emerald-400 border border-emerald-400/50 text-emerald-300 hover:text-black group-hover:text-black shadow-[0_0_14px_rgba(16,185,129,0.16)] group-hover:shadow-[0_0_20px_rgba(16,185,129,0.45)]'
+                              }`}
+                            >
+                              {isPlaying ? (
+                                <Pause className="w-4 h-4 fill-current" />
+                              ) : (
+                                <Play className="w-4 h-4 fill-current ml-0.5" />
+                              )}
+                            </button>
+
+                            {/* Track Title + Format Tag + Audio Metadata */}
+                            <div className="min-w-0 space-y-1">
+                              <div
+                                className={`text-xs lg:text-[13.5px] font-display font-bold leading-snug transition-colors ${
+                                  isPlaying
+                                    ? 'text-emerald-200'
+                                    : 'text-white group-hover:text-emerald-100'
+                                }`}
+                              >
+                                {track.title}
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono text-white/55">
+                                <span className={`px-1.5 py-0.5 rounded border text-[9px] font-extrabold tracking-wider uppercase ${track.badgeColor}`}>
+                                  {track.typeBadge}
+                                </span>
+                                {track.audioMeta && (
+                                  <span className="text-white/50">{track.audioMeta}</span>
+                                )}
+                                <span className="text-white/30">·</span>
+                                <span className="text-white/50">{track.size}</span>
+                              </div>
+                            </div>
+
+                            {/* Desktop Procedural Waveform Visualization */}
+                            <div
+                              aria-hidden="true"
+                              className="hidden lg:flex items-center justify-between gap-[2px] h-7 px-2 rounded-lg bg-white/[0.025] border border-white/[0.06] group-hover:border-emerald-400/30 transition-colors"
+                            >
+                              {bars.map((heightPct, barIdx) => (
+                                <span
+                                  key={barIdx}
+                                  style={{ height: `${Math.max(18, Math.round(heightPct * 0.85))}%` }}
+                                  className={`w-[3px] rounded-full transition-colors ${
+                                    isPlaying
+                                      ? 'bg-emerald-400 animate-pulse'
+                                      : barIdx % 3 === 0
+                                        ? 'bg-emerald-400/55 group-hover:bg-emerald-300/90'
+                                        : 'bg-cyan-300/35 group-hover:bg-cyan-300/75'
+                                  }`}
+                                />
+                              ))}
+                            </div>
+
+                            {/* Duration (plus compact waveform on tablet md) */}
+                            <div className="flex flex-col items-end justify-center gap-1">
+                              <span className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-white/80 tabular-nums">
+                                <Clock className="w-3 h-3 text-emerald-400/70 shrink-0" />
+                                <span>{track.duration || '03:30'}</span>
+                              </span>
+                              <div
+                                aria-hidden="true"
+                                className="flex lg:hidden items-end gap-[2px] h-3.5"
+                              >
+                                {bars.slice(0, 12).map((heightPct, barIdx) => (
+                                  <span
+                                    key={barIdx}
+                                    style={{ height: `${Math.max(22, Math.round(heightPct * 0.9))}%` }}
+                                    className={`w-[2.5px] rounded-full ${
+                                      isPlaying
+                                        ? 'bg-emerald-400 animate-pulse'
+                                        : 'bg-emerald-400/45 group-hover:bg-emerald-300/80'
+                                    }`}
+                                  />
+                                ))}
+                              </div>
+                            </div>
+
+                            {/* Right Action / Lock Status */}
+                            <div className="flex justify-end">
+                              {hasVaultMembership ? (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleDownloadFile(track);
+                                  }}
+                                  className="min-h-[40px] px-3 py-1.5 rounded-xl bg-cyan-400/15 hover:bg-cyan-400 border border-cyan-400/45 text-cyan-200 hover:text-black font-mono font-bold text-[11px] flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap touch-manipulation"
+                                >
+                                  <Download className="w-3.5 h-3.5 shrink-0" />
+                                  <span>WAV</span>
+                                </button>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-amber-500/12 border border-amber-400/35 text-amber-200 group-hover:bg-amber-400/20 group-hover:border-amber-300/60 font-mono text-[9.5px] font-bold uppercase tracking-wider whitespace-nowrap transition-colors">
+                                  <Lock className="w-3 h-3 text-amber-300 shrink-0" />
+                                  <span>Members</span>
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Mobile Stacked Row (< 768px — Zero Truncation, Zero Overflow) */}
+                          <div className="flex md:hidden items-start gap-3">
+                            <button
+                              type="button"
+                              data-track-play-btn-mobile={track.id}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleToggleAudio(track);
+                              }}
+                              aria-label={isPlaying ? `Pause ${track.title}` : `Play ${track.title}`}
+                              className={`mt-0.5 w-11 h-11 min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center shrink-0 transition-all cursor-pointer touch-manipulation ${
+                                isPlaying
+                                  ? 'bg-emerald-400 text-black shadow-[0_0_18px_rgba(16,185,129,0.55)]'
+                                  : 'bg-emerald-500/15 active:bg-emerald-400 border border-emerald-400/55 text-emerald-300 active:text-black shadow-[0_0_12px_rgba(16,185,129,0.18)]'
+                              }`}
+                            >
+                              {isPlaying ? (
+                                <Pause className="w-4 h-4 fill-current" />
+                              ) : (
+                                <Play className="w-4 h-4 fill-current ml-0.5" />
+                              )}
+                            </button>
+
+                            <div className="flex-1 min-w-0 space-y-2">
+                              <div className="space-y-0.5">
+                                <div
+                                  className={`text-[13px] font-display font-bold leading-snug ${
+                                    isPlaying ? 'text-emerald-200' : 'text-white'
+                                  }`}
+                                >
+                                  <span className="font-mono text-emerald-400/90 mr-1.5 tabular-nums">
+                                    {trackNum}.
+                                  </span>
+                                  <span>{track.title}</span>
+                                </div>
+                              </div>
+
+                              <div className="flex flex-wrap items-center justify-between gap-1">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span className={`px-1.5 py-0.5 rounded border text-[8.5px] font-mono font-extrabold tracking-normal sm:tracking-wider uppercase whitespace-nowrap ${track.badgeColor}`}>
+                                    {track.typeBadge}
+                                  </span>
+                                  <div aria-hidden="true" className="flex items-end gap-[2px] h-3.5 shrink-0">
+                                    {bars.slice(0, 6).map((heightPct, barIdx) => (
+                                      <span
+                                        key={barIdx}
+                                        style={{ height: `${Math.max(24, Math.round(heightPct * 0.9))}%` }}
+                                        className={`w-[2px] rounded-full ${
+                                          isPlaying ? 'bg-emerald-400 animate-pulse' : 'bg-emerald-400/50'
+                                        }`}
+                                      />
+                                    ))}
+                                  </div>
+                                  <span className="font-mono text-[10px] font-semibold text-white/75 tabular-nums whitespace-nowrap">
+                                    {track.duration || '03:30'}
+                                  </span>
+                                </div>
+
+                                {hasVaultMembership ? (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleDownloadFile(track);
+                                    }}
+                                    className="min-h-[34px] px-2.5 py-1 rounded-lg bg-cyan-400/15 active:bg-cyan-400 border border-cyan-400/45 text-cyan-200 active:text-black font-mono font-bold text-[10px] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap touch-manipulation shrink-0"
+                                  >
+                                    <Download className="w-3 h-3 shrink-0" />
+                                    <span>WAV</span>
+                                  </button>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-amber-500/12 border border-amber-400/35 text-amber-200 font-mono text-[8.5px] font-bold uppercase tracking-wider whitespace-nowrap shrink-0">
+                                    <Lock className="w-2.5 h-2.5 text-amber-300 shrink-0" />
+                                    <span>Members</span>
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ======================================================== */}
+          {/* STANDARD FOLDER FILES LIST / GRID (FOLDERS 1, 2, 5)      */}
+          {/* ======================================================== */}
+          {filteredFiles.length > 0 && !currentFolder?.isAcapellaSchedule && !currentFolder?.isMusicLibrary && (
             <div className="space-y-3">
               <span className="text-[11px] font-mono font-bold text-white/55 uppercase tracking-wider flex items-center gap-1.5">
                 <File className="w-3.5 h-3.5 text-cyan-400" />
@@ -1515,6 +2027,158 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
           </div>
         )}
       </AnimatePresence>
+
+      {/* ======================================================== */}
+      {/* MEMBER-ONLY AUDIO LOCK MODAL ("TEASE PLAY" FOR NON-MEMBERS) */}
+      {/* ======================================================== */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {lockedAudioPromptTrack && (
+              <motion.div
+                key="member-audio-lock-backdrop"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="member-audio-lock-title"
+                data-member-audio-lock-modal="true"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.2, ease: 'easeOut' }}
+                style={{ zIndex: 150000 }}
+                onClick={() => setLockedAudioPromptTrack(null)}
+                className="fixed inset-0 z-[150000] flex items-center justify-center p-3.5 sm:p-5 bg-black/85 backdrop-blur-md"
+              >
+                <motion.div
+                  key="member-audio-lock-card"
+                  initial={{ opacity: 0, scale: 0.95, y: 12 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.96, y: 10 }}
+                  transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                  style={{
+                    transform: 'translate3d(0,0,0)',
+                    WebkitMaskImage: '-webkit-radial-gradient(white, black)',
+                  }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="relative w-full max-w-md max-h-[90dvh] overflow-y-auto overflow-x-hidden overscroll-contain rounded-3xl bg-gradient-to-b from-[#0b1724] via-[#060b14] to-[#04070e] border border-emerald-400/45 shadow-[0_24px_80px_rgba(0,0,0,0.95),0_0_50px_rgba(16,185,129,0.2)] p-5 sm:p-6 text-white box-border"
+                >
+                  {/* Clipped Decorative Glows */}
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 overflow-hidden rounded-3xl pointer-events-none"
+                  >
+                    <div className="absolute inset-x-10 top-0 h-[2px] bg-gradient-to-r from-transparent via-emerald-400 via-amber-300 to-transparent rounded-full" />
+                    <div className="absolute -top-24 -right-24 w-56 h-56 rounded-full bg-emerald-500/14 blur-3xl" />
+                    <div className="absolute -bottom-24 -left-24 w-56 h-56 rounded-full bg-amber-400/10 blur-3xl" />
+                  </div>
+
+                  {/* Close Button (44x44px) */}
+                  <button
+                    type="button"
+                    onClick={() => setLockedAudioPromptTrack(null)}
+                    aria-label="Close Member Audio Prompt"
+                    title="Close"
+                    className="absolute top-3.5 right-3.5 z-20 min-w-[44px] min-h-[44px] w-11 h-11 rounded-xl bg-white/8 hover:bg-white/15 active:scale-95 border border-white/15 hover:border-emerald-400/50 text-white/80 hover:text-white flex items-center justify-center transition-all cursor-pointer touch-manipulation"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+
+                  <div className="relative z-10 space-y-4">
+                    {/* Header Badge + Title */}
+                    <div className="space-y-2.5 pr-12">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/45 text-amber-300 text-[9.5px] font-mono font-extrabold tracking-wider uppercase whitespace-nowrap">
+                        <Lock className="w-3 h-3 shrink-0" />
+                        <span>MEMBERS-ONLY AUDIO VAULT</span>
+                      </span>
+
+                      <h3
+                        id="member-audio-lock-title"
+                        className="text-lg sm:text-xl font-display font-black text-white tracking-wide leading-snug"
+                      >
+                        Exclusive Member Audio
+                      </h3>
+                    </div>
+
+                    <p className="text-xs sm:text-sm font-sans text-white/80 leading-relaxed">
+                      Unlock the Vault to stream and download all unreleased Sillow Mill / Äkinoya tracks—including 24-bit WAV studio cuts, raw vocal demos, and vault-only alternate mixes.
+                    </p>
+
+                    {/* Locked Selected Track Preview Strip */}
+                    <div className="rounded-2xl bg-[#040914]/95 border border-emerald-400/25 p-3.5 space-y-2.5">
+                      <div className="flex items-start justify-between gap-2.5">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-10 h-10 rounded-full bg-emerald-500/15 border border-emerald-400/40 flex items-center justify-center text-emerald-300 shrink-0">
+                            <Lock className="w-4 h-4" />
+                          </div>
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-emerald-300/90">
+                              TRACK {lockedAudioPromptTrack.trackNumber || '01'} · LOCKED STREAM
+                            </div>
+                            <div className="text-xs sm:text-[13px] font-display font-bold text-white leading-snug">
+                              {lockedAudioPromptTrack.title}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-white/10">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className={`px-1.5 py-0.5 rounded border text-[9px] font-mono font-extrabold uppercase ${lockedAudioPromptTrack.badgeColor}`}>
+                            {lockedAudioPromptTrack.typeBadge}
+                          </span>
+                          <span className="text-[10.5px] font-mono text-white/55 tabular-nums">
+                            {lockedAudioPromptTrack.duration || '03:42'} · {lockedAudioPromptTrack.size}
+                          </span>
+                        </div>
+                        <div aria-hidden="true" className="flex items-end gap-[2px] h-4 shrink-0">
+                          {(lockedAudioPromptTrack.waveform || [30, 58, 82, 64, 90, 72, 48, 76, 60, 42])
+                            .slice(0, 10)
+                            .map((h, i) => (
+                              <span
+                                key={i}
+                                style={{ height: `${Math.max(25, Math.round(h * 0.9))}%` }}
+                                className="w-[2.5px] rounded-full bg-emerald-400/45"
+                              />
+                            ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Direct Unlock CTA + Member Sign-In Link */}
+                    <div className="space-y-2.5 pt-1">
+                      <button
+                        type="button"
+                        data-member-audio-unlock-btn="true"
+                        onClick={() => {
+                          setLockedAudioPromptTrack(null);
+                          handleUnlockVaultCheckout();
+                        }}
+                        className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-300 hover:from-amber-300 hover:to-yellow-200 text-black font-mono font-black text-xs sm:text-[13px] tracking-wide shadow-[0_0_24px_rgba(245,158,11,0.4)] transition-all cursor-pointer flex items-center justify-center gap-2 touch-manipulation"
+                      >
+                        <Crown className="w-4 h-4 fill-black shrink-0" />
+                        <span>Unlock the Vault</span>
+                      </button>
+
+                      {onOpenAuthModal && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLockedAudioPromptTrack(null);
+                            onOpenAuthModal();
+                          }}
+                          className="w-full min-h-[40px] py-1.5 text-[11px] font-mono font-bold text-cyan-300 hover:text-white underline underline-offset-4 cursor-pointer transition-colors"
+                        >
+                          Already a member? Sign In to stream
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
     </div>
   );
 };
