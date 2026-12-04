@@ -18,7 +18,6 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { soundManager } from '../utils/audio';
-import { navigateToComicEdition } from '../utils/pioneer';
 import { BingaaCoverImage } from './BingaaCoverImage';
 import { openFreeWallpaperPackModal } from './FreeWallpaperPackModal';
 import akinoyaPassCard from '../assets/images/akinoya_pass_card_1790852652003.webp';
@@ -53,7 +52,6 @@ export interface TwoColumnPricingSectionProps {
 }
 
 export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = ({
-  onSelectComicTab,
   onJoinMemberPass,
   onOpenCheckout,
   className = '',
@@ -102,14 +100,6 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
         'VIP & Member Lounge Access, Instant Full Library, Continuous Vault Updates, Production Workflow PDF, Logic Pro Template, Monthly A Cappella Stems, Unreleased Music, Digital Comic & Future Character Creation',
       deliveryNotice: 'Instant Digital Access • Incl. VAT',
     });
-  };
-
-  const handleViewComicDetails = () => {
-    soundManager.playTone(620, 0.05);
-    if (onSelectComicTab) {
-      onSelectComicTab();
-    }
-    navigateToComicEdition();
   };
 
   const handleComicCheckoutClick = () => {
@@ -244,9 +234,9 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
             <div className="flex items-start sm:items-center gap-3 sm:gap-5">
               <button
                 type="button"
-                onClick={handleViewComicDetails}
-                className="relative block p-0 shrink-0 w-[86px] sm:w-[116px] md:w-[124px] aspect-[3/4] rounded-xl overflow-hidden cursor-pointer group/thumb text-left border border-sky-300/65 bg-gradient-to-br from-[#071936] via-[#061229] to-[#0a2748] shadow-[0_10px_28px_rgba(0,0,0,0.65),0_0_22px_rgba(56,189,248,0.28)]"
-                aria-label="View Bingäa Collector's Graphic Novel details"
+                onClick={handleComicCheckoutClick}
+                className="relative block p-0 shrink-0 w-[86px] sm:w-[116px] md:w-[124px] aspect-[3/4] rounded-xl overflow-hidden cursor-pointer group/thumb text-left border border-sky-300/65 hover:border-cyan-300 bg-gradient-to-br from-[#071936] via-[#061229] to-[#0a2748] shadow-[0_10px_28px_rgba(0,0,0,0.65),0_0_22px_rgba(56,189,248,0.28)] hover:shadow-[0_12px_34px_rgba(56,189,248,0.45)] transition-all touch-manipulation"
+                aria-label="Order Bingäa Collector's Graphic Novel — €19,99"
               >
                 <BingaaCoverImage
                   priority
@@ -286,20 +276,8 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
 
             {/* Clean Checkmark List */}
             <div className="space-y-2.5 pt-1">
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-[11px] font-mono font-bold tracking-wider text-sky-300/85 uppercase">
-                  What&apos;s Included:
-                </div>
-                <a
-                  href="/#edition"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    handleViewComicDetails();
-                  }}
-                  className="text-[10.5px] font-mono font-semibold text-cyan-300 hover:text-white underline underline-offset-4 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  Full Comic Details →
-                </a>
+              <div className="text-[11px] font-mono font-bold tracking-wider text-sky-300/85 uppercase">
+                What&apos;s Included:
               </div>
 
               <ul className="space-y-2.5 text-xs sm:text-[13.5px] text-white/90 font-sans leading-relaxed">
@@ -345,12 +323,17 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
               </ul>
             </div>
 
-            {/* Enriched "Catch your comic to create your world" Visual Showcase Block using real Planet.png */}
+            {/* Enriched "Catch your comic to create your world" Visual Showcase Block using real Planet.png — Direct Checkout Trigger */}
             <div className="flex-1 flex flex-col justify-end gap-3.5 pt-1">
-              <div className="rounded-2xl bg-gradient-to-b from-sky-950/60 via-[#061329]/90 to-[#040b18]/95 border border-sky-300/40 overflow-hidden shadow-[0_12px_34px_rgba(0,0,0,0.6),0_0_24px_rgba(56,189,248,0.16)]">
+              <button
+                type="button"
+                onClick={handleComicCheckoutClick}
+                aria-label="Create Your World Preview — Order Bingäa Comic Book (€19,99)"
+                className="block w-full text-left rounded-2xl bg-gradient-to-b from-sky-950/60 via-[#061329]/90 to-[#040b18]/95 border border-sky-300/40 hover:border-cyan-300/80 overflow-hidden shadow-[0_12px_34px_rgba(0,0,0,0.6),0_0_24px_rgba(56,189,248,0.16)] hover:shadow-[0_14px_38px_rgba(56,189,248,0.28)] cursor-pointer group/world transition-all touch-manipulation p-0"
+              >
                 {/* Clean Header Strip Above Artwork (Zero Overlay Covering Planet.png) */}
                 <div className="px-3.5 py-2.5 bg-[#040c1c]/95 border-b border-sky-300/25 flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-cyan-200 font-mono text-[10px] font-extrabold uppercase tracking-wider">
+                  <span className="inline-flex items-center gap-1.5 text-cyan-200 group-hover/world:text-white font-mono text-[10px] font-extrabold uppercase tracking-wider transition-colors">
                     <Globe2 className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
                     <span>CREATE YOUR WORLD PREVIEW</span>
                   </span>
@@ -361,12 +344,7 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                 </div>
 
                 {/* Real Planet.png Preview Visual (Unobstructed 16:9) */}
-                <button
-                  type="button"
-                  onClick={handleViewComicDetails}
-                  className="relative block w-full aspect-[16/9] overflow-hidden bg-[#020611] group/world cursor-pointer text-left border-b border-sky-300/25"
-                  aria-label="Preview Craze Your World Planet experience"
-                >
+                <div className="relative block w-full aspect-[16/9] overflow-hidden bg-[#020611] border-b border-sky-300/25">
                   <img
                     src={planetPreviewWebp}
                     alt="Create Your World — Äkinoya Planet from Planet.png"
@@ -380,11 +358,11 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                     aria-hidden="true"
                     className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-[#040b18]/80 to-transparent pointer-events-none"
                   />
-                </button>
+                </div>
 
                 {/* Highlighted "Catch your comic to create your world" Copy & Context */}
                 <div className="p-4 sm:p-5 space-y-2.5">
-                  <div className="flex items-center gap-2 text-xs sm:text-sm font-display font-black text-sky-200 leading-snug">
+                  <div className="flex items-center gap-2 text-xs sm:text-sm font-display font-black text-sky-200 group-hover/world:text-white transition-colors leading-snug">
                     <Sparkles className="w-4 h-4 text-sky-300 shrink-0" />
                     <span>Catch your comic to create your world</span>
                   </div>
@@ -405,7 +383,7 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                     </span>
                   </div>
                 </div>
-              </div>
+              </button>
 
               {/* Collector's Shipping & QR Guarantee Strip (Mirrors Card 2's Vault Delivery Note) */}
               <div className="p-3 rounded-xl bg-gradient-to-r from-sky-950/60 via-cyan-950/35 to-sky-950/60 border border-sky-300/35 text-sky-100 flex items-start gap-2.5">
