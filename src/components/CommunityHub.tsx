@@ -1438,25 +1438,29 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
 
               {/* Value Feature Bullets */}
               <div className="p-4 rounded-xl bg-black/60 border border-white/10 space-y-2 text-xs font-sans text-white/80">
-                <div className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-cyan-400 shrink-0" />
-                  <span>Production Workflow Folder — Downloadable Workflow PDF with references, assets &amp; videos</span>
+                <div className="flex items-start gap-2">
+                  <Check className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
+                  <span>VIP &amp; Member Lounge Access — Personal feedback from Odi on your submitted work + community discussion</span>
                 </div>
-                <div className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-cyan-400 shrink-0" />
+                <div className="flex items-start gap-2">
+                  <Check className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
+                  <span>Instant Full Library &amp; Continuous Vault Hub Access — Real-time updates pushed automatically with zero extra fees</span>
+                </div>
+                <div className="flex items-start gap-2">
+                  <Check className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
+                  <span>Production Workflow Folder — Downloadable Workflow PDF with compiled references, assets &amp; video guides</span>
+                </div>
+                <div className="flex items-start gap-2">
+                  <Check className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
                   <span>Logic Pro Template &amp; Vocal Chain — Complete master template &amp; channel strip presets</span>
                 </div>
-                <div className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-cyan-400 shrink-0" />
+                <div className="flex items-start gap-2">
+                  <Check className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
                   <span>Monthly A Cappella Stems — Jan 9: &ldquo;Don&apos;t Need&rdquo; · Feb 9: &ldquo;Could Forget&rdquo; · Mar 9: &ldquo;Memories&rdquo; · Apr 9: &ldquo;Bingäa&rdquo;</span>
                 </div>
-                <div className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-cyan-400 shrink-0" />
-                  <span>Unreleased Music — Exclusive member-only downloadable tracks</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-cyan-400 shrink-0" />
-                  <span>Digital Comic Book — Direct download of the complete Bingäa comic inside the vault</span>
+                <div className="flex items-start gap-2">
+                  <Check className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
+                  <span>Unreleased Music &amp; Digital Comic Book — Exclusive downloadable tracks + complete Bingäa comic PDF inside the vault</span>
                 </div>
               </div>
 

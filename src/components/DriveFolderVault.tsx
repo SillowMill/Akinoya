@@ -708,8 +708,8 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
           onClick={openFreeWallpaperPackModal}
           className="shrink-0 min-h-[44px] px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-400 hover:from-emerald-300 hover:to-cyan-300 text-black font-mono font-black text-xs tracking-wide transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-[0_0_20px_rgba(16,185,129,0.3)] touch-manipulation"
         >
-          <Download className="w-4 h-4 shrink-0" />
-          <span>Download Free Pack</span>
+          <Gift className="w-4 h-4 shrink-0" />
+          <span>Wallpaper Pack</span>
         </button>
       </div>
 

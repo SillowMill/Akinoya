@@ -13,6 +13,8 @@ import {
   Users,
   Gift,
   BookOpen,
+  QrCode,
+  Globe2,
 } from 'lucide-react';
 import { soundManager } from '../utils/audio';
 import { navigateToComicEdition } from '../utils/pioneer';
@@ -20,6 +22,7 @@ import { BingaaCoverImage } from './BingaaCoverImage';
 import { openFreeWallpaperPackModal } from './FreeWallpaperPackModal';
 import akinoyaPassCard from '../assets/images/akinoya_pass_card_1790852652003.webp';
 import akinoyaHeroBg from '../assets/images/akinoya_hero_bg.webp';
+import createYourWorldPreview from '../assets/images/amlemi_renders/01-orbital.webp';
 
 export interface CheckoutProductPayload {
   id: string;
@@ -86,12 +89,13 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
     openProductCheckout({
       id: 'membership',
       title: 'Sillow Mill — The Membership Pass',
-      subtitle: 'All-Access Vault · Complete 5-Folder Community Hub Drive Asset Vault',
+      subtitle: 'All-Access Vault · VIP Lounge, Instant Library & 5-Folder Drive Asset Vault',
       badge: 'ALL-ACCESS VAULT · €60/YR',
       priceValue: '60.00',
       isPhysical: true,
       image: akinoyaPassCard,
-      allocationNotice: 'Production Workflow PDF, Logic Pro Template, Monthly A Cappella Stems, Unreleased Music & Digital Comic',
+      allocationNotice:
+        'VIP & Member Lounge Access, Instant Full Library, Continuous Vault Updates, Production Workflow PDF, Logic Pro Template, Monthly A Cappella Stems, Unreleased Music & Digital Comic',
       deliveryNotice: 'Instant Digital Access • Incl. VAT',
     });
   };
@@ -136,19 +140,22 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                 Packs, Comic &amp; Membership
               </h2>
               <p className="text-xs sm:text-sm font-sans text-white/75 leading-relaxed">
-                Order the physical collector&apos;s edition of the <em>Bingäa</em> comic book, or unlock everything inside the Community Hub Drive Asset Vault with The Membership Pass.
+                Catch the physical collector&apos;s edition of <em>Bingäa</em> to create your own world in the Äkinoya galaxy, or unlock the full VIP Lounge &amp; 5-folder Community Hub Drive Asset Vault with The Membership Pass.
               </p>
             </div>
 
-            {/* Clean Quick Actions: Community Hub + Free Wallpaper Pack */}
+            {/* Clean On-Click Actions: Wallpaper Pack (Free) + Community Hub */}
             <div className="shrink-0 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full lg:w-auto">
               <button
                 type="button"
                 onClick={openFreeWallpaperPackModal}
-                className="w-full sm:w-auto min-h-[44px] group relative px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-950/90 via-[#071822] to-cyan-950/90 hover:from-emerald-900/90 hover:to-cyan-900/90 text-emerald-200 hover:text-white border border-emerald-400/50 hover:border-emerald-300 font-mono font-extrabold text-xs shadow-[0_0_18px_rgba(16,185,129,0.2)] transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] touch-manipulation"
+                className="w-full sm:w-auto min-h-[44px] group relative px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-950/90 via-[#071822] to-cyan-950/90 hover:from-emerald-900/90 hover:to-cyan-900/90 text-emerald-200 hover:text-white border border-emerald-400/55 hover:border-emerald-300 font-mono font-extrabold text-xs shadow-[0_0_18px_rgba(16,185,129,0.22)] transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] touch-manipulation"
               >
                 <Gift className="w-3.5 h-3.5 text-emerald-300 group-hover:scale-110 transition-transform shrink-0" />
-                <span className="tracking-wider uppercase whitespace-nowrap">Free Wallpaper Pack</span>
+                <span className="tracking-wider uppercase whitespace-nowrap">Wallpaper Pack</span>
+                <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-emerald-400/20 border border-emerald-300/45 text-emerald-200 font-black">
+                  FREE
+                </span>
               </button>
 
               <button
@@ -169,7 +176,7 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
         </div>
       )}
 
-      {/* Two Balanced High-End Cards: Side-by-side on desktop (lg:grid-cols-2), stacked cleanly on tablet/mobile */}
+      {/* Two Balanced High-End Cards: Natural expansion, side-by-side on desktop (lg:grid-cols-2), stacked cleanly on tablet/mobile */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8 items-stretch">
         {/* ========================================================= */}
         {/* CARD 1: Get Your Comic Book (€19,99 — One-Time Purchase)  */}
@@ -190,11 +197,11 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
             loading="lazy"
             decoding="async"
             style={{ transform: 'translate3d(0,0,0)' }}
-            className="absolute inset-0 w-full h-full object-cover object-center opacity-[0.26] group-hover:opacity-[0.32] transition-opacity duration-500 pointer-events-none select-none"
+            className="absolute inset-0 w-full h-full object-cover object-center opacity-[0.22] group-hover:opacity-[0.28] transition-opacity duration-500 pointer-events-none select-none"
           />
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-b from-[#07152e]/80 via-[#061126]/86 to-[#040a18]/96 pointer-events-none"
+            className="absolute inset-0 bg-gradient-to-b from-[#07152e]/82 via-[#061126]/88 to-[#040a18]/97 pointer-events-none"
           />
           <div
             aria-hidden="true"
@@ -259,18 +266,19 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
             </div>
 
             {/* Clean Checkmark List */}
-            <div className="space-y-3 pt-1">
+            <div className="space-y-2.5 pt-1">
               <div className="text-[11px] font-mono font-bold tracking-wider text-sky-300/85 uppercase">
                 What&apos;s Included:
               </div>
 
-              <ul className="space-y-3 text-xs sm:text-sm text-white/90 font-sans leading-relaxed">
+              <ul className="space-y-2.5 text-xs sm:text-[13.5px] text-white/90 font-sans leading-relaxed">
                 <li className="flex items-start gap-2.5">
                   <span className="w-5 h-5 rounded-full bg-sky-400/20 border border-sky-300/70 text-sky-200 flex items-center justify-center shrink-0 mt-0.5 text-[11px] font-black shadow-[0_0_10px_rgba(56,189,248,0.3)]">
                     ✓
                   </span>
                   <span>
-                    Physical collector&apos;s edition of the <strong className="text-white"><em>Bingäa</em> Comic Book</strong>
+                    Physical collector&apos;s edition of the <strong className="text-white"><em>Bingäa</em> Comic Book</strong>{' '}
+                    <em className="text-sky-100/70">(heavyweight 170gsm archival print)</em>
                   </span>
                 </li>
 
@@ -279,19 +287,80 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                     ✓
                   </span>
                   <span>
-                    <strong className="text-sky-200">Craze Your World Planet</strong> plugin included
+                    <strong className="text-sky-200">Craze Your World Planet</strong> plugin included{' '}
+                    <em className="text-sky-100/70">(custom planet minting inside the Äkinoya galaxy)</em>
                   </span>
                 </li>
               </ul>
             </div>
 
-            {/* Final-Page QR Highlight */}
-            <div className="mt-auto pt-2">
-              <div className="rounded-xl bg-sky-950/50 border border-sky-300/25 p-3.5 flex items-start gap-2.5">
-                <Sparkles className="w-4 h-4 text-sky-300 shrink-0 mt-0.5" />
-                <p className="text-[11.5px] sm:text-xs font-sans text-sky-100/85 leading-relaxed">
-                  Scan the exclusive QR code on the final page of your physical comic to launch the <strong className="text-white">Craze Your World Planet</strong> experience and mint your own custom planet into the Äkinoya galaxy.
-                </p>
+            {/* Enriched "Catch your comic to create your world" Visual Showcase Block */}
+            <div className="flex-1 flex flex-col justify-end pt-1">
+              <div className="rounded-2xl bg-gradient-to-b from-sky-950/60 via-[#061329]/90 to-[#040b18]/95 border border-sky-300/40 overflow-hidden shadow-[0_12px_34px_rgba(0,0,0,0.6),0_0_24px_rgba(56,189,248,0.16)]">
+                {/* Visual Preview Image of "Create Your World" */}
+                <button
+                  type="button"
+                  onClick={handleComicClick}
+                  className="relative block w-full aspect-[16/9] overflow-hidden bg-[#020611] group/world cursor-pointer text-left border-b border-sky-300/25"
+                  aria-label="Preview Create Your World Planet experience"
+                >
+                  <img
+                    src={createYourWorldPreview}
+                    alt="Create Your World — Custom Ringed Planet orbiting inside the Äkinoya Galaxy"
+                    width={1280}
+                    height={720}
+                    loading="lazy"
+                    decoding="async"
+                    className="w-full h-full object-cover object-center group-hover/world:scale-105 transition-transform duration-700"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 bg-gradient-to-t from-[#040b18] via-[#040b18]/20 to-black/35 pointer-events-none"
+                  />
+
+                  {/* Top Preview Badges */}
+                  <div className="absolute top-2.5 inset-x-2.5 flex items-center justify-between gap-2 pointer-events-none">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/70 backdrop-blur-md border border-cyan-300/45 text-cyan-200 font-mono text-[9.5px] sm:text-[10px] font-extrabold uppercase tracking-wider shadow-md">
+                      <Globe2 className="w-3 h-3 text-cyan-300 shrink-0" />
+                      <span>CREATE YOUR WORLD PREVIEW</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-sky-950/85 backdrop-blur-md border border-sky-300/45 text-sky-200 font-mono text-[9.5px] font-bold uppercase tracking-wider">
+                      <QrCode className="w-3 h-3 text-sky-300 shrink-0" />
+                      <span>FINAL-PAGE QR</span>
+                    </span>
+                  </div>
+
+                  {/* Bottom Subtle Title Strip over Visual */}
+                  <div className="absolute bottom-2.5 inset-x-3 flex items-center justify-between gap-2 pointer-events-none">
+                    <span className="text-[11px] sm:text-xs font-mono font-bold text-white/95 drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]">
+                      Craze Your World Planet · Interactive Galaxy Mint
+                    </span>
+                  </div>
+                </button>
+
+                {/* Highlighted "Catch your comic to create your world" Copy & Context */}
+                <div className="p-3.5 sm:p-4 space-y-2.5">
+                  <div className="flex items-center gap-2 text-xs sm:text-sm font-display font-black text-sky-200 leading-snug">
+                    <Sparkles className="w-4 h-4 text-sky-300 shrink-0" />
+                    <span>Catch your comic to create your world</span>
+                  </div>
+
+                  <p className="text-[11.5px] sm:text-xs font-sans text-sky-100/85 leading-relaxed">
+                    Scan the exclusive QR code printed on the final page of your physical comic to launch <strong className="text-white">Craze Your World Planet</strong> and forge your own custom planet inside the Äkinoya galaxy.
+                  </p>
+
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-lg bg-sky-400/12 border border-sky-300/30 text-sky-200 font-semibold">
+                      QR Code on Final Page
+                    </span>
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-lg bg-cyan-400/12 border border-cyan-300/30 text-cyan-200 font-semibold">
+                      Custom Planet in Äkinoya Galaxy
+                    </span>
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-lg bg-white/[0.05] border border-white/15 text-white/80 font-semibold">
+                      Official Pioneer Dossier
+                    </span>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -349,7 +418,7 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                   The Membership Pass
                 </h3>
                 <p className="text-xs sm:text-sm font-sans text-amber-100/85 mt-1 leading-relaxed">
-                  Everything inside the Community Hub Drive Asset Vault is included with your Membership Pass.
+                  Everything inside the Community Hub Drive Asset Vault—plus direct feedback in the VIP Lounge—is included with your Membership Pass.
                 </p>
               </div>
 
@@ -375,10 +444,10 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
               </div>
             </div>
 
-            {/* Clean Checkmark List Matching the 5 Exclusive Member Vault Folders */}
+            {/* Expanded, High-Value Checkmark List */}
             <div className="space-y-2.5 flex-1">
               <div className="text-[11px] font-mono font-bold tracking-wider text-amber-300/85 uppercase">
-                Included in Your All-Access Vault:
+                Included With Your Membership Pass:
               </div>
 
               <ul className="space-y-2.5 text-xs sm:text-[13.5px] text-white/90 font-sans leading-relaxed">
@@ -387,7 +456,32 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                     ✓
                   </span>
                   <span>
-                    Full member access to the <strong className="text-cyan-300">Community Hub Drive Asset Vault</strong>
+                    <strong className="text-cyan-300">VIP &amp; Member Lounge Access</strong>{' '}
+                    <em className="text-white/75">
+                      (personal feedback from Odi on your submitted work + community feedback &amp; discussion with other members)
+                    </em>
+                  </span>
+                </li>
+
+                <li className="flex items-start gap-2.5">
+                  <span className="w-5 h-5 rounded-full bg-cyan-400/20 border border-cyan-400/75 text-cyan-300 flex items-center justify-center shrink-0 mt-0.5 text-[11px] font-black shadow-[0_0_8px_rgba(34,211,238,0.35)]">
+                    ✓
+                  </span>
+                  <span>
+                    <strong className="text-white">Instant Full Library Access</strong>{' '}
+                    <em className="text-white/75">(immediate access to the full member library upon joining)</em>
+                  </span>
+                </li>
+
+                <li className="flex items-start gap-2.5">
+                  <span className="w-5 h-5 rounded-full bg-cyan-400/20 border border-cyan-400/75 text-cyan-300 flex items-center justify-center shrink-0 mt-0.5 text-[11px] font-black shadow-[0_0_8px_rgba(34,211,238,0.35)]">
+                    ✓
+                  </span>
+                  <span>
+                    <strong className="text-white">Continuous Vault Hub Access</strong>{' '}
+                    <em className="text-white/75">
+                      (automatic, real-time updates pushed to your Drive Asset Vault without manual syncing or extra fees)
+                    </em>
                   </span>
                 </li>
 
@@ -397,7 +491,7 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                   </span>
                   <span>
                     <strong className="text-white">Production Workflow Folder</strong>{' '}
-                    <em className="text-white/70">(downloadable Workflow PDF with references, assets &amp; videos)</em>
+                    <em className="text-white/70">(downloadable Workflow PDF with compiled references, assets &amp; video guides)</em>
                   </span>
                 </li>
 
@@ -416,7 +510,9 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                   </span>
                   <span>
                     <strong className="text-white">Monthly A Cappella Stems</strong>{' '}
-                    <em className="text-white/70">(Jan 9: &ldquo;Don&apos;t Need&rdquo; · Feb 9: &ldquo;Could Forget&rdquo; · Mar 9: &ldquo;Memories&rdquo; · Apr 9: &ldquo;Bingäa&rdquo;)</em>
+                    <em className="text-white/70">
+                      (Jan 9: &ldquo;Don&apos;t Need&rdquo; · Feb 9: &ldquo;Could Forget&rdquo; · Mar 9: &ldquo;Memories&rdquo; · Apr 9: &ldquo;Bingäa&rdquo;)
+                    </em>
                   </span>
                 </li>
 
@@ -446,7 +542,7 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
             <div className="p-3 rounded-xl bg-gradient-to-r from-amber-950/60 via-yellow-950/35 to-amber-950/60 border border-amber-400/40 text-amber-200 flex items-start gap-2.5">
               <ShieldCheck className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
               <p className="text-[11px] sm:text-xs font-sans leading-relaxed">
-                Unlocks all 5 exclusive member folders inside your <strong className="text-white">Community Hub Drive Asset Vault</strong> immediately upon joining.
+                Unlocks the <strong className="text-white">VIP &amp; Member Lounge</strong> and all <strong className="text-white">5 exclusive member folders</strong> inside your Community Hub Drive Asset Vault immediately upon joining.
               </p>
             </div>
           </div>

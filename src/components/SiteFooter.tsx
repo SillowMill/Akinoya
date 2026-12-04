@@ -79,7 +79,7 @@ export const SiteFooter: React.FC<SiteFooterProps> = ({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-950/60 hover:bg-emerald-900/70 border border-emerald-400/40 hover:border-emerald-300/70 text-emerald-300 hover:text-emerald-200 font-semibold transition-all cursor-pointer min-h-[36px]"
             >
               <Gift className="w-3.5 h-3.5 shrink-0" />
-              <span>Free Wallpaper Pack</span>
+              <span>Wallpaper Pack</span>
             </button>
 
             <span className="text-white/20 hidden xs:inline">·</span>
