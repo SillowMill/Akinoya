@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import {
   QrCode,
   ShieldCheck,
@@ -18,6 +19,7 @@ import {
   Compass,
   Sliders,
   RefreshCw,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
@@ -33,7 +35,11 @@ import {
 } from '../data/contest';
 import { validatePlanetName } from '../utils/profanityFilter';
 import { PlanetSubmission, WizardAnswers } from '../types/contest';
-import { PRELAUNCH_GENERATION_LOCKED } from '../config/prelaunch';
+import { PRELAUNCH_GENERATION_LOCKED, PRELAUNCH_MESSAGE } from '../config/prelaunch';
+import {
+  isQrOpenEarlyAccessActive,
+  QR_EARLY_ACCESS_CUTOFF_LABEL,
+} from '../config/qrEarlyAccess';
 import sillowMillLogoUrl from '../assets/images/Sillowmilllogo_header.webp?inline';
 import millAvatar from '../assets/images/mill_photo.jpg';
 
@@ -44,6 +50,10 @@ interface GateVerificationResult {
   user_id: string | null;
   email: string | null;
   has_verified_comic_purchase: boolean;
+  open_early_access_active?: boolean;
+  early_access_granted?: boolean;
+  early_access_cutoff_iso?: string;
+  has_entitlement?: boolean;
   planet_claimed: boolean;
   can_create_planet: boolean;
   is_admin: boolean;
@@ -70,8 +80,8 @@ function computeSectorCoords(seed: string): string {
     hash = (hash * 31 + s.charCodeAt(i)) >>> 0;
   }
   const raH = String(hash % 24).padStart(2, '0');
-  const raM = String((hash >> 5) % 60).padStart(2, '0');
-  const dec = String(((hash >> 11) % 80) + 5).padStart(2, '0');
+  const raM = String((hash >>> 5) % 60).padStart(2, '0');
+  const dec = String(((hash >>> 11) % 80) + 5).padStart(2, '0');
   const sign = hash % 2 === 0 ? '+' : '-';
   return `RA ${raH}h ${raM}m / ${sign}${dec}°`;
 }
@@ -265,8 +275,14 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
         verification?.is_admin)
   );
 
-  // Inline Login / Sign Up Form state
-  const [authTab, setAuthTab] = useState<'signin' | 'signup' | 'reset'>('signin');
+  // Open Early-Access switch (auto-active before Jan 9, 2027 when OPEN_QR_EARLY_ACCESS = true)
+  const clientEarlyAccessActive = useMemo(() => isQrOpenEarlyAccessActive(), []);
+  const isEarlyAccessOpen = verification?.open_early_access_active ?? clientEarlyAccessActive;
+
+  // Inline Login / Sign Up Form state (defaults to Create Account while Early Access is open)
+  const [authTab, setAuthTab] = useState<'signin' | 'signup' | 'reset'>(() =>
+    isQrOpenEarlyAccessActive() ? 'signup' : 'signin'
+  );
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [emailInput, setEmailInput] = useState('');
@@ -277,13 +293,29 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
   const [authFormError, setAuthFormError] = useState<string | null>(null);
   const [authFormNotice, setAuthFormNotice] = useState<string | null>(null);
 
-  // Planet Creator state (State A — Verified)
+  // Planet Creator state (State A — Unlocked)
   const [planetNameDraft, setPlanetNameDraft] = useState('');
   const [selectedBiomeId, setSelectedBiomeId] = useState(BIOME_PRESETS[0].id);
   const [creatorError, setCreatorError] = useState<string | null>(null);
   const [isMillChatOpen, setIsMillChatOpen] = useState(false);
   const [isBindingPlanet, setIsBindingPlanet] = useState(false);
   const [mintedDossier, setMintedDossier] = useState<PlanetSubmission | null>(null);
+  const [showGeneratedSoonPopup, setShowGeneratedSoonPopup] = useState(false);
+
+  // Escape-to-close & scroll lock for "Your Planet will be generated soon" confirmation pop-up
+  useEffect(() => {
+    if (!showGeneratedSoonPopup || typeof document === 'undefined') return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowGeneratedSoonPopup(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [showGeneratedSoonPopup]);
 
   const selectedBiome = useMemo(
     () => BIOME_PRESETS.find((b) => b.id === selectedBiomeId) || BIOME_PRESETS[0],
@@ -375,7 +407,12 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
     if (!verification) {
       return 'loading';
     }
-    if (!verification.has_verified_comic_purchase) {
+    const hasEntitlement = Boolean(
+      verification.has_verified_comic_purchase ||
+        verification.early_access_granted ||
+        verification.has_entitlement
+    );
+    if (!hasEntitlement) {
       return 'locked';
     }
     if (verification.planet_claimed && !mintedDossier) {
@@ -417,7 +454,11 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
           soundManager.playError();
         } else {
           soundManager.playUnlockChime();
-          setAuthFormNotice('Signed in — verifying your physical Bingäa comic order...');
+          setAuthFormNotice(
+            isEarlyAccessOpen
+              ? 'Signed in — unlocking your free Early-Access planet slot...'
+              : 'Signed in — verifying your physical Bingäa comic order...'
+          );
         }
       } else if (authTab === 'signup') {
         const res = await signUpWithEmail(emailInput, passwordInput, firstName, lastName);
@@ -426,7 +467,11 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
           soundManager.playError();
         } else {
           soundManager.playUnlockChime();
-          setAuthFormNotice('Account created — checking your comic purchase status...');
+          setAuthFormNotice(
+            isEarlyAccessOpen
+              ? 'Account created — unlocking your free Early-Access planet creator...'
+              : 'Account created — checking your comic purchase status...'
+          );
         }
       } else {
         const res = await resetPasswordForEmail(emailInput);
@@ -479,14 +524,21 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
         return;
       }
       try {
-        sessionStorage.setItem(
-          'akinoya_mill_handover',
-          JSON.stringify({
-            planetName: trimmedName,
-            biome: selectedBiome.label,
-            coordinates: computeSectorCoords(trimmedName),
-          })
-        );
+        const handoverPayload = JSON.stringify({
+          planetName: trimmedName,
+          biome: selectedBiome.label,
+          coordinates: computeSectorCoords(trimmedName),
+          email: activeEmail || '',
+        });
+        sessionStorage.setItem('akinoya_mill_handover', handoverPayload);
+        sessionStorage.setItem('akinoya_worldbuild_handover', handoverPayload);
+      } catch {
+        // Safe fallback
+      }
+    } else {
+      try {
+        sessionStorage.removeItem('akinoya_mill_handover');
+        sessionStorage.removeItem('akinoya_worldbuild_handover');
       } catch {
         // Safe fallback
       }
@@ -636,7 +688,13 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
         );
       }
 
+      try {
+        sessionStorage.removeItem('akinoya_mill_handover');
+        sessionStorage.removeItem('akinoya_worldbuild_handover');
+      } catch {}
+
       setMintedDossier(newDossier);
+      setShowGeneratedSoonPopup(true);
       soundManager.playUnlockChime();
     } catch (err: any) {
       setCreatorError(err?.message || 'Unexpected error while binding planet.');
@@ -673,6 +731,9 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
             <div className="flex items-center gap-2 text-[11px] font-mono text-amber-300 font-bold uppercase tracking-wider shrink-0">
               <Sliders className="w-3.5 h-3.5 text-amber-400 shrink-0" />
               <span>Owner Self-Test Mode</span>
+              <span className="px-2 py-0.5 rounded-full bg-emerald-950/90 border border-emerald-400/45 text-emerald-300 text-[9.5px] font-bold">
+                {isEarlyAccessOpen ? 'Early Access Open' : 'Strict Comic Gate'}
+              </span>
               <span className="text-white/40 hidden md:inline">({activeEmail})</span>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -826,35 +887,57 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                 <Loader2 className="w-7 h-7 text-cyan-300 animate-spin" />
               </div>
               <h1 className="text-xl sm:text-2xl font-display font-extrabold text-white">
-                Verifying Physical Comic Ownership
+                {isEarlyAccessOpen ? 'Activating Your Planet Creator' : 'Verifying Physical Comic Ownership'}
               </h1>
               <p className="text-sm text-white/70 font-sans leading-relaxed">
-                Checking your account ({activeEmail || 'session'}) against confirmed physical <em>Bingäa</em> comic orders...
+                {isEarlyAccessOpen ? (
+                  <>
+                    Linking your account ({activeEmail || 'session'}) and unlocking your free Early-Access planet slot...
+                  </>
+                ) : (
+                  <>
+                    Checking your account ({activeEmail || 'session'}) against confirmed physical <em>Bingäa</em> comic orders...
+                  </>
+                )}
               </p>
             </div>
           )}
 
-          {/* STEP 1: LOGGED OUT — INLINE SIGN IN / JOIN FORM */}
+          {/* STEP 1: LOGGED OUT — INLINE CREATE ACCOUNT / SIGN IN FORM */}
           {effectiveState === 'logged_out' && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 sm:gap-8 lg:gap-10 xl:gap-12 items-center">
               {/* Left Narrative Column */}
               <div className="lg:col-span-6 space-y-5 text-left">
-                <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-cyan-950/75 border border-cyan-400/35 shadow-[0_0_20px_rgba(34,211,238,0.12)] text-cyan-200 font-mono text-[10.5px] sm:text-[11px] font-bold uppercase tracking-[0.1em]">
+                <span className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-1.5 rounded-full bg-cyan-950/75 border border-cyan-400/35 shadow-[0_0_20px_rgba(34,211,238,0.12)] text-cyan-200 font-mono text-[9.5px] sm:text-[11px] font-bold uppercase tracking-[0.06em] sm:tracking-[0.1em] whitespace-nowrap">
                   <QrCode className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
-                  <span>Physical Bingäa Comic · Final Page QR</span>
+                  <span>
+                    {isEarlyAccessOpen
+                      ? 'Early Access Open · Free Until Jan 9, 2027'
+                      : 'Physical Bingäa Comic · Final Page QR'}
+                  </span>
                 </span>
 
                 <div className="space-y-3.5">
                   <h1 className="text-[26px] xs:text-[29px] sm:text-4xl lg:text-[42px] font-display font-black text-white leading-[1.12] tracking-tight">
-                    Sign in to unlock your{' '}
+                    {isEarlyAccessOpen ? 'Create your account to unlock your ' : 'Sign in to unlock your '}
                     <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-sky-200 to-amber-300">
                       Äkinoya Planet Creator
                     </span>
                   </h1>
 
                   <p className="text-sm sm:text-[15.5px] text-white/78 font-sans leading-[1.68] max-w-[540px]">
-                    You scanned the exclusive QR code on the final page of the physical{' '}
-                    <strong className="text-white font-semibold">Bingäa</strong> graphic novel. Sign in with the account you used to purchase your comic to verify ownership and synthesize your custom world.
+                    {isEarlyAccessOpen ? (
+                      <>
+                        You opened the exclusive <strong className="text-white font-semibold">Bingäa</strong> QR Synthesis Gate. Create a free Sillow Mill profile (or sign in) before{' '}
+                        <strong className="text-cyan-200 font-semibold">{QR_EARLY_ACCESS_CUTOFF_LABEL}</strong> to immediately unlock{' '}
+                        <strong className="text-amber-200 font-semibold">1 free custom planet creation</strong> — no book code or payment required.
+                      </>
+                    ) : (
+                      <>
+                        You scanned the exclusive QR code on the final page of the physical{' '}
+                        <strong className="text-white font-semibold">Bingäa</strong> graphic novel. Sign in with the account you used to purchase your comic to verify ownership and synthesize your custom world.
+                      </>
+                    )}
                   </p>
                 </div>
 
@@ -870,11 +953,13 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                         <ShieldCheck className="w-4 h-4 shrink-0" />
                       </div>
                       <h2 className="text-cyan-200 font-mono text-xs font-bold tracking-wide leading-snug">
-                        Account-Verified Unlock
+                        {isEarlyAccessOpen ? 'Instant Free Unlock' : 'Account-Verified Unlock'}
                       </h2>
                     </div>
                     <p className="text-[12.5px] sm:text-[13px] text-white/70 font-sans leading-relaxed">
-                      Automatically matches your physical comic order to unlock 1 custom planet slot.
+                      {isEarlyAccessOpen
+                        ? 'Sign up or sign in to automatically receive 1 free Early-Access planet creation slot.'
+                        : 'Automatically matches your physical comic order to unlock 1 custom planet slot.'}
                     </p>
                   </div>
 
@@ -888,17 +973,19 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                         <BookOpen className="w-4 h-4 shrink-0" />
                       </div>
                       <h2 className="text-amber-200 font-mono text-xs font-bold tracking-wide leading-snug">
-                        Comic-Exclusive
+                        {isEarlyAccessOpen ? 'Bound to Your Profile' : 'Comic-Exclusive'}
                       </h2>
                     </div>
                     <p className="text-[12.5px] sm:text-[13px] text-white/70 font-sans leading-relaxed">
-                      Exclusively unlocked with the physical Bingäa comic — not sold separately.
+                      {isEarlyAccessOpen
+                        ? 'Your custom world, lore dossier, and coordinates are permanently linked to your email.'
+                        : 'Exclusively unlocked with the physical Bingäa comic — not sold separately.'}
                     </p>
                   </div>
                 </div>
               </div>
 
-              {/* Right Inline Sign In / Join Card */}
+              {/* Right Inline Sign Up / Sign In Card */}
               <div
                 className={`lg:col-span-6 rounded-3xl p-5 sm:p-7 lg:p-8 space-y-5 relative overflow-hidden ${cardSurfaceClass}`}
                 style={{ transform: 'translate3d(0,0,0)' }}
@@ -914,36 +1001,77 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
 
                 {/* Mode Switcher Tabs (min-h-[46px] touch targets) */}
                 <div className="relative grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-[#040712]/90 border border-white/12 shadow-inner">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAuthTab('signin');
-                      setAuthFormError(null);
-                      setAuthFormNotice(null);
-                    }}
-                    className={`min-h-[46px] rounded-xl font-mono text-xs sm:text-[13px] font-extrabold uppercase tracking-[0.12em] transition-all duration-150 active:scale-[0.98] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/80 ${
-                      authTab === 'signin'
-                        ? 'bg-gradient-to-r from-cyan-400 via-sky-300 to-cyan-300 text-slate-950 shadow-[0_0_20px_rgba(34,211,238,0.35)]'
-                        : 'text-white/65 hover:text-white hover:bg-white/[0.04]'
-                    }`}
-                  >
-                    Sign In
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAuthTab('signup');
-                      setAuthFormError(null);
-                      setAuthFormNotice(null);
-                    }}
-                    className={`min-h-[46px] rounded-xl font-mono text-xs sm:text-[13px] font-extrabold uppercase tracking-[0.12em] transition-all duration-150 active:scale-[0.98] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/80 ${
-                      authTab === 'signup'
-                        ? 'bg-gradient-to-r from-cyan-400 via-sky-300 to-cyan-300 text-slate-950 shadow-[0_0_20px_rgba(34,211,238,0.35)]'
-                        : 'text-white/65 hover:text-white hover:bg-white/[0.04]'
-                    }`}
-                  >
-                    Join
-                  </button>
+                  {isEarlyAccessOpen ? (
+                    <>
+                      <button
+                        type="button"
+                        data-qr-auth-tab="signup"
+                        onClick={() => {
+                          setAuthTab('signup');
+                          setAuthFormError(null);
+                          setAuthFormNotice(null);
+                        }}
+                        className={`min-h-[46px] rounded-xl font-mono text-xs sm:text-[13px] font-extrabold uppercase tracking-[0.12em] transition-all duration-150 active:scale-[0.98] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/80 ${
+                          authTab === 'signup'
+                            ? 'bg-gradient-to-r from-cyan-400 via-sky-300 to-cyan-300 text-slate-950 shadow-[0_0_20px_rgba(34,211,238,0.35)]'
+                            : 'text-white/65 hover:text-white hover:bg-white/[0.04]'
+                        }`}
+                      >
+                        Create Account
+                      </button>
+                      <button
+                        type="button"
+                        data-qr-auth-tab="signin"
+                        onClick={() => {
+                          setAuthTab('signin');
+                          setAuthFormError(null);
+                          setAuthFormNotice(null);
+                        }}
+                        className={`min-h-[46px] rounded-xl font-mono text-xs sm:text-[13px] font-extrabold uppercase tracking-[0.12em] transition-all duration-150 active:scale-[0.98] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/80 ${
+                          authTab === 'signin'
+                            ? 'bg-gradient-to-r from-cyan-400 via-sky-300 to-cyan-300 text-slate-950 shadow-[0_0_20px_rgba(34,211,238,0.35)]'
+                            : 'text-white/65 hover:text-white hover:bg-white/[0.04]'
+                        }`}
+                      >
+                        Sign In
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        data-qr-auth-tab="signin"
+                        onClick={() => {
+                          setAuthTab('signin');
+                          setAuthFormError(null);
+                          setAuthFormNotice(null);
+                        }}
+                        className={`min-h-[46px] rounded-xl font-mono text-xs sm:text-[13px] font-extrabold uppercase tracking-[0.12em] transition-all duration-150 active:scale-[0.98] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/80 ${
+                          authTab === 'signin'
+                            ? 'bg-gradient-to-r from-cyan-400 via-sky-300 to-cyan-300 text-slate-950 shadow-[0_0_20px_rgba(34,211,238,0.35)]'
+                            : 'text-white/65 hover:text-white hover:bg-white/[0.04]'
+                        }`}
+                      >
+                        Sign In
+                      </button>
+                      <button
+                        type="button"
+                        data-qr-auth-tab="signup"
+                        onClick={() => {
+                          setAuthTab('signup');
+                          setAuthFormError(null);
+                          setAuthFormNotice(null);
+                        }}
+                        className={`min-h-[46px] rounded-xl font-mono text-xs sm:text-[13px] font-extrabold uppercase tracking-[0.12em] transition-all duration-150 active:scale-[0.98] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/80 ${
+                          authTab === 'signup'
+                            ? 'bg-gradient-to-r from-cyan-400 via-sky-300 to-cyan-300 text-slate-950 shadow-[0_0_20px_rgba(34,211,238,0.35)]'
+                            : 'text-white/65 hover:text-white hover:bg-white/[0.04]'
+                        }`}
+                      >
+                        Join
+                      </button>
+                    </>
+                  )}
                 </div>
 
                 {/* Google OAuth Button */}
@@ -1022,7 +1150,7 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                   <div className="space-y-1.5">
                     <label htmlFor="qr-email" className="text-[11px] font-mono font-semibold uppercase tracking-[0.12em] text-white/78 flex items-center gap-1.5">
                       <Mail className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
-                      <span>Buyer Account Email</span>
+                      <span>{isEarlyAccessOpen ? 'Account Email' : 'Buyer Account Email'}</span>
                     </label>
                     <input
                       id="qr-email"
@@ -1108,9 +1236,13 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                       <>
                         <span>
                           {authTab === 'signin'
-                            ? 'Sign In & Verify Comic'
+                            ? isEarlyAccessOpen
+                              ? 'Sign In & Unlock Planet Creator'
+                              : 'Sign In & Verify Comic'
                             : authTab === 'signup'
-                            ? 'Join & Verify Comic'
+                            ? isEarlyAccessOpen
+                              ? 'Create Free Account & Unlock'
+                              : 'Join & Verify Comic'
                             : 'Send Password Reset Link'}
                         </span>
                         <ArrowRight className="w-4 h-4 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5" />
@@ -1255,13 +1387,21 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
 
               <div className="space-y-2">
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-950/80 border border-emerald-400/40 text-emerald-300 font-mono text-[11px] font-bold uppercase tracking-wider">
-                  <span>Comic Verified · Planet Bound</span>
+                  <span>
+                    {verification?.has_verified_comic_purchase
+                      ? 'Comic Verified · Planet Bound'
+                      : 'Early Access · Planet Bound'}
+                  </span>
                 </span>
                 <h1 className="text-2xl sm:text-3xl font-display font-black text-white">
                   Your Planet Is Bound to Your Account
                 </h1>
                 <p className="text-sm sm:text-base text-white/75 font-sans leading-relaxed max-w-lg mx-auto">
-                  Your physical <em>Bingäa</em> comic planet slot has already been claimed
+                  {verification?.has_verified_comic_purchase ? (
+                    <>Your physical <em>Bingäa</em> comic planet slot has already been claimed</>
+                  ) : (
+                    <>Your free Early-Access planet slot has already been claimed</>
+                  )}
                   {verification?.existing_planet?.planetName ? (
                     <>
                       {' '}for <strong className="text-cyan-300">{verification.existing_planet.planetName}</strong>
@@ -1310,12 +1450,26 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                       <span>
                         {isAdminAccount && adminOverride === 'verified'
                           ? 'Admin Preview · Planet Synthesized'
-                          : 'Verified Comic Owner · Planet Bound'}
+                          : verification?.has_verified_comic_purchase
+                          ? 'Verified Comic Owner · Planet Bound'
+                          : 'Early Access · Planet Bound'}
                       </span>
                     </span>
                     <span className="text-xs font-mono text-cyan-300 font-bold">
                       {mintedDossier.sectorId}
                     </span>
+                  </div>
+
+                  <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-950/75 via-cyan-950/65 to-emerald-950/75 border border-emerald-400/45 flex items-start gap-3 text-left">
+                    <Sparkles className="w-5 h-5 text-amber-300 shrink-0 mt-0.5" />
+                    <div className="space-y-1 min-w-0">
+                      <div className="text-sm sm:text-base font-display font-extrabold text-white">
+                        Your Planet will be generated soon
+                      </div>
+                      <p className="text-xs sm:text-sm text-white/80 font-sans leading-relaxed">
+                        {PRELAUNCH_MESSAGE}
+                      </p>
+                    </div>
                   </div>
 
                   <div className="space-y-2">
@@ -1373,7 +1527,11 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-950/85 border border-emerald-400/50 text-emerald-300 font-mono text-[11px] font-bold uppercase tracking-wider">
                         <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                        <span>Physical Bingäa Comic Verified</span>
+                        <span>
+                          {verification?.has_verified_comic_purchase
+                            ? 'Physical Bingäa Comic Verified'
+                            : 'Early Access Active · Free Planet Slot'}
+                        </span>
                       </span>
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-cyan-950/80 border border-cyan-400/40 text-cyan-300 font-mono text-[10.5px] font-bold uppercase">
                         1 Planet Slot Ready
@@ -1388,7 +1546,13 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                     </h1>
 
                     <p className="text-sm sm:text-base text-white/75 font-sans leading-relaxed">
-                      Welcome, <strong className="text-white">{userDisplayName}</strong>. Your physical <em>Bingäa</em> comic ownership is confirmed. Name your sector below and launch <strong>Mill</strong> to synthesize and permanently bind your personal planet to your account.
+                      Welcome, <strong className="text-white">{userDisplayName}</strong>.{' '}
+                      {verification?.has_verified_comic_purchase ? (
+                        <>Your physical <em>Bingäa</em> comic ownership is confirmed.</>
+                      ) : (
+                        <>Your free Early-Access planet slot is unlocked via the <em>Bingäa</em> QR Gate.</>
+                      )}{' '}
+                      Name your sector below and launch <strong>Mill</strong> to synthesize and permanently bind your personal planet to your account.
                     </p>
 
                     <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 flex items-center gap-3.5">
@@ -1517,6 +1681,111 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
           onClose={() => setIsMillChatOpen(false)}
         />
       )}
+
+      {/* Post-Synthesis Confirmation Pop-Up ("Your Planet will be generated soon") */}
+      {typeof document !== 'undefined' &&
+        showGeneratedSoonPopup &&
+        mintedDossier &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="planet-generated-soon-title"
+            data-planet-generated-popup="true"
+            style={{ zIndex: 150000 }}
+            onClick={() => setShowGeneratedSoonPopup(false)}
+            className="fixed inset-0 z-[150000] flex items-center justify-center p-4 bg-black/85 backdrop-blur-md"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{ transform: 'translate3d(0,0,0)' }}
+              className="relative w-full max-w-lg max-h-[90dvh] overflow-y-auto overflow-x-hidden rounded-3xl bg-gradient-to-b from-[#0a1628] via-[#060c19] to-[#04070f] border border-emerald-400/50 shadow-[0_24px_80px_rgba(0,0,0,0.95),0_0_50px_rgba(16,185,129,0.22)] p-6 sm:p-7 text-center space-y-5 text-white box-border"
+            >
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 overflow-hidden rounded-3xl pointer-events-none"
+              >
+                <div className="absolute inset-x-10 top-0 h-[2px] bg-gradient-to-r from-transparent via-emerald-400 via-cyan-300 to-transparent rounded-full" />
+                <div className="absolute -top-24 -right-24 w-56 h-56 rounded-full bg-emerald-500/15 blur-3xl" />
+                <div className="absolute -bottom-24 -left-24 w-56 h-56 rounded-full bg-cyan-500/12 blur-3xl" />
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowGeneratedSoonPopup(false)}
+                aria-label="Close confirmation pop-up"
+                className="absolute top-3.5 right-3.5 z-20 min-w-[44px] min-h-[44px] w-11 h-11 rounded-xl bg-white/8 hover:bg-white/15 border border-white/15 hover:border-emerald-400/50 text-white/80 hover:text-white flex items-center justify-center transition-colors cursor-pointer touch-manipulation"
+              >
+                <X className="w-5 h-5" />
+              </button>
+
+              <div className="relative z-10 space-y-4">
+                <div className="w-16 h-16 mx-auto rounded-2xl bg-emerald-950/90 border-2 border-emerald-400/55 flex items-center justify-center shadow-[0_0_28px_rgba(16,185,129,0.3)]">
+                  <CheckCircle2 className="w-8 h-8 text-emerald-300" />
+                </div>
+
+                <div className="space-y-2">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-950/85 border border-emerald-400/45 text-emerald-300 font-mono text-[10.5px] font-extrabold uppercase tracking-wider">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                    <span>Planet Bound · Queued for Generation</span>
+                  </span>
+
+                  <h2
+                    id="planet-generated-soon-title"
+                    className="text-2xl sm:text-3xl font-display font-black text-white leading-tight"
+                  >
+                    Your Planet will be generated soon
+                  </h2>
+                </div>
+
+                <div className="rounded-2xl bg-black/50 border border-cyan-400/25 p-4 text-left space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
+                    <span className="text-cyan-300 font-bold uppercase tracking-wider">Registered World</span>
+                    <span className="text-white/60">{mintedDossier.sectorId}</span>
+                  </div>
+                  <div className="text-base sm:text-lg font-display font-black text-white">
+                    {mintedDossier.planetName}
+                  </div>
+                  <div className="text-xs font-mono text-white/60 break-all">
+                    Linked to: <span className="text-cyan-200">{activeEmail || mintedDossier.authorEmail || userDisplayName}</span>
+                  </div>
+                </div>
+
+                <p className="text-xs sm:text-sm text-white/80 font-sans leading-relaxed">
+                  {PRELAUNCH_MESSAGE}
+                </p>
+
+                <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowGeneratedSoonPopup(false)}
+                    className="flex-1 min-h-[48px] px-5 py-3 rounded-xl bg-gradient-to-r from-cyan-400 to-sky-400 hover:from-cyan-300 hover:to-sky-300 text-black font-mono font-extrabold text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98]"
+                  >
+                    <Sparkles className="w-4 h-4 shrink-0" />
+                    <span>View My Planet Dossier</span>
+                  </button>
+                  <a
+                    href="/#my-world"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      try {
+                        localStorage.setItem('akinoya_public_unlocked', 'true');
+                        sessionStorage.setItem('akinoya_public_unlocked', 'true');
+                        sessionStorage.setItem('akinoya_portal_active_tab', 'my-world');
+                      } catch {}
+                      window.location.href = '/#my-world';
+                    }}
+                    className="min-h-[48px] px-5 py-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-white font-mono font-bold text-xs uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <Globe2 className="w-4 h-4 shrink-0" />
+                    <span>My World</span>
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

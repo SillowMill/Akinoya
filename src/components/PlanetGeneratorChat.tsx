@@ -73,7 +73,9 @@ export function parsePlanetNameAndVision(input: string): { planetName: string; v
 export function getHandoverData(): { planetName: string; biome: string; email?: string } | null {
   if (typeof window === 'undefined') return null;
   try {
-    const raw = sessionStorage.getItem('akinoya_worldbuild_handover');
+    const raw =
+      sessionStorage.getItem('akinoya_mill_handover') ||
+      sessionStorage.getItem('akinoya_worldbuild_handover');
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed?.planetName && parsed.planetName.trim().length > 1) {
@@ -465,7 +467,7 @@ export const PlanetGeneratorChat: React.FC<PlanetGeneratorChatProps> = ({
         const finalMsg: ChatMessage = {
           id: `mill-done-${Date.now()}`,
           sender: 'mill',
-          text: `Your world is synthesized! All 5 Worldbuilding Protocol answers recorded for ${completeAnswers.planetName}.\n\nYour planetary specs are being bound to your verified physical Bingäa comic account and queued for the Galaxy Navigator.\n\nSynthesizing your planetary lore dossier and registered archive...`,
+          text: `Your world is synthesized! All 5 Worldbuilding Protocol answers recorded for ${completeAnswers.planetName}.\n\nYour planetary specs are being bound to your Sillow Mill account and queued for the Galaxy Navigator.\n\nSynthesizing your planetary lore dossier and registered archive...`,
           timestamp: 'Just now',
         };
         setMessages((prev) => [...prev, finalMsg]);

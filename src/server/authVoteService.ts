@@ -618,9 +618,15 @@ export function markUserVerifiedComicPurchase(email: string, orderId?: string): 
 }
 
 /**
- * Marks a user's physical comic planet slot as claimed and binds the planet name.
+ * Marks a user's planet slot as claimed and binds the planet name.
+ * Pass `isVerifiedComicPurchase = false` for Open Early-Access claims so strict
+ * post-launch comic ownership tracking remains accurate.
  */
-export function markUserPlanetClaimed(email: string, planetName: string): boolean {
+export function markUserPlanetClaimed(
+  email: string,
+  planetName: string,
+  isVerifiedComicPurchase: boolean = true
+): boolean {
   const cleanEmail = (email || '').trim().toLowerCase();
   if (!cleanEmail) return false;
 
@@ -631,6 +637,9 @@ export function markUserPlanetClaimed(email: string, planetName: string): boolea
   if (user) {
     user.planetClaimed = true;
     user.claimedSector = planetName || user.claimedSector || null;
+    if (isVerifiedComicPurchase) {
+      user.hasVerifiedComicPurchase = true;
+    }
     user.updatedAt = now;
     _userStore.users[cleanEmail] = user;
     saveUsersStore(_userStore);
@@ -654,7 +663,7 @@ export function markUserPlanetClaimed(email: string, planetName: string): boolea
     subscriptionStatus: 'inactive',
     isPioneer: true,
     pioneerBadge: '[PIONEER-2027]',
-    hasVerifiedComicPurchase: true,
+    hasVerifiedComicPurchase: isVerifiedComicPurchase,
     planetClaimed: true,
     claimedSector: planetName || null,
     createdAt: now,

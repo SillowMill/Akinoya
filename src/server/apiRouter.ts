@@ -6,6 +6,10 @@ import {
   PRELAUNCH_MESSAGE,
 } from './falKillSwitch';
 import {
+  isQrOpenEarlyAccessActive,
+  QR_EARLY_ACCESS_CUTOFF_ISO,
+} from '../config/qrEarlyAccess';
+import {
   getStripe,
   createComicCheckoutSession,
   processCompletedCheckout,
@@ -1572,6 +1576,10 @@ async function resolveQrGateVerification(req: Request): Promise<{
   user_id: string | null;
   email: string | null;
   has_verified_comic_purchase: boolean;
+  open_early_access_active: boolean;
+  early_access_granted: boolean;
+  early_access_cutoff_iso: string;
+  has_entitlement: boolean;
   planet_claimed: boolean;
   can_create_planet: boolean;
   is_admin: boolean;
@@ -1579,6 +1587,7 @@ async function resolveQrGateVerification(req: Request): Promise<{
   existing_planet: any | null;
   verification_sources: string[];
 }> {
+  const openEarlyAccessActive = isQrOpenEarlyAccessActive();
   const rawAuthHeader = String(req.headers.authorization || '').trim();
   const bearerToken = rawAuthHeader.toLowerCase().startsWith('bearer ')
     ? rawAuthHeader.slice(7).trim()
@@ -1615,6 +1624,10 @@ async function resolveQrGateVerification(req: Request): Promise<{
       user_id: null,
       email: null,
       has_verified_comic_purchase: false,
+      open_early_access_active: openEarlyAccessActive,
+      early_access_granted: false,
+      early_access_cutoff_iso: QR_EARLY_ACCESS_CUTOFF_ISO,
+      has_entitlement: false,
       planet_claimed: false,
       can_create_planet: false,
       is_admin: false,
@@ -1735,14 +1748,23 @@ async function resolveQrGateVerification(req: Request): Promise<{
   }
 
   const isAdmin = Boolean(isOwnerAdminEmail(email) || roleFromProfile === 'CREATOR');
+  const earlyAccessGranted = openEarlyAccessActive;
+  const hasEntitlement = Boolean(hasVerifiedComicPurchase || earlyAccessGranted);
+  if (earlyAccessGranted && !hasVerifiedComicPurchase) {
+    sources.push('qr_open_early_access');
+  }
 
   return {
     authenticated: true,
     user_id: userId,
     email,
     has_verified_comic_purchase: hasVerifiedComicPurchase,
+    open_early_access_active: openEarlyAccessActive,
+    early_access_granted: earlyAccessGranted,
+    early_access_cutoff_iso: QR_EARLY_ACCESS_CUTOFF_ISO,
+    has_entitlement: hasEntitlement,
     planet_claimed: planetClaimed,
-    can_create_planet: hasVerifiedComicPurchase && !planetClaimed,
+    can_create_planet: hasEntitlement && !planetClaimed,
     is_admin: isAdmin,
     comic_order_id: comicOrderId,
     existing_planet: existingPlanet,
@@ -1760,10 +1782,14 @@ apiRouter.all(['/qr-synthesis-gate/verify', '/qr-synthesis-gate/status'], async 
       success: false,
       authenticated: false,
       has_verified_comic_purchase: false,
+      open_early_access_active: isQrOpenEarlyAccessActive(),
+      early_access_granted: false,
+      early_access_cutoff_iso: QR_EARLY_ACCESS_CUTOFF_ISO,
+      has_entitlement: false,
       planet_claimed: false,
       can_create_planet: false,
       is_admin: false,
-      error: err?.message || 'Unable to verify comic purchase right now.',
+      error: err?.message || 'Unable to verify gate access right now.',
     });
   }
 });
@@ -1772,6 +1798,8 @@ apiRouter.post('/qr-synthesis-gate/claim', async (req: Request, res: Response): 
   try {
     const status = await resolveQrGateVerification(req);
     const isAdminPreview = Boolean(req.body?.adminPreview && status.is_admin);
+    const hasEntitlement = Boolean(status.has_verified_comic_purchase || status.early_access_granted);
+    const isEarlyAccessClaim = Boolean(status.early_access_granted && !status.has_verified_comic_purchase);
 
     if (!status.authenticated) {
       res.status(401).json({
@@ -1782,7 +1810,7 @@ apiRouter.post('/qr-synthesis-gate/claim', async (req: Request, res: Response): 
     }
 
     if (!isAdminPreview) {
-      if (!status.has_verified_comic_purchase) {
+      if (!hasEntitlement) {
         res.status(403).json({
           success: false,
           code: 'COMIC_PURCHASE_REQUIRED',
@@ -1796,7 +1824,9 @@ apiRouter.post('/qr-synthesis-gate/claim', async (req: Request, res: Response): 
         res.status(409).json({
           success: false,
           code: 'PLANET_ALREADY_CLAIMED',
-          error: 'Your physical comic planet slot has already been claimed and bound to your account.',
+          error: isEarlyAccessClaim
+            ? 'Your free Early-Access planet slot has already been claimed and bound to your account.'
+            : 'Your physical comic planet slot has already been claimed and bound to your account.',
           existing_planet: status.existing_planet,
         });
         return;
@@ -1818,10 +1848,11 @@ apiRouter.post('/qr-synthesis-gate/claim', async (req: Request, res: Response): 
       authorEmail: status.email || submission.authorEmail,
       isVerifiedQueued: true,
       comicOrderId: status.comic_order_id || undefined,
+      claimSource: isEarlyAccessClaim ? 'qr_open_early_access' : 'verified_comic_purchase',
     });
 
     if (!isAdminPreview && status.email) {
-      markUserPlanetClaimed(status.email, submission.planetName);
+      markUserPlanetClaimed(status.email, submission.planetName, status.has_verified_comic_purchase);
       if (isSupabaseConfigured) {
         try {
           await supabase
@@ -1846,7 +1877,9 @@ apiRouter.post('/qr-synthesis-gate/claim', async (req: Request, res: Response): 
       worldName: submission.planetName,
       status: isAdminPreview
         ? 'Admin Self-Test Preview · QR Gate'
-        : 'Verified Physical Comic Owner · QR Gate',
+        : isEarlyAccessClaim
+          ? 'QR Early-Access Free Claim (Pre-Jan 9, 2027) · QR Gate'
+          : 'Verified Physical Comic Owner · QR Gate',
     }).catch((sheetErr) => {
       console.warn('[API QR Gate Claim] Sheet sync notice:', sheetErr);
     });
@@ -1854,9 +1887,10 @@ apiRouter.post('/qr-synthesis-gate/claim', async (req: Request, res: Response): 
     res.status(200).json({
       success: saveRes.success,
       planet_claimed: !isAdminPreview,
+      early_access_claim: isEarlyAccessClaim,
       admin_preview: isAdminPreview,
       submission: saveRes.submission || submission,
-      message: 'Your planet has been bound to your account and queued for the Galaxy Navigator.',
+      message: 'Your Planet will be generated soon. Your specs are bound to your account and queued for the Galaxy Navigator.',
     });
   } catch (err: any) {
     console.error('[API QR Gate Claim] Error:', err);
