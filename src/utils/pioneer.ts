@@ -446,14 +446,11 @@ export const getPioneerMasterVideoUrl = (
   const author = (planet.authorName || '').toLowerCase();
   const username = (planet.authorUsername || '').toLowerCase();
 
-  // #1 Ämlemi (Odi S.)
+  // #1 Ämlemi (Odi S.) — match strictly by official Ämlemi planet id/name so custom worlds never inherit Ämlemi's video
   if (
     id === 'planet-amlemi-genesis-01' ||
     name === 'ämlemi' ||
-    name === 'amlemi' ||
-    author.includes('odi') ||
-    username.includes('odi') ||
-    isFoundingPioneerPlanet(planet)
+    name === 'amlemi'
   ) {
     return useMasterOverlay ? '/assets/videos/amlemi_trailer_master.mp4' : '/assets/videos/amlemi_trailer.mp4';
   }
@@ -461,9 +458,7 @@ export const getPioneerMasterVideoUrl = (
   // #2 Felix (Esther P.)
   if (
     id === 'planet-felix-test-01' ||
-    name === 'felix' ||
-    author.includes('esther') ||
-    username.includes('esther')
+    name === 'felix'
   ) {
     return useMasterOverlay ? '/assets/videos/felix_trailer_master.mp4' : '/assets/videos/felix_trailer.mp4';
   }

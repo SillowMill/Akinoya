@@ -365,21 +365,6 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
   // Dynamic Val.ai / Fal.ai Video Pipeline check & automatic promotion
   const dynamicVideo = useDynamicWorldVideo(dossier);
 
-  // Prewarm FastStart MP4 trailer blob for 0ms instantaneous saving/sharing to iOS Photos & Desktop
-  useEffect(() => {
-    if (dossier) {
-      const activeVideoUrl =
-        getPioneerMasterVideoUrl(dossier) ||
-        dynamicVideo.videoUrl ||
-        dossier.videoUrl ||
-        dossier.renders?.videoUrl ||
-        dossier.renders?.video_url;
-      if (activeVideoUrl) {
-        prewarmTrailerFastStartBlob(activeVideoUrl, dossier);
-      }
-    }
-  }, [dossier, dynamicVideo.videoUrl]);
-
   const photoCards = useMemo(() => getPlanetPhotoCards(dossier), [dossier]);
   const meta = useMemo(
     () => deriveWorldVerificationMeta(dossier, editionRank),
@@ -392,15 +377,49 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
     () => hasWorldSynthesisPass(user, profile, role, isVip),
     [user, profile, role, isVip]
   );
-  const isPendingActivation = useMemo(() => {
-    if (isSimulationMode) return false;
-    if (isLive) return false;
-    const hasGeneratedVideo = Boolean(
-      dynamicVideo.videoUrl || dossier?.videoUrl || dossier?.renders?.videoUrl || dossier?.renders?.video_url
-    );
-    if (hasGeneratedVideo) return false;
+
+  // Authoritative check: does this specific planet have its OWN actually generated video (never a fallback/other planet's MP4)?
+  const hasOwnGeneratedWorldVideo = useMemo(() => {
+    if (isLive) return true;
+    const rawUrl = String(
+      dossier?.videoUrl ||
+        dossier?.renders?.videoUrl ||
+        dossier?.renders?.video_url ||
+        dynamicVideo.videoUrl ||
+        ''
+    ).trim();
+    if (!rawUrl) return false;
+    const lower = rawUrl.toLowerCase();
+    // Strictly block any static Pioneer / foreign planet fallback video (e.g. Ämlemi, Felix, etc.)
+    if (
+      lower.includes('amlemi_trailer') ||
+      lower.includes('felix_trailer') ||
+      lower.includes('ankrau_trailer') ||
+      lower.includes('florium_trailer') ||
+      lower.includes('sepplon_trailer') ||
+      lower.startsWith('/assets/videos/')
+    ) {
+      return false;
+    }
     return true;
-  }, [isSimulationMode, isLive, dynamicVideo.videoUrl, dossier]);
+  }, [isLive, dossier, dynamicVideo.videoUrl]);
+
+  // Prewarm FastStart MP4 trailer blob ONLY when this planet has its own verified video
+  useEffect(() => {
+    if (dossier && hasOwnGeneratedWorldVideo) {
+      const activeVideoUrl =
+        getPioneerMasterVideoUrl(dossier) ||
+        dynamicVideo.videoUrl ||
+        dossier.videoUrl ||
+        dossier.renders?.videoUrl ||
+        dossier.renders?.video_url;
+      if (activeVideoUrl) {
+        prewarmTrailerFastStartBlob(activeVideoUrl, dossier);
+      }
+    }
+  }, [dossier, dynamicVideo.videoUrl, hasOwnGeneratedWorldVideo]);
+
+  const isPendingActivation = !hasOwnGeneratedWorldVideo;
   const isVerifiedQueued = useMemo(() => {
     if (isSimulationMode) return false;
     if (isLive) return false;
@@ -608,8 +627,18 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
     }
   };
 
-  // Download 9:16 MP4 Trailer
+  // Download 9:16 MP4 Trailer (strictly disabled for worlds without their own generated video)
   const handleDownloadTrailerMp4 = async () => {
+    if (!hasOwnGeneratedWorldVideo) return;
+    const activeVideoUrl =
+      (isLive || isSimulationMode ? getPioneerMasterVideoUrl(dossier) : null) ||
+      dynamicVideo.videoUrl ||
+      dossier.videoUrl ||
+      dossier.renders?.videoUrl ||
+      dossier.renders?.video_url ||
+      '';
+    if (!activeVideoUrl) return;
+
     soundManager.playTone(740, 0.07);
     setIsExportingTrailer(true);
     const safeName = (dossier.planetName || 'akinoya-world').toLowerCase().replace(/[^a-z0-9-_]/g, '-');
@@ -619,14 +648,6 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
     const shareText = `Verified Genesis World: ${dossier.planetName || 'Ämlemi'}`;
 
     try {
-      const activeVideoUrl =
-        getPioneerMasterVideoUrl(dossier) ||
-        dynamicVideo.videoUrl ||
-        dossier.videoUrl ||
-        dossier.renders?.videoUrl ||
-        dossier.renders?.video_url ||
-        '/assets/videos/amlemi_trailer.mp4';
-
       await downloadOrShareVideoDirect(activeVideoUrl, filename, shareTitle, shareText, dossier, editionRank);
     } finally {
       setIsExportingTrailer(false);
@@ -1211,48 +1232,67 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                     }}
                     className="video-stage-container video-player-gpu relative w-full aspect-[9/16] rounded-[26px] overflow-hidden bg-[#030712] border-2 border-cyan-400/60 shadow-[0_25px_70px_rgba(0,0,0,0.9),0_0_35px_rgba(6,182,212,0.25)] flex flex-col justify-between select-none group md:hover:border-cyan-300 md:hover:shadow-[0_25px_80px_rgba(6,182,212,0.4)] md:transition-all touch-pan-y-lock"
                   >
-                    <LiveStoryTrailerViewport
-                      dossier={dossier}
-                      meta={meta}
-                      photoCards={photoCards}
-                      activeVideoUrl={dynamicVideo.videoUrl}
-                      isMuted={isMuted}
-                      onToggleAudio={toggleAudio}
-                      isPlaying={isPlayingVideo}
-                      onTogglePlay={toggleVideoPlayback}
-                      onPlaybackStateChange={setIsPlayingVideo}
-                      onVideoElementReady={(el) => {
-                        videoElementRef.current = el;
-                      }}
-                    />
-
-                    {/* Live Jan 9, 2027 Launch Countdown Overlay on Vertical 9:16 Card */}
-                    {isPendingActivation && (
+                    {hasOwnGeneratedWorldVideo ? (
+                      <LiveStoryTrailerViewport
+                        dossier={dossier}
+                        meta={meta}
+                        photoCards={photoCards}
+                        activeVideoUrl={dynamicVideo.videoUrl}
+                        isMuted={isMuted}
+                        onToggleAudio={toggleAudio}
+                        isPlaying={isPlayingVideo}
+                        onTogglePlay={toggleVideoPlayback}
+                        onPlaybackStateChange={setIsPlayingVideo}
+                        onVideoElementReady={(el) => {
+                          videoElementRef.current = el;
+                        }}
+                      />
+                    ) : (
+                      /* Sleek Black 9:16 Overlay (Zero Foreign/Fallback Planet Video) */
                       <div
                         data-world-countdown-overlay="true"
-                        className="absolute inset-0 z-20 flex flex-col items-center justify-between p-5 bg-gradient-to-b from-[#040915]/92 via-[#050c1d]/88 to-[#030712]/96 backdrop-blur-[6px] text-center border-2 border-cyan-400/50 shadow-inner"
+                        className="relative w-full h-full flex flex-col items-center justify-between p-5 sm:p-6 bg-[#02040a] text-center overflow-hidden"
                       >
-                        <div className="flex flex-col items-center gap-2 pt-3">
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-300/60 text-amber-200 text-[10px] font-mono font-extrabold tracking-wider uppercase shadow-[0_0_12px_rgba(245,158,11,0.25)]">
+                        {/* Subtle dimmed ambient backdrop (no foreign planet MP4) */}
+                        {photoCards[0]?.url && (
+                          <img
+                            src={photoCards[0].url}
+                            alt=""
+                            aria-hidden="true"
+                            className="absolute inset-0 w-full h-full object-cover opacity-[0.14] blur-[3px] scale-105 pointer-events-none select-none"
+                          />
+                        )}
+                        <div className="absolute inset-0 bg-gradient-to-b from-black/92 via-black/88 to-black/95 pointer-events-none" />
+                        <div className="absolute inset-x-8 top-0 h-[2px] bg-gradient-to-r from-transparent via-cyan-400/70 to-transparent pointer-events-none" />
+
+                        <div className="relative z-10 flex flex-col items-center gap-2.5 pt-3">
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.06] border border-cyan-400/40 text-cyan-200 text-[10.5px] font-mono font-bold tracking-wider uppercase">
                             <span className="w-1.5 h-1.5 rounded-full bg-amber-300 animate-pulse" />
-                            <span>Pending Generation — Post-Jan 9 Release</span>
+                            <span>{worldNameDisplay} · Vault Secured</span>
                           </span>
-                          <h4 className="text-lg sm:text-xl font-display font-black text-white tracking-wide drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]">
-                            Your world is synthesized!
+                          <h4 className="text-2xl sm:text-[26px] font-display font-black text-white leading-tight tracking-wide pt-1">
+                            Your world is synthesized
                           </h4>
                         </div>
 
-                        <div className="w-full my-auto space-y-4 px-1">
+                        <div className="relative z-10 w-full my-auto space-y-5 px-1">
+                          <div className="space-y-2">
+                            <div className="inline-flex items-center justify-center gap-2 text-base sm:text-lg font-display font-extrabold text-cyan-300">
+                              <Mail className="w-5 h-5 text-cyan-300 shrink-0" />
+                              <span>You will be notified by email</span>
+                            </div>
+                            <p className="text-xs sm:text-sm text-white/80 font-sans leading-relaxed">
+                              After <strong className="text-amber-300">January 9, 2027</strong> your world will go live — you will be notified by email as soon as your world is ready.
+                            </p>
+                          </div>
+
                           <ReleaseCountdown variant="card" />
-                          <p className="text-xs sm:text-[12.5px] text-white/90 font-sans leading-relaxed font-medium">
-                            Your world is synthesized and bound to your account. After January 9, 2027 your world will go live — you will get notified by email as soon as your world is ready.
-                          </p>
                         </div>
 
-                        <div className="w-full pb-2">
-                          <div className="w-full py-3 px-3.5 rounded-xl bg-emerald-950/85 border border-emerald-400/50 text-emerald-300 font-mono text-[11px] font-bold flex items-center justify-center gap-2 shadow-[0_0_18px_rgba(16,185,129,0.2)]">
-                            <Mail className="w-3.5 h-3.5 shrink-0" />
-                            <span>You will get notified by email</span>
+                        <div className="relative z-10 w-full pb-2">
+                          <div className="w-full py-2.5 px-3.5 rounded-xl bg-white/[0.05] border border-white/15 text-white/70 font-mono text-[11px] font-semibold flex items-center justify-center gap-2">
+                            <Lock className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                            <span>Pending Generation — Post-Jan 9 Release</span>
                           </div>
                         </div>
                       </div>
@@ -1329,14 +1369,24 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                     </div>
                   </div>
 
-                  {/* Video Download Action Button or Launch Status / Explore in Galaxy */}
+                  {/* Video Download Action Button (Locked until own video is generated) */}
                   <div className="space-y-2.5 pt-1">
-                    {isPendingActivation ? (
+                    {!hasOwnGeneratedWorldVideo ? (
                       <div className="space-y-2.5">
-                        <div className="p-3.5 rounded-xl bg-cyan-950/45 border border-cyan-400/35 text-xs font-sans text-cyan-100/90 leading-relaxed flex items-start gap-2.5">
+                        <button
+                          type="button"
+                          disabled
+                          aria-disabled="true"
+                          data-trailer-download-locked="true"
+                          className="w-full px-5 py-3.5 rounded-xl bg-white/[0.06] border border-white/15 text-white/50 font-mono text-xs font-bold tracking-wide cursor-not-allowed flex items-center justify-center gap-2 min-h-[48px]"
+                        >
+                          <Lock className="w-4 h-4 text-amber-300/70 shrink-0" />
+                          <span>AVAILABLE AFTER GENERATION</span>
+                        </button>
+                        <div className="p-3.5 rounded-xl bg-black/70 border border-cyan-400/30 text-xs font-sans text-white/85 leading-relaxed flex items-start gap-2.5">
                           <Mail className="w-4 h-4 text-cyan-300 shrink-0 mt-0.5" />
                           <span>
-                            Your world is synthesized and bound to your account. After <strong className="text-amber-300">January 9, 2027</strong> your world will go live — you will get notified by email as soon as your world is ready.
+                            <strong className="text-white">Your world is synthesized.</strong> You will be notified by email as soon as your world is ready after <strong className="text-amber-300">January 9, 2027</strong>.
                           </span>
                         </div>
                         {onNavigateToGalaxy && (
@@ -1554,45 +1604,59 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                     }}
                     className="video-player-gpu relative w-full max-w-[340px] sm:max-w-[380px] aspect-[9/16] max-h-[68dvh] rounded-[24px] overflow-hidden bg-black border-2 border-cyan-400/60 shadow-[0_0_40px_rgba(6,182,212,0.3)] flex flex-col justify-between"
                   >
-                    <LiveStoryTrailerViewport
-                      dossier={dossier}
-                      meta={meta}
-                      photoCards={photoCards}
-                      activeVideoUrl={dynamicVideo.videoUrl}
-                      isMuted={isMuted}
-                      onToggleAudio={toggleAudio}
-                      isPlaying={isPlayingVideo}
-                      onTogglePlay={toggleVideoPlayback}
-                      onPlaybackStateChange={setIsPlayingVideo}
-                      onVideoElementReady={(el) => {
-                        videoElementRef.current = el;
-                      }}
-                    />
-
-                    {/* Live Jan 9, 2027 Launch Countdown Overlay (Fullscreen Vertical 9:16) */}
-                    {isPendingActivation && (
-                      <div className="absolute inset-0 z-20 flex flex-col items-center justify-between p-5 bg-gradient-to-b from-[#040915]/92 via-[#050c1d]/88 to-[#030712]/96 backdrop-blur-[6px] text-center border-2 border-cyan-400/50 shadow-inner">
-                        <div className="flex flex-col items-center gap-2 pt-3">
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-300/60 text-amber-200 text-[10px] font-mono font-extrabold tracking-wider uppercase">
+                    {hasOwnGeneratedWorldVideo ? (
+                      <LiveStoryTrailerViewport
+                        dossier={dossier}
+                        meta={meta}
+                        photoCards={photoCards}
+                        activeVideoUrl={dynamicVideo.videoUrl}
+                        isMuted={isMuted}
+                        onToggleAudio={toggleAudio}
+                        isPlaying={isPlayingVideo}
+                        onTogglePlay={toggleVideoPlayback}
+                        onPlaybackStateChange={setIsPlayingVideo}
+                        onVideoElementReady={(el) => {
+                          videoElementRef.current = el;
+                        }}
+                      />
+                    ) : (
+                      <div className="relative w-full h-full flex flex-col items-center justify-between p-5 bg-[#02040a] text-center overflow-hidden">
+                        {photoCards[0]?.url && (
+                          <img
+                            src={photoCards[0].url}
+                            alt=""
+                            aria-hidden="true"
+                            className="absolute inset-0 w-full h-full object-cover opacity-[0.14] blur-[3px] scale-105 pointer-events-none select-none"
+                          />
+                        )}
+                        <div className="absolute inset-0 bg-gradient-to-b from-black/92 via-black/88 to-black/95 pointer-events-none" />
+                        <div className="relative z-10 flex flex-col items-center gap-2 pt-3">
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.06] border border-cyan-400/40 text-cyan-200 text-[10px] font-mono font-bold tracking-wider uppercase">
                             <span className="w-1.5 h-1.5 rounded-full bg-amber-300 animate-pulse" />
-                            <span>Pending Generation — Post-Jan 9 Release</span>
+                            <span>{worldNameDisplay} · Vault Secured</span>
                           </span>
-                          <h4 className="text-lg sm:text-xl font-display font-black text-white tracking-wide">
-                            Your world is synthesized!
+                          <h4 className="text-xl sm:text-2xl font-display font-black text-white tracking-wide">
+                            Your world is synthesized
                           </h4>
                         </div>
 
-                        <div className="w-full my-auto space-y-3.5 px-1">
+                        <div className="relative z-10 w-full my-auto space-y-4 px-1">
+                          <div className="space-y-1.5">
+                            <div className="inline-flex items-center justify-center gap-2 text-base font-display font-extrabold text-cyan-300">
+                              <Mail className="w-4 h-4 text-cyan-300 shrink-0" />
+                              <span>You will be notified by email</span>
+                            </div>
+                            <p className="text-xs sm:text-sm text-white/80 font-sans leading-relaxed">
+                              After <strong className="text-amber-300">January 9, 2027</strong> your world will go live — you will be notified by email as soon as your world is ready.
+                            </p>
+                          </div>
                           <ReleaseCountdown variant="card" />
-                          <p className="text-xs sm:text-[12.5px] text-white/90 font-sans leading-relaxed font-medium">
-                            Your world is synthesized and bound to your account. After January 9, 2027 your world will go live — you will get notified by email as soon as your world is ready.
-                          </p>
                         </div>
 
-                        <div className="w-full pb-2">
-                          <div className="w-full py-2.5 px-3.5 rounded-xl bg-emerald-950/85 border border-emerald-400/50 text-emerald-300 font-mono text-[10.5px] font-bold flex items-center justify-center gap-1.5">
-                            <Mail className="w-3.5 h-3.5 shrink-0" />
-                            <span>You will get notified by email</span>
+                        <div className="relative z-10 w-full pb-2">
+                          <div className="w-full py-2.5 px-3.5 rounded-xl bg-white/[0.05] border border-white/15 text-white/70 font-mono text-[10.5px] font-semibold flex items-center justify-center gap-1.5">
+                            <Lock className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                            <span>Available after generation</span>
                           </div>
                         </div>
                       </div>
@@ -1664,26 +1728,17 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
 
                 <div className="flex items-center gap-2.5 w-full sm:w-auto">
                   {fullscreenSlide === 'video_trailer' && (
-                    isPendingActivation ? (
+                    !hasOwnGeneratedWorldVideo ? (
                       <div className="flex items-center gap-2 flex-1 sm:flex-none">
-                        {onNavigateToGalaxy ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setIsFullscreenModalOpen(false);
-                              onNavigateToGalaxy(dossier.id, 'assets');
-                            }}
-                            className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-sky-400 hover:from-cyan-300 hover:to-sky-300 text-black font-mono text-xs font-extrabold tracking-wide transition-all cursor-pointer flex items-center justify-center gap-2 min-h-[44px]"
-                          >
-                            <Radar className="w-4 h-4 shrink-0" />
-                            <span>Explore in Galaxy</span>
-                          </button>
-                        ) : (
-                          <div className="px-4 py-2.5 rounded-xl bg-emerald-950/80 border border-emerald-400/45 text-emerald-300 font-mono text-xs font-bold inline-flex items-center gap-1.5">
-                            <Mail className="w-3.5 h-3.5 shrink-0" />
-                            <span>Email Notification Enabled</span>
-                          </div>
-                        )}
+                        <button
+                          type="button"
+                          disabled
+                          aria-disabled="true"
+                          className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-white/[0.06] border border-white/15 text-white/50 font-mono text-xs font-bold tracking-wide cursor-not-allowed flex items-center justify-center gap-2 min-h-[44px]"
+                        >
+                          <Lock className="w-3.5 h-3.5 text-amber-300/70 shrink-0" />
+                          <span>Available after generation</span>
+                        </button>
                       </div>
                     ) : (
                       <button
