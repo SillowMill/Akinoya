@@ -556,6 +556,7 @@ __export(authVoteService_exports, {
   purgeTestRecordsByMarker: () => purgeTestRecordsByMarker,
   registerUserCredentials: () => registerUserCredentials,
   resetTestAccountData: () => resetTestAccountData,
+  resetUserWorldByEmail: () => resetUserWorldByEmail,
   saveSubmissionRecord: () => saveSubmissionRecord,
   updateUserPassword: () => updateUserPassword,
   updateUserSubscription: () => updateUserSubscription,
@@ -704,6 +705,36 @@ function findExistingSubmissionByAccount(userId, email) {
     }
   }
   return null;
+}
+function resetUserWorldByEmail(email) {
+  const normEmail = String(email || "").trim().toLowerCase();
+  if (!normEmail) return { userUpdated: false, submissionsRemoved: 0, removedIds: [] };
+  let userUpdated = false;
+  let matchedUserId = "";
+  _userStore = loadUsersStore();
+  if (_userStore.users[normEmail]) {
+    matchedUserId = _userStore.users[normEmail].id || "";
+    _userStore.users[normEmail].planetClaimed = false;
+    _userStore.users[normEmail].claimedSector = null;
+    _userStore.users[normEmail].updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+    saveUsersStore(_userStore);
+    userUpdated = true;
+  }
+  _submissionsStore = loadSubmissionsStore();
+  const removedIds = [];
+  for (const [key, sub] of Object.entries(_submissionsStore.submissions || {})) {
+    const s = sub;
+    const subEmail = String(s?.authorEmail || s?.author_email || s?.humanAnswers?.email || "").trim().toLowerCase();
+    const subUid = String(s?.userId || s?.user_id || "").trim();
+    if (subEmail === normEmail || matchedUserId && subUid && subUid === matchedUserId) {
+      delete _submissionsStore.submissions[key];
+      removedIds.push(key);
+    }
+  }
+  if (removedIds.length > 0) {
+    saveSubmissionsStore(_submissionsStore);
+  }
+  return { userUpdated, submissionsRemoved: removedIds.length, removedIds };
 }
 function purgeTestRecordsByMarker(marker) {
   const m = String(marker || "").trim().toLowerCase();
@@ -1405,6 +1436,7 @@ __export(googleSheetsSync_exports, {
   CENTRALE_MASTER_SPREADSHEET_ID: () => CENTRALE_MASTER_SPREADSHEET_ID,
   CONTACT_SOURCES: () => CONTACT_SOURCES,
   MASTER_TABS: () => MASTER_TABS,
+  OFFICIAL_RELEASE_CUTOFF_ISO: () => OFFICIAL_RELEASE_CUTOFF_ISO,
   ORDERS_SHIPPING_SPREADSHEET_ID: () => ORDERS_SHIPPING_SPREADSHEET_ID,
   PRELAUNCH_SPREADSHEET_ID: () => PRELAUNCH_SPREADSHEET_ID,
   SPREADSHEET_ID: () => SPREADSHEET_ID,
@@ -1415,9 +1447,12 @@ __export(googleSheetsSync_exports, {
   appendWaitlistSubmissionToGoogleSheets: () => appendWaitlistSubmissionToGoogleSheets,
   appendWhitelistEmailToGoogleSheets: () => appendWhitelistEmailToGoogleSheets,
   cleanupMasterSheetTestRows: () => cleanupMasterSheetTestRows,
+  computeSegmentType: () => computeSegmentType,
+  findSingleWorldRowInMasterSheet: () => findSingleWorldRowInMasterSheet,
   findWorldRegistrationByEmailInMasterSheet: () => findWorldRegistrationByEmailInMasterSheet,
   getAccessToken: () => getAccessToken,
   listPendingWallpapersFromMasterSheet: () => listPendingWallpapersFromMasterSheet,
+  markWorldResetByAdminInMasterSheet: () => markWorldResetByAdminInMasterSheet,
   readQueuedWorldsFromMasterSheet: () => readQueuedWorldsFromMasterSheet,
   resetPassInGoogleSheets: () => resetPassInGoogleSheets,
   syncPassClaimToGoogleSheets: () => syncPassClaimToGoogleSheets,
@@ -1433,6 +1468,20 @@ __export(googleSheetsSync_exports, {
 import fs2 from "fs";
 import path2 from "path";
 import crypto2 from "crypto";
+function computeSegmentType(dateInput, explicitSegment) {
+  if (explicitSegment && String(explicitSegment).trim()) {
+    return String(explicitSegment).trim();
+  }
+  const d = dateInput ? new Date(dateInput) : /* @__PURE__ */ new Date();
+  const cutoff = new Date(OFFICIAL_RELEASE_CUTOFF_ISO);
+  if (!Number.isNaN(d.getTime()) && d.getTime() < cutoff.getTime()) {
+    return "Early Access / Friends & Family";
+  }
+  return "Publiek / Klant";
+}
+function isAdminResetStatus(statusStr) {
+  return String(statusStr || "").trim().toLowerCase().startsWith("gereset");
+}
 function sanitizePrivateKey(rawKey) {
   if (!rawKey) return "";
   let key = String(rawKey).trim();
@@ -1632,12 +1681,13 @@ async function upsertContactToMasterSheet({
   email,
   sourceType,
   productOrPlanet,
-  status
+  status,
+  segmentType
 } = {}) {
   const normEmail = normalizeEmail(email);
   if (!normEmail) return { success: false, skipped: true, reason: "MISSING_EMAIL" };
   const bronType = String(sourceType || CONTACT_SOURCES.WORLD).trim();
-  const read = await sheetsGetValues(`${MASTER_TABS.CONTACTS}!A9:G5000`);
+  const read = await sheetsGetValues(`${MASTER_TABS.CONTACTS}!A9:H5000`);
   if (!read.ok) return { success: false, error: read.error };
   const rows = read.values;
   let targetRow = -1;
@@ -1664,6 +1714,7 @@ async function upsertContactToMasterSheet({
     targetRow = 9 + firstEmptyIdx;
   }
   const finalId = existingId || contactId || `CNT-${Date.now().toString(36).toUpperCase()}`;
+  const resolvedSegment = computeSegmentType(date, segmentType);
   const rowValues = [
     safeCell(finalId),
     formatReadableTimestamp(date),
@@ -1671,11 +1722,12 @@ async function upsertContactToMasterSheet({
     normEmail,
     bronType,
     safeCell(productOrPlanet || "-"),
-    safeCell(status || "Actief")
+    safeCell(status || "Actief"),
+    safeCell(resolvedSegment)
   ];
   const write = await sheetsBatchUpdateValues([
     {
-      range: `${MASTER_TABS.CONTACTS}!A${targetRow}:G${targetRow}`,
+      range: `${MASTER_TABS.CONTACTS}!A${targetRow}:H${targetRow}`,
       values: [rowValues]
     }
   ]);
@@ -1685,6 +1737,7 @@ async function upsertContactToMasterSheet({
     tab: MASTER_TABS.CONTACTS,
     rowNumber: targetRow,
     contactId: finalId,
+    segmentType: resolvedSegment,
     deduplicated: Boolean(existingId),
     error: write.error
   };
@@ -1692,14 +1745,15 @@ async function upsertContactToMasterSheet({
 async function findWorldRegistrationByEmailInMasterSheet(email) {
   const normEmail = normalizeEmail(email);
   if (!normEmail) return null;
-  const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:S1000`);
+  const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:U1000`);
   if (!read.ok) return null;
   for (let i = 0; i < read.values.length; i++) {
     const row = read.values[i] || [];
     const rEmail = normalizeEmail(row[3]);
     const rId = String(row[0] || "").trim();
     const rPlanet = String(row[5] || "").trim();
-    if (rEmail === normEmail && (rId || rPlanet) && rPlanet.toLowerCase() !== "pending worldbuilding protocol") {
+    const rStatus = String(row[15] || "").trim();
+    if (rEmail === normEmail && (rId || rPlanet) && rPlanet.toLowerCase() !== "pending worldbuilding protocol" && !isAdminResetStatus(rStatus)) {
       return {
         rowNumber: 2 + i,
         id: rId || `ROW-${2 + i}`,
@@ -1710,11 +1764,103 @@ async function findWorldRegistrationByEmailInMasterSheet(email) {
         planetName: rPlanet,
         biome: String(row[6] || ""),
         gate: String(row[7] || ""),
-        status: String(row[15] || "Wacht op generatie")
+        status: rStatus || "Wacht op generatie",
+        costNote: String(row[19] || ""),
+        segmentType: String(row[20] || computeSegmentType(row[1]))
       };
     }
   }
   return null;
+}
+async function findSingleWorldRowInMasterSheet({ registratieId = "", email = "" } = {}) {
+  const targetId = String(registratieId || "").trim().toLowerCase();
+  const targetEmail = normalizeEmail(email);
+  if (!targetId && !targetEmail) {
+    return { success: false, error: "MISSING_IDENTIFIER", world: null };
+  }
+  const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:U1000`, "FORMATTED_VALUE");
+  if (!read.ok) return { success: false, error: read.error, world: null };
+  for (let i = 0; i < read.values.length; i++) {
+    const row = read.values[i] || [];
+    const rId = String(row[0] || "").trim();
+    const rEmail = normalizeEmail(row[3]);
+    const rStatus = String(row[15] || "").trim();
+    if (!rId && !rEmail) continue;
+    if (isAdminResetStatus(rStatus)) continue;
+    const idMatches = Boolean(targetId && rId.toLowerCase() === targetId);
+    const emailMatches = Boolean(targetEmail && rEmail === targetEmail);
+    if (idMatches || emailMatches) {
+      return {
+        success: true,
+        world: {
+          rowNumber: 2 + i,
+          registrationId: rId,
+          createdAt: String(row[1] || ""),
+          authorName: String(row[2] || "Pioneer Architect"),
+          email: rEmail,
+          orderRef: String(row[4] || ""),
+          planetName: String(row[5] || "\xC4kinoya Frontier"),
+          biome: String(row[6] || "\u{1F344} Bioluminescent Crystal Forest"),
+          gate: String(row[7] || ""),
+          q1: String(row[8] || ""),
+          q2: String(row[9] || ""),
+          q3: String(row[10] || ""),
+          q4: String(row[11] || ""),
+          q5: String(row[12] || ""),
+          sheetPhotoPrompt: String(row[13] || ""),
+          sheetVideoPrompt: String(row[14] || ""),
+          generationStatus: rStatus || "Wacht op generatie",
+          fotoUrls: String(row[16] || ""),
+          videoUrl: String(row[17] || ""),
+          notificationMail: String(row[18] || "NEE"),
+          costNote: String(row[19] || ""),
+          segmentType: String(row[20] || computeSegmentType(row[1]))
+        }
+      };
+    }
+  }
+  return { success: true, world: null };
+}
+async function markWorldResetByAdminInMasterSheet(email, reason = "Admin reset op verzoek") {
+  const normEmail = normalizeEmail(email);
+  if (!normEmail) return { success: false, error: "MISSING_EMAIL", resetRows: [] };
+  const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:U1000`);
+  if (!read.ok) return { success: false, error: read.error, resetRows: [] };
+  const updates = [];
+  const resetRows = [];
+  const stamp = formatReadableTimestamp();
+  for (let i = 0; i < read.values.length; i++) {
+    const row = read.values[i] || [];
+    const rEmail = normalizeEmail(row[3]);
+    const rStatus = String(row[15] || "").trim();
+    if (rEmail === normEmail && !isAdminResetStatus(rStatus)) {
+      const r = 2 + i;
+      const existingNote = String(row[19] || "").trim();
+      const note = existingNote ? `${existingNote} | Reset ${stamp}: ${reason}` : `Reset ${stamp}: ${reason}`;
+      const seg = String(row[20] || computeSegmentType(row[1]));
+      updates.push({
+        range: `${MASTER_TABS.WORLDS}!P${r}:P${r}`,
+        values: [["Gereset (Admin)"]]
+      });
+      updates.push({
+        range: `${MASTER_TABS.WORLDS}!T${r}:U${r}`,
+        values: [[safeCell(note), safeCell(seg)]]
+      });
+      resetRows.push({ rowNumber: r, registrationId: String(row[0] || ""), planetName: String(row[5] || "") });
+    }
+  }
+  if (updates.length > 0) {
+    const write = await sheetsBatchUpdateValues(updates);
+    if (!write.ok) return { success: false, error: write.error, resetRows: [] };
+  }
+  await upsertContactToMasterSheet({
+    email: normEmail,
+    sourceType: CONTACT_SOURCES.WORLD,
+    productOrPlanet: resetRows[0]?.planetName || "World Reset",
+    status: "Gereset (Admin)"
+  }).catch(() => {
+  });
+  return { success: true, resetRows, timestamp: stamp };
 }
 async function upsertWorldRegistrationToMasterSheet(record = {}) {
   const ha = record.humanAnswers || record.answers || {};
@@ -1722,7 +1868,7 @@ async function upsertWorldRegistrationToMasterSheet(record = {}) {
   const registrationId = String(
     record.registrationId || record.id || record.submissionId || `PLN-${Date.now().toString(36).toUpperCase()}`
   ).trim();
-  const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:S1000`);
+  const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:U1000`);
   if (!read.ok) {
     return { success: false, error: read.error || "SHEET_READ_FAILED" };
   }
@@ -1733,6 +1879,8 @@ async function upsertWorldRegistrationToMasterSheet(record = {}) {
     const row = rows[i] || [];
     const rId = String(row[0] || "").trim();
     const rEmail = normalizeEmail(row[3]);
+    const rStatus = String(row[15] || "").trim();
+    if (isAdminResetStatus(rStatus)) continue;
     if (registrationId && rId === registrationId || normEmail && rEmail === normEmail) {
       targetRow = 2 + i;
       existingRow = row;
@@ -1759,8 +1907,12 @@ async function upsertWorldRegistrationToMasterSheet(record = {}) {
   const customBiome = String(record.customBiome || ha.customBiome || "").trim();
   const rawBiome = String(record.biome || ha.biome || existingRow && existingRow[6] || "").trim();
   const primaryBiome = rawBiome && customBiome && !rawBiome.includes(customBiome) ? `${rawBiome}: ${customBiome}` : rawBiome || (customBiome ? `\u2728 Choose Your Own: ${customBiome}` : "\u{1F344} Bioluminescent Crystal Forest");
-  const accessType = record.comicOrderId || record.orderRef || (record.claimSource === "verified_comic_purchase" ? "Verified Physical Comic" : record.claimSource === "qr_open_early_access" ? "Early Access (Pre-Jan 9, 2027)" : record.accessType || existingRow && existingRow[4] || "Early Access (Pre-Jan 9, 2027)");
-  const gateLabel = record.gate || record.status || (record.claimSource === "verified_comic_purchase" ? "QR Synthesis Gate \xB7 Physical Comic" : "QR Synthesis Gate \xB7 Early Access");
+  const segmentType = computeSegmentType(
+    record.createdAt || record.timestamp || existingRow && existingRow[1],
+    record.segmentType || existingRow && existingRow[20]
+  );
+  const accessType = record.comicOrderId || record.orderRef || (record.claimSource === "verified_comic_purchase" ? "Verified Physical Comic" : record.claimSource === "qr_open_early_access" ? segmentType : record.accessType || existingRow && existingRow[4] || segmentType);
+  const gateLabel = record.gate || record.status || (record.claimSource === "verified_comic_purchase" ? "QR Synthesis Gate \xB7 Physical Comic" : `QR Synthesis Gate \xB7 ${segmentType}`);
   const q1 = record.q1 || ha.naturalEnvironment || record.naturalEnvironment || record.atmosphere || existingRow && existingRow[8] || "";
   const q2 = record.q2 || ha.creativeExpression || record.creativeExpression || record.flora || existingRow && existingRow[9] || "";
   const q3 = record.q3 || ha.colorPalette || record.colorPalette || record.landmark || existingRow && existingRow[10] || "";
@@ -1771,9 +1923,11 @@ async function upsertWorldRegistrationToMasterSheet(record = {}) {
   const existingFotos = existingRow ? String(existingRow[16] || "").trim() : "";
   const existingVideo = existingRow ? String(existingRow[17] || "").trim() : "";
   const existingNotif = existingRow ? String(existingRow[18] || "").trim() : "";
+  const existingCostNote = existingRow ? String(existingRow[19] || "").trim() : "";
   const fotoUrls = record.fotoUrls || existingFotos || "";
   const videoUrl = record.videoUrl || existingVideo || "";
   const notifMail = record.notificationMail || (existingNotif === "JA" ? "JA" : "NEE");
+  const costNote = record.costNote || existingCostNote || "Wacht op handmatige 1-planeet generatie (na 9 jan 2027)";
   const colsAtoM = [
     safeCell(finalId),
     existingRow && String(existingRow[1] || "").trim() || formatReadableTimestamp(record.createdAt || record.timestamp),
@@ -1789,15 +1943,17 @@ async function upsertWorldRegistrationToMasterSheet(record = {}) {
     safeCell(q4),
     safeCell(q5)
   ];
-  const colsPtoS = [
+  const colsPtoU = [
     safeCell(generationStatus),
     safeCell(fotoUrls),
     safeCell(videoUrl),
-    safeCell(notifMail)
+    safeCell(notifMail),
+    safeCell(costNote),
+    safeCell(segmentType)
   ];
   const write = await sheetsBatchUpdateValues([
     { range: `${MASTER_TABS.WORLDS}!A${targetRow}:M${targetRow}`, values: [colsAtoM] },
-    { range: `${MASTER_TABS.WORLDS}!P${targetRow}:S${targetRow}`, values: [colsPtoS] }
+    { range: `${MASTER_TABS.WORLDS}!P${targetRow}:U${targetRow}`, values: [colsPtoU] }
   ]);
   if (write.ok && normEmail) {
     await upsertContactToMasterSheet({
@@ -1805,7 +1961,8 @@ async function upsertWorldRegistrationToMasterSheet(record = {}) {
       email: normEmail,
       sourceType: CONTACT_SOURCES.WORLD,
       productOrPlanet: planetName,
-      status: generationStatus
+      status: generationStatus,
+      segmentType
     }).catch((e) => console.warn("[MasterSheet] Contact sync warning (world):", e?.message));
   }
   return {
@@ -1817,6 +1974,8 @@ async function upsertWorldRegistrationToMasterSheet(record = {}) {
     planetName,
     biome: primaryBiome,
     generationStatus,
+    segmentType,
+    costNote,
     deduplicated: Boolean(existingRow),
     error: write.error
   };
@@ -1860,15 +2019,15 @@ async function readQueuedWorldsFromMasterSheet(limit = 5) {
   }
   return { success: true, worlds };
 }
-async function updateWorldGenerationResultInMasterSheet(rowNumber, { status = "Klaar", fotoUrls = "", videoUrl = "", notificationSent = false, email = "", authorName = "", planetName = "" } = {}) {
+async function updateWorldGenerationResultInMasterSheet(rowNumber, { status = "Klaar", fotoUrls = "", videoUrl = "", notificationSent = false, costNote = "", email = "", authorName = "", planetName = "" } = {}) {
   if (!rowNumber || rowNumber < 2) {
     return { success: false, error: "INVALID_ROW_NUMBER" };
   }
   const serializedUrls = Array.isArray(fotoUrls) ? fotoUrls.filter(Boolean).join("\n") : String(fotoUrls || "");
   const write = await sheetsBatchUpdateValues([
     {
-      range: `${MASTER_TABS.WORLDS}!P${rowNumber}:S${rowNumber}`,
-      values: [[safeCell(status), safeCell(serializedUrls), safeCell(videoUrl), notificationSent ? "JA" : "NEE"]]
+      range: `${MASTER_TABS.WORLDS}!P${rowNumber}:T${rowNumber}`,
+      values: [[safeCell(status), safeCell(serializedUrls), safeCell(videoUrl), notificationSent ? "JA" : "NEE", safeCell(costNote)]]
     }
   ]);
   if (write.ok && email) {
@@ -2125,7 +2284,7 @@ async function cleanupMasterSheetTestRows(markerSubstring) {
   }
   const updates = [];
   const summary = { worlds: 0, wallpapers: 0, accounting: 0, contacts: 0 };
-  const wRead = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:S1000`);
+  const wRead = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:U1000`);
   if (wRead.ok) {
     for (let i = 0; i < wRead.values.length; i++) {
       const row = wRead.values[i] || [];
@@ -2133,7 +2292,7 @@ async function cleanupMasterSheetTestRows(markerSubstring) {
       if (hay.includes(marker)) {
         const r = 2 + i;
         updates.push({ range: `${MASTER_TABS.WORLDS}!A${r}:M${r}`, values: [Array(13).fill("")] });
-        updates.push({ range: `${MASTER_TABS.WORLDS}!P${r}:S${r}`, values: [Array(4).fill("")] });
+        updates.push({ range: `${MASTER_TABS.WORLDS}!P${r}:U${r}`, values: [Array(6).fill("")] });
         summary.worlds++;
       }
     }
@@ -2164,14 +2323,14 @@ async function cleanupMasterSheetTestRows(markerSubstring) {
       }
     }
   }
-  const cRead = await sheetsGetValues(`${MASTER_TABS.CONTACTS}!A9:G5000`);
+  const cRead = await sheetsGetValues(`${MASTER_TABS.CONTACTS}!A9:H5000`);
   if (cRead.ok) {
     for (let i = 0; i < cRead.values.length; i++) {
       const row = cRead.values[i] || [];
       const hay = `${row[0] || ""} ${row[2] || ""} ${row[3] || ""} ${row[5] || ""}`.toLowerCase();
       if (hay.includes(marker)) {
         const r = 9 + i;
-        updates.push({ range: `${MASTER_TABS.CONTACTS}!A${r}:G${r}`, values: [Array(7).fill("")] });
+        updates.push({ range: `${MASTER_TABS.CONTACTS}!A${r}:H${r}`, values: [Array(8).fill("")] });
         summary.contacts++;
       }
     }
@@ -2288,7 +2447,7 @@ async function syncSubscriberRowToGoogleSheets({ email, fullName, worldName } = 
     status: "Actief"
   });
 }
-var CENTRALE_MASTER_SPREADSHEET_ID, SPREADSHEET_ID, WHITELIST_SPREADSHEET_ID, PRELAUNCH_SPREADSHEET_ID, ORDERS_SHIPPING_SPREADSHEET_ID, MASTER_TABS, CONTACT_SOURCES, _cachedAccessToken, _tokenExpiresAt;
+var CENTRALE_MASTER_SPREADSHEET_ID, SPREADSHEET_ID, WHITELIST_SPREADSHEET_ID, PRELAUNCH_SPREADSHEET_ID, ORDERS_SHIPPING_SPREADSHEET_ID, MASTER_TABS, CONTACT_SOURCES, OFFICIAL_RELEASE_CUTOFF_ISO, _cachedAccessToken, _tokenExpiresAt;
 var init_googleSheetsSync = __esm({
   "api/nfc/_googleSheetsSync.js"() {
     CENTRALE_MASTER_SPREADSHEET_ID = process.env.GOOGLE_SHEETS_SPREADSHEET_ID || "1n_bJyZPepcw7toPN4O43OE9wOrfazp-oFR5M0CPogA4";
@@ -2308,6 +2467,7 @@ var init_googleSheetsSync = __esm({
       WALLPAPER: "Wallpaper Pack",
       SALE: "Aankoop / Boekhouding"
     };
+    OFFICIAL_RELEASE_CUTOFF_ISO = "2027-01-09T00:00:00Z";
     _cachedAccessToken = null;
     _tokenExpiresAt = 0;
   }
@@ -2614,8 +2774,11 @@ var init_certificateService = __esm({
 // src/server/resendEmailService.ts
 var resendEmailService_exports = {};
 __export(resendEmailService_exports, {
+  getCleanResendApiKey: () => getCleanResendApiKey,
+  getResendFromAddress: () => getResendFromAddress,
   sendWallpaperPackEmail: () => sendWallpaperPackEmail,
-  sendWorldReadyNotificationEmail: () => sendWorldReadyNotificationEmail
+  sendWorldReadyNotificationEmail: () => sendWorldReadyNotificationEmail,
+  sendWorldRegistrationConfirmationEmail: () => sendWorldRegistrationConfirmationEmail
 });
 function escapeHtml(input) {
   return String(input || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -2624,30 +2787,151 @@ function formatStatusTimestamp(d = /* @__PURE__ */ new Date()) {
   const pad = (n) => String(n).padStart(2, "0");
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
 }
-function getResendFromAddress() {
-  return process.env.RESEND_FROM_EMAIL || process.env.AUTH_FROM_EMAIL || "Sillow Mill <auth@sillowmill.com>";
+function getCleanResendApiKey() {
+  const raw = String(process.env.RESEND_API_KEY || "");
+  return raw.replace(/^[\s"'`]+|[\s"'`]+$/g, "").replace(/^Bearer\s+/i, "").replace(/[\r\n\t]+/g, "").trim();
 }
-async function sendWallpaperPackEmail(params) {
+function getResendFromAddress() {
+  const raw = String(
+    process.env.RESEND_FROM_EMAIL || process.env.AUTH_FROM_EMAIL || "Sillow Mill <auth@sillowmill.com>"
+  );
+  const cleaned = raw.replace(/^[\s"'`]+|[\s"'`]+$/g, "").replace(/[\r\n\t]+/g, "").trim();
+  return cleaned || "Sillow Mill <auth@sillowmill.com>";
+}
+async function dispatchViaResendApi(payload) {
   const timestamp = formatStatusTimestamp();
-  const apiKey = (process.env.RESEND_API_KEY || "").trim();
-  const recipient = String(params.email || "").trim().toLowerCase();
+  const apiKey = getCleanResendApiKey();
+  const from = getResendFromAddress();
+  const recipient = String(payload.to || "").trim().toLowerCase();
   if (!recipient || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(recipient)) {
     return {
       sent: false,
       timestamp,
+      from,
       statusLabel: "Fout: Ongeldig e-mailadres",
       error: "INVALID_EMAIL"
     };
   }
-  if (!apiKey) {
+  if (!apiKey || apiKey === "[SENSITIVE]") {
     return {
       sent: false,
       timestamp,
+      from,
       statusLabel: "Fout: RESEND_API_KEY niet geconfigureerd",
       error: "RESEND_API_KEY_MISSING"
     };
   }
-  const name = escapeHtml(params.customerName || recipient.split("@")[0]);
+  try {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        from,
+        to: [recipient],
+        ...payload.replyTo ? { reply_to: payload.replyTo } : {},
+        subject: payload.subject,
+        html: payload.html
+      })
+    });
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      return {
+        sent: false,
+        timestamp,
+        from,
+        httpStatus: res.status,
+        statusLabel: `Fout (HTTP ${res.status})`,
+        error: errText || `HTTP ${res.status}`
+      };
+    }
+    const data = await res.json().catch(() => ({}));
+    return {
+      sent: true,
+      id: data?.id || void 0,
+      timestamp,
+      from,
+      httpStatus: res.status,
+      statusLabel: `Verzonden (${timestamp})`
+    };
+  } catch (err) {
+    return {
+      sent: false,
+      timestamp,
+      from,
+      statusLabel: `Fout (${err?.message || "Network error"})`,
+      error: err?.message || "Network error"
+    };
+  }
+}
+async function sendWorldRegistrationConfirmationEmail(params) {
+  const name = escapeHtml(params.authorName || String(params.email || "").split("@")[0] || "Architect");
+  const planet = escapeHtml(params.planetName || "Your \xC4kinoya World");
+  const biome = escapeHtml(params.biome || "\u{1F344} Bioluminescent Crystal Forest");
+  const ref = params.registrationId ? escapeHtml(params.registrationId) : "";
+  const vaultUrl = "https://www.sillowmill.com/#assets";
+  const html = `
+    <div style="background-color:#050812;color:#f1f5f9;padding:34px 30px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;border-radius:16px;border:1px solid rgba(56,189,248,0.28);max-width:620px;margin:0 auto;">
+      <div style="font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:#38bdf8;font-weight:700;margin-bottom:10px;">
+        SILLOW MILL \xB7 \xC4KINOYA VAULT CONFIRMATION
+      </div>
+      <h1 style="margin:0 0 14px 0;font-size:24px;line-height:1.25;color:#ffffff;">
+        ${planet} Is Safely Stored in Your Vault
+      </h1>
+      <p style="margin:0 0 20px 0;font-size:14px;line-height:1.7;color:#cbd5e1;">
+        Hi <strong style="color:#ffffff;">${name}</strong>,<br/>
+        Thank you for shaping your world with Mill. Your planetary dossier has been permanently bound to your Sillow Mill account.
+      </p>
+
+      <div style="background-color:#0a1224;border:1px solid rgba(255,255,255,0.12);border-radius:12px;padding:18px;margin-bottom:20px;">
+        <div style="font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:#fcd34d;font-weight:700;margin-bottom:10px;">
+          Registered World Specs
+        </div>
+        <table style="width:100%;border-collapse:collapse;font-size:13.5px;">
+          <tr>
+            <td style="padding:6px 0;color:#94a3b8;width:170px;">Planet Name</td>
+            <td style="padding:6px 0;color:#ffffff;font-weight:700;">${planet}</td>
+          </tr>
+          <tr>
+            <td style="padding:6px 0;color:#94a3b8;">Primary Planetary Biome</td>
+            <td style="padding:6px 0;color:#38bdf8;font-weight:600;">${biome}</td>
+          </tr>
+          <tr>
+            <td style="padding:6px 0;color:#94a3b8;">Vault Status</td>
+            <td style="padding:6px 0;color:#34d399;font-weight:600;">Pending Generation \u2014 Post-Jan 9 Release</td>
+          </tr>
+        </table>
+      </div>
+
+      <div style="background-color:#07131e;border:1px solid rgba(56,189,248,0.28);border-radius:12px;padding:18px;margin-bottom:22px;">
+        <div style="font-size:12px;font-weight:700;color:#7dd3fc;margin-bottom:6px;">
+          What Happens Next
+        </div>
+        <p style="margin:0 0 14px 0;font-size:13.5px;line-height:1.65;color:#cbd5e1;">
+          Your world is safely stored in your Vault. After the official release on <strong style="color:#fcd34d;">January 9, 2027</strong>, we will synthesize your 5 cohesive 4K planetary visuals and your cinematic <strong style="color:#ffffff;">16:9 FPV drone video</strong>, and notify you immediately by email as soon as everything is ready inside <strong>My Assets</strong>.
+        </p>
+        <a href="${vaultUrl}" style="display:inline-block;padding:12px 22px;background:linear-gradient(90deg,#22d3ee,#38bdf8);color:#04070f;font-weight:800;font-size:12.5px;text-decoration:none;border-radius:10px;letter-spacing:0.05em;text-transform:uppercase;">
+          Open My World &amp; Vault \u2192
+        </a>
+      </div>
+
+      <p style="margin:0;font-size:11px;color:#64748b;line-height:1.5;">
+        Sillow Mill \u2014 \xC4kinoya Universe${ref ? ` \xB7 Registration ID: ${ref}` : ""}<br/>
+        Questions? Reply to <a href="mailto:odi@sillowmill.com" style="color:#38bdf8;text-decoration:none;">odi@sillowmill.com</a>.
+      </p>
+    </div>
+  `;
+  return dispatchViaResendApi({
+    to: params.email,
+    subject: `${params.planetName} Is Stored in Your Sillow Mill Vault`,
+    html,
+    replyTo: "odi@sillowmill.com"
+  });
+}
+async function sendWallpaperPackEmail(params) {
+  const name = escapeHtml(params.customerName || String(params.email || "").split("@")[0]);
   const packName = escapeHtml(
     params.packName || "\xC4kinoya Official Wallpaper Pack (Mobile, Tablet & Desktop)"
   );
@@ -2697,56 +2981,15 @@ async function sendWallpaperPackEmail(params) {
       </p>
     </div>
   `;
-  try {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        from: getResendFromAddress(),
-        to: [recipient],
-        subject: "Your \xC4kinoya Wallpaper Pack \u2014 Formats, Resolutions & Vault Access",
-        html
-      })
-    });
-    if (!res.ok) {
-      const errText = await res.text().catch(() => "");
-      return {
-        sent: false,
-        timestamp,
-        statusLabel: `Fout (HTTP ${res.status})`,
-        error: errText || `HTTP ${res.status}`
-      };
-    }
-    const data = await res.json().catch(() => ({}));
-    return {
-      sent: true,
-      id: data?.id || void 0,
-      timestamp,
-      statusLabel: `Verzonden (${timestamp})`
-    };
-  } catch (err) {
-    return {
-      sent: false,
-      timestamp,
-      statusLabel: `Fout (${err?.message || "Network error"})`,
-      error: err?.message || "Network error"
-    };
-  }
+  return dispatchViaResendApi({
+    to: params.email,
+    subject: "Your \xC4kinoya Wallpaper Pack \u2014 Formats, Resolutions & Vault Access",
+    html,
+    replyTo: "odi@sillowmill.com"
+  });
 }
 async function sendWorldReadyNotificationEmail(params) {
-  const timestamp = formatStatusTimestamp();
-  const apiKey = (process.env.RESEND_API_KEY || "").trim();
-  const recipient = String(params.email || "").trim().toLowerCase();
-  if (!recipient || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(recipient)) {
-    return { sent: false, timestamp, statusLabel: "Fout: Ongeldig e-mailadres", error: "INVALID_EMAIL" };
-  }
-  if (!apiKey) {
-    return { sent: false, timestamp, statusLabel: "Fout: RESEND_API_KEY ontbreekt", error: "RESEND_API_KEY_MISSING" };
-  }
-  const name = escapeHtml(params.authorName || recipient.split("@")[0]);
+  const name = escapeHtml(params.authorName || String(params.email || "").split("@")[0]);
   const planet = escapeHtml(params.planetName || "Your \xC4kinoya World");
   const biome = escapeHtml(params.biome || "");
   const vaultUrl = "https://www.sillowmill.com/#assets";
@@ -2773,29 +3016,12 @@ async function sendWorldReadyNotificationEmail(params) {
       </p>
     </div>
   `;
-  try {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        from: getResendFromAddress(),
-        to: [recipient],
-        subject: `Your World "${params.planetName}" Is Ready in Your Sillow Mill Vault`,
-        html
-      })
-    });
-    if (!res.ok) {
-      const errText = await res.text().catch(() => "");
-      return { sent: false, timestamp, statusLabel: `Fout (HTTP ${res.status})`, error: errText };
-    }
-    const data = await res.json().catch(() => ({}));
-    return { sent: true, id: data?.id, timestamp, statusLabel: `Verzonden (${timestamp})` };
-  } catch (err) {
-    return { sent: false, timestamp, statusLabel: `Fout`, error: err?.message || "Network error" };
-  }
+  return dispatchViaResendApi({
+    to: params.email,
+    subject: `Your World "${params.planetName}" Is Ready in Your Sillow Mill Vault`,
+    html,
+    replyTo: "odi@sillowmill.com"
+  });
 }
 var init_resendEmailService = __esm({
   "src/server/resendEmailService.ts"() {
@@ -2804,6 +3030,7 @@ var init_resendEmailService = __esm({
 
 // src/server/apiRouter.ts
 import express from "express";
+import crypto5 from "crypto";
 
 // src/server/falKillSwitch.ts
 var PRELAUNCH_MESSAGE = "Your world is safely stored in your Vault. We will notify you by email as soon as your world is ready.";
@@ -6015,208 +6242,271 @@ function extractVideoUrlFromFalResponse(data) {
   if (Array.isArray(data.videos) && typeof data.videos[0]?.url === "string") return data.videos[0].url;
   return "";
 }
-async function generateQueuedWorldsBatch(options) {
-  const maxWorlds = Math.max(1, Math.min(Number(options?.maxWorlds) || 3, 5));
-  const dryRun = Boolean(options?.dryRun);
-  if (!dryRun && isFalGenerationBlocked()) {
+async function generateSingleWorldByIdentifier(options) {
+  const registratieId = String(options?.registratieId || options?.registrationId || "").trim();
+  const email = String(options?.email || "").trim().toLowerCase();
+  if (!registratieId && !email) {
     return {
       success: false,
-      prelaunchBlocked: true,
+      code: "SINGLE_PLANET_TARGET_REQUIRED",
+      previewOnly: true,
       processed: 0,
-      results: [],
-      message: "FAL_GENERATION_ENABLED is false. Paid Nano Banana 2.1 + Seedance 2.5 generation is locked until January 9, 2027 (zero API costs incurred)."
+      message: 'Bulk generation is disabled. Specify exactly one planet via "registratieId" or "email".'
     };
   }
+  const confirmExecute = options?.confirmExecute === true && options?.previewOnly !== true;
+  const previewOnly = !confirmExecute;
   const {
-    readQueuedWorldsFromMasterSheet: readQueuedWorldsFromMasterSheet2,
+    findSingleWorldRowInMasterSheet: findSingleWorldRowInMasterSheet2,
     updateWorldGenerationResultInMasterSheet: updateWorldGenerationResultInMasterSheet2
   } = await Promise.resolve().then(() => (init_googleSheetsSync(), googleSheetsSync_exports));
-  const { sendWorldReadyNotificationEmail: sendWorldReadyNotificationEmail2 } = await Promise.resolve().then(() => (init_resendEmailService(), resendEmailService_exports));
-  const { saveSubmissionRecord: saveSubmissionRecord2, findExistingSubmissionByAccount: findExistingSubmissionByAccount2 } = await Promise.resolve().then(() => (init_authVoteService(), authVoteService_exports));
-  const queueRes = await readQueuedWorldsFromMasterSheet2(maxWorlds);
-  if (!queueRes.success) {
+  const lookup = await findSingleWorldRowInMasterSheet2({ registratieId, email });
+  if (!lookup.success) {
     return {
       success: false,
+      code: "MASTER_SHEET_READ_ERROR",
+      previewOnly,
       processed: 0,
-      results: [],
-      message: `Unable to read 01_Wereldregistraties: ${queueRes.error || "Unknown error"}`
+      message: `Unable to read 01_Wereldregistraties: ${lookup.error || "Unknown error"}`
     };
   }
-  if (queueRes.worlds.length === 0) {
+  const world = lookup.world;
+  if (!world) {
+    return {
+      success: false,
+      code: "WORLD_NOT_FOUND",
+      previewOnly,
+      processed: 0,
+      message: `No active world found in 01_Wereldregistraties for ${registratieId || email}.`
+    };
+  }
+  const prompts = buildFiveWorldLayerPrompts(world);
+  const plannedApiCalls = {
+    totalCalls: 6,
+    imageCalls: {
+      count: 5,
+      model: NANO_BANANA_MODEL_ENDPOINT,
+      slots: ["01_main", "02_flora", "03_fauna", "04_atmosphere", "05_lore"],
+      aspectRatio: "16:9",
+      outputFormat: "png"
+    },
+    videoCall: {
+      count: 1,
+      primaryModel: SEEDANCE_REF_TO_VIDEO_ENDPOINT,
+      fallbackModel: SEEDANCE_IMG_TO_VIDEO_FALLBACK_ENDPOINT,
+      aspectRatio: "16:9",
+      resolution: "1920x1080 (1080p)",
+      durationSeconds: 5
+    }
+  };
+  const estimatedCost = {
+    imagesEstimateUsd: "$0.15 - $0.25 (5 x google/nano-banana-2.1 16:9)",
+    videoEstimateUsd: "$0.40 - $0.60 (1 x bytedance/seedance-2.5 16:9 1080p 5s)",
+    totalEstimateUsd: "$0.55 - $0.85",
+    totalEstimateEur: "\u20AC0.50 - \u20AC0.80",
+    falApiCallsExecuted: 0
+  };
+  if (previewOnly) {
     return {
       success: true,
-      dryRun,
+      code: "PREVIEW_ONLY",
+      previewOnly: true,
+      confirmRequired: true,
+      prelaunchBlocked: isFalGenerationBlocked(),
       processed: 0,
-      results: [],
-      message: 'No queued worlds with status "Wacht op generatie" found in 01_Wereldregistraties.'
+      world: {
+        rowNumber: world.rowNumber,
+        registrationId: world.registrationId,
+        planetName: world.planetName,
+        biome: world.biome,
+        email: world.email,
+        authorName: world.authorName,
+        generationStatus: world.generationStatus,
+        segmentType: world.segmentType,
+        costNote: world.costNote
+      },
+      plannedApiCalls,
+      estimatedCost,
+      prompts,
+      message: "Preview ready (0 fal.ai API calls executed). Review the target row, 5 image prompts, 16:9 drone prompt, and indicative cost above. Send confirmExecute: true (with FAL_GENERATION_ENABLED=true) to generate this single planet."
     };
   }
-  const results = [];
-  for (const world of queueRes.worlds) {
-    const prompts = buildFiveWorldLayerPrompts(world);
-    if (dryRun) {
-      results.push({
+  if (isFalGenerationBlocked()) {
+    return {
+      success: false,
+      code: "PRELAUNCH_GENERATION_LOCKED",
+      prelaunchBlocked: true,
+      previewOnly: false,
+      processed: 0,
+      world: {
         rowNumber: world.rowNumber,
         registrationId: world.registrationId,
         planetName: world.planetName,
         biome: world.biome,
-        email: world.email,
-        models: {
-          images: NANO_BANANA_MODEL_ENDPOINT,
-          videoPrimary: SEEDANCE_REF_TO_VIDEO_ENDPOINT,
-          videoFallback: SEEDANCE_IMG_TO_VIDEO_FALLBACK_ENDPOINT,
-          aspectRatio: "16:9",
-          resolution: "1920x1080"
-        },
-        prompts
+        email: world.email
+      },
+      plannedApiCalls,
+      estimatedCost,
+      prompts,
+      message: "FAL_GENERATION_ENABLED is false. Paid Nano Banana 2.1 + Seedance 2.5 execution is locked (0 API calls incurred). Enable FAL_GENERATION_ENABLED=true after January 9, 2027 to execute."
+    };
+  }
+  const { sendWorldReadyNotificationEmail: sendWorldReadyNotificationEmail2 } = await Promise.resolve().then(() => (init_resendEmailService(), resendEmailService_exports));
+  const { saveSubmissionRecord: saveSubmissionRecord2, findExistingSubmissionByAccount: findExistingSubmissionByAccount2 } = await Promise.resolve().then(() => (init_authVoteService(), authVoteService_exports));
+  try {
+    await updateWorldGenerationResultInMasterSheet2(world.rowNumber, {
+      status: "Bezig",
+      costNote: "Generatie gestart (5x Nano Banana 2.1 + 1x Seedance 2.5 16:9)",
+      email: world.email,
+      authorName: world.authorName,
+      planetName: world.planetName
+    });
+    const slotOrder = [
+      "01_main",
+      "02_flora",
+      "03_fauna",
+      "04_atmosphere",
+      "05_lore"
+    ];
+    const generatedRenders = {};
+    const photoUrls = [];
+    for (const slotKey of slotOrder) {
+      const imgRes = await callFalSyncEndpoint(NANO_BANANA_MODEL_ENDPOINT, {
+        prompt: prompts[slotKey],
+        negative_prompt: STRICT_NON_HUMAN_NEGATIVE_PROMPT,
+        aspect_ratio: "16:9",
+        num_images: 1,
+        output_format: "png"
       });
-      continue;
+      const imgUrl = extractImageUrlFromFalResponse(imgRes);
+      if (!imgUrl) {
+        throw new Error(`No image URL returned for ${slotKey} on ${world.planetName}`);
+      }
+      generatedRenders[slotKey] = imgUrl;
+      photoUrls.push(imgUrl);
     }
+    let videoUrl = "";
+    let videoModelUsed = SEEDANCE_REF_TO_VIDEO_ENDPOINT;
     try {
-      await updateWorldGenerationResultInMasterSheet2(world.rowNumber, {
-        status: "Bezig met genereren",
-        email: world.email,
-        authorName: world.authorName,
-        planetName: world.planetName
+      const refRes = await callFalSyncEndpoint(SEEDANCE_REF_TO_VIDEO_ENDPOINT, {
+        prompt: prompts.videoFpvPrompt,
+        reference_image_urls: photoUrls,
+        image_url: photoUrls[0],
+        aspect_ratio: "16:9",
+        resolution: "1080p",
+        duration: "5"
       });
-      const slotOrder = [
-        "01_main",
-        "02_flora",
-        "03_fauna",
-        "04_atmosphere",
-        "05_lore"
-      ];
-      const generatedRenders = {};
-      const photoUrls = [];
-      for (const slotKey of slotOrder) {
-        const imgRes = await callFalSyncEndpoint(NANO_BANANA_MODEL_ENDPOINT, {
-          prompt: prompts[slotKey],
-          negative_prompt: STRICT_NON_HUMAN_NEGATIVE_PROMPT,
-          aspect_ratio: "16:9",
-          num_images: 1,
-          output_format: "png"
-        });
-        const imgUrl = extractImageUrlFromFalResponse(imgRes);
-        if (!imgUrl) {
-          throw new Error(`No image URL returned for ${slotKey} on ${world.planetName}`);
-        }
-        generatedRenders[slotKey] = imgUrl;
-        photoUrls.push(imgUrl);
-      }
-      let videoUrl = "";
-      let videoModelUsed = SEEDANCE_REF_TO_VIDEO_ENDPOINT;
+      videoUrl = extractVideoUrlFromFalResponse(refRes);
+    } catch (refErr) {
+      console.warn(`[GenerateSingleWorld] Seedance reference-to-video fallback for ${world.planetName}:`, refErr?.message);
+      videoModelUsed = SEEDANCE_IMG_TO_VIDEO_FALLBACK_ENDPOINT;
+      const i2vRes = await callFalSyncEndpoint(SEEDANCE_IMG_TO_VIDEO_FALLBACK_ENDPOINT, {
+        prompt: prompts.videoFpvPrompt,
+        image_url: photoUrls[0],
+        aspect_ratio: "16:9",
+        resolution: "1080p",
+        duration: "5"
+      });
+      videoUrl = extractVideoUrlFromFalResponse(i2vRes);
+    }
+    const rendersPayload = {
+      hero: generatedRenders["01_main"] || "",
+      flora: generatedRenders["02_flora"] || "",
+      fauna: generatedRenders["03_fauna"] || "",
+      atmosphere: generatedRenders["04_atmosphere"] || "",
+      landmark: generatedRenders["05_lore"] || "",
+      ecosystem: generatedRenders["02_flora"] || "",
+      "01_main": generatedRenders["01_main"] || "",
+      "02_flora": generatedRenders["02_flora"] || "",
+      "03_fauna": generatedRenders["03_fauna"] || "",
+      "04_atmo": generatedRenders["04_atmosphere"] || "",
+      "05_lore": generatedRenders["05_lore"] || "",
+      videoUrl,
+      video_url: videoUrl,
+      videoStatus: videoUrl ? "READY" : "QUEUED_PENDING"
+    };
+    const existingSub = findExistingSubmissionByAccount2(null, world.email);
+    if (existingSub) {
+      saveSubmissionRecord2({
+        ...existingSub,
+        renders: { ...existingSub.renders || {}, ...rendersPayload },
+        videoUrl,
+        videoStatus: videoUrl ? "READY" : "QUEUED_PENDING",
+        status: "PUBLISHED"
+      });
+    }
+    const supabaseUrl3 = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
+    const supabaseKey3 = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY;
+    if (supabaseUrl3 && supabaseKey3 && world.email) {
       try {
-        const refRes = await callFalSyncEndpoint(SEEDANCE_REF_TO_VIDEO_ENDPOINT, {
-          prompt: prompts.videoFpvPrompt,
-          reference_image_urls: photoUrls,
-          image_url: photoUrls[0],
-          aspect_ratio: "16:9",
-          resolution: "1080p",
-          duration: "5"
-        });
-        videoUrl = extractVideoUrlFromFalResponse(refRes);
-      } catch (refErr) {
-        console.warn(`[GenerateQueuedWorlds] Seedance reference-to-video fallback for ${world.planetName}:`, refErr?.message);
-        videoModelUsed = SEEDANCE_IMG_TO_VIDEO_FALLBACK_ENDPOINT;
-        const i2vRes = await callFalSyncEndpoint(SEEDANCE_IMG_TO_VIDEO_FALLBACK_ENDPOINT, {
-          prompt: prompts.videoFpvPrompt,
-          image_url: photoUrls[0],
-          aspect_ratio: "16:9",
-          resolution: "1080p",
-          duration: "5"
-        });
-        videoUrl = extractVideoUrlFromFalResponse(i2vRes);
-      }
-      const rendersPayload = {
-        hero: generatedRenders["01_main"] || "",
-        flora: generatedRenders["02_flora"] || "",
-        fauna: generatedRenders["03_fauna"] || "",
-        atmosphere: generatedRenders["04_atmosphere"] || "",
-        landmark: generatedRenders["05_lore"] || "",
-        ecosystem: generatedRenders["02_flora"] || "",
-        "01_main": generatedRenders["01_main"] || "",
-        "02_flora": generatedRenders["02_flora"] || "",
-        "03_fauna": generatedRenders["03_fauna"] || "",
-        "04_atmo": generatedRenders["04_atmosphere"] || "",
-        "05_lore": generatedRenders["05_lore"] || "",
-        videoUrl,
-        video_url: videoUrl,
-        videoStatus: videoUrl ? "READY" : "QUEUED_PENDING"
-      };
-      const existingSub = findExistingSubmissionByAccount2(null, world.email);
-      if (existingSub) {
-        saveSubmissionRecord2({
-          ...existingSub,
-          renders: { ...existingSub.renders || {}, ...rendersPayload },
-          videoUrl,
-          videoStatus: videoUrl ? "READY" : "QUEUED_PENDING",
+        const sb = createClient2(supabaseUrl3, supabaseKey3);
+        await sb.from("user_dossiers").update({
+          renders: rendersPayload,
+          video_url: videoUrl,
           status: "PUBLISHED"
-        });
+        }).ilike("author_email", world.email);
+      } catch {
       }
-      const supabaseUrl3 = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
-      const supabaseKey3 = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY;
-      if (supabaseUrl3 && supabaseKey3 && world.email) {
-        try {
-          const sb = createClient2(supabaseUrl3, supabaseKey3);
-          await sb.from("user_dossiers").update({
-            renders: rendersPayload,
-            video_url: videoUrl,
-            status: "PUBLISHED"
-          }).ilike("author_email", world.email);
-        } catch {
-        }
-      }
-      const emailRes = await sendWorldReadyNotificationEmail2({
-        email: world.email,
-        authorName: world.authorName,
-        planetName: world.planetName,
-        biome: world.biome,
-        heroImageUrl: generatedRenders["01_main"],
-        videoUrl
-      });
-      await updateWorldGenerationResultInMasterSheet2(world.rowNumber, {
-        status: "Klaar",
-        fotoUrls: photoUrls,
-        videoUrl,
-        notificationSent: emailRes.sent,
-        email: world.email,
-        authorName: world.authorName,
-        planetName: world.planetName
-      });
-      results.push({
+    }
+    const emailRes = await sendWorldReadyNotificationEmail2({
+      email: world.email,
+      authorName: world.authorName,
+      planetName: world.planetName,
+      biome: world.biome,
+      heroImageUrl: generatedRenders["01_main"],
+      videoUrl
+    });
+    const costSummaryNote = `5x ${NANO_BANANA_MODEL_ENDPOINT} + 1x ${videoModelUsed} (16:9 1080p) \xB7 Richtprijs ${estimatedCost.totalEstimateEur} \xB7 Mail: ${emailRes.sent ? emailRes.statusLabel : emailRes.error || "Fout"}`;
+    await updateWorldGenerationResultInMasterSheet2(world.rowNumber, {
+      status: "Klaar",
+      fotoUrls: photoUrls,
+      videoUrl,
+      notificationSent: emailRes.sent,
+      costNote: costSummaryNote,
+      email: world.email,
+      authorName: world.authorName,
+      planetName: world.planetName
+    });
+    return {
+      success: true,
+      previewOnly: false,
+      processed: 1,
+      world: {
         rowNumber: world.rowNumber,
         registrationId: world.registrationId,
         planetName: world.planetName,
+        email: world.email
+      },
+      plannedApiCalls,
+      estimatedCost: { ...estimatedCost, falApiCallsExecuted: 6 },
+      result: {
         status: "Klaar",
         photosGenerated: photoUrls.length,
+        photoUrls,
         videoUrl,
         videoModelUsed,
-        notificationSent: emailRes.sent
-      });
-    } catch (worldErr) {
-      await updateWorldGenerationResultInMasterSheet2(world.rowNumber, {
-        status: `Fout: ${String(worldErr?.message || "Generation error").slice(0, 80)}`,
-        email: world.email,
-        authorName: world.authorName,
-        planetName: world.planetName
-      }).catch(() => {
-      });
-      results.push({
-        rowNumber: world.rowNumber,
-        registrationId: world.registrationId,
-        planetName: world.planetName,
-        status: "Fout",
-        error: worldErr?.message || "Generation failed"
-      });
-    }
+        notificationSent: emailRes.sent,
+        notificationStatus: emailRes.statusLabel,
+        costNote: costSummaryNote
+      },
+      message: `Generated 1 world (${world.planetName}) via Nano Banana 2.1 + Seedance 2.5 (16:9).`
+    };
+  } catch (worldErr) {
+    await updateWorldGenerationResultInMasterSheet2(world.rowNumber, {
+      status: `Fout`,
+      costNote: `Fout tijdens generatie: ${String(worldErr?.message || "Unknown error").slice(0, 120)}`,
+      email: world.email,
+      authorName: world.authorName,
+      planetName: world.planetName
+    }).catch(() => {
+    });
+    return {
+      success: false,
+      previewOnly: false,
+      processed: 0,
+      message: worldErr?.message || "Generation failed for single planet."
+    };
   }
-  return {
-    success: true,
-    dryRun,
-    processed: results.length,
-    results,
-    message: dryRun ? `Dry-run validated ${results.length} queued world(s) without calling fal.ai.` : `Processed ${results.length} queued world(s) via Nano Banana 2.1 + Seedance 2.5 (16:9).`
-  };
 }
 
 // src/server/apiRouter.ts
@@ -6461,13 +6751,23 @@ function validateWorldPayloadProfanity(payload) {
   }
   return { isValid: true };
 }
-function isProtectedAdminRequest(req) {
-  const email = String(req.body?.email || req.query?.email || req.headers["x-admin-email"] || "").trim().toLowerCase();
+function hasValidAdminKey(req) {
   const providedKey = String(
     req.headers["x-admin-key"] || req.headers["x-cron-secret"] || req.body?.adminKey || req.query?.adminKey || ""
   ).trim();
   const configuredKey = String(process.env.ADMIN_KEY || process.env.CRON_SECRET || "").trim();
-  if (configuredKey && providedKey && providedKey === configuredKey) return true;
+  if (!configuredKey || !providedKey) return false;
+  try {
+    const a = Buffer.from(providedKey);
+    const b = Buffer.from(configuredKey);
+    return a.length === b.length && crypto5.timingSafeEqual(a, b);
+  } catch {
+    return false;
+  }
+}
+function isProtectedAdminRequest(req) {
+  if (hasValidAdminKey(req)) return true;
+  const email = String(req.headers["x-admin-email"] || req.body?.adminEmail || req.query?.adminEmail || "").trim().toLowerCase();
   if (email && (isFounderEmail(email) || isOwnerAdminEmail(email))) return true;
   return false;
 }
@@ -7756,20 +8056,100 @@ apiRouter.post("/admin/generate-queued-worlds", async (req, res) => {
       res.status(403).json({
         success: false,
         error: "UNAUTHORIZED",
-        message: "Admin key or founder credentials required to trigger queued world generation."
+        message: "Valid ADMIN_KEY (or founder x-admin-email) required to preview or execute single-planet generation."
       });
       return;
     }
-    const maxWorlds = Math.max(1, Math.min(Number(req.body?.maxWorlds || req.query?.maxWorlds) || 3, 5));
-    const dryRun = Boolean(req.body?.dryRun || req.query?.dryRun === "true");
-    const batchRes = await generateQueuedWorldsBatch({ maxWorlds, dryRun });
-    res.status(batchRes.prelaunchBlocked ? 200 : batchRes.success ? 200 : 500).json({
-      ...batchRes,
-      falGenerationEnabled: !isFalGenerationBlocked(),
-      maxWorldsCap: maxWorlds
+    const registratieId = String(
+      req.body?.registratieId || req.body?.registrationId || req.query?.registratieId || ""
+    ).trim();
+    const targetEmail = String(req.body?.email || req.body?.targetEmail || req.query?.email || "").trim().toLowerCase();
+    if (!registratieId && !targetEmail) {
+      res.status(400).json({
+        success: false,
+        code: "SINGLE_PLANET_TARGET_REQUIRED",
+        error: 'Bulk generation is disabled. Provide exactly one planet via "registratieId" or "email".'
+      });
+      return;
+    }
+    const confirmExecute = req.body?.confirmExecute === true;
+    const explicitPreview = req.body?.previewOnly === true || req.body?.dryRun === true || req.query?.previewOnly === "true" || req.query?.dryRun === "true";
+    const previewOnly = explicitPreview || !confirmExecute;
+    const singleRes = await generateSingleWorldByIdentifier({
+      registratieId,
+      email: targetEmail,
+      previewOnly,
+      confirmExecute: !previewOnly && confirmExecute
+    });
+    const httpCode = singleRes.code === "SINGLE_PLANET_TARGET_REQUIRED" ? 400 : singleRes.code === "WORLD_NOT_FOUND" ? 404 : singleRes.success || singleRes.prelaunchBlocked ? 200 : 500;
+    res.status(httpCode).json({
+      ...singleRes,
+      falGenerationEnabled: !isFalGenerationBlocked()
     });
   } catch (err) {
-    res.status(500).json({ success: false, error: err?.message || "Queued world generation failed" });
+    res.status(500).json({ success: false, error: err?.message || "Single-planet generation failed" });
+  }
+});
+apiRouter.post("/admin/reset-user-world", async (req, res) => {
+  try {
+    if (!hasValidAdminKey(req)) {
+      res.status(403).json({
+        success: false,
+        error: "UNAUTHORIZED",
+        message: "A valid ADMIN_KEY (header x-admin-key or body.adminKey) is required to reset a user world."
+      });
+      return;
+    }
+    const targetEmail = String(req.body?.email || "").trim().toLowerCase();
+    const reason = String(req.body?.reason || "Admin reset op verzoek").trim();
+    if (!targetEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(targetEmail)) {
+      res.status(400).json({
+        success: false,
+        error: "INVALID_EMAIL",
+        message: 'Provide a valid user "email" to reset their world slot.'
+      });
+      return;
+    }
+    const localReset = resetUserWorldByEmail(targetEmail);
+    try {
+      resetGenerationLocks(void 0, targetEmail);
+    } catch {
+    }
+    let supabaseReset = { profileUpdated: false, dossierRemoved: false };
+    if (isSupabaseConfigured) {
+      try {
+        const { error: pErr } = await supabase.from("profiles").update({
+          planet_claimed: false,
+          claimed_sector: null,
+          has_submitted_contest: false,
+          contest_submission_id: null,
+          updated_at: (/* @__PURE__ */ new Date()).toISOString()
+        }).ilike("email", targetEmail);
+        if (!pErr) supabaseReset.profileUpdated = true;
+      } catch {
+      }
+      try {
+        const { error: dErr } = await supabase.from("user_dossiers").delete().ilike("author_email", targetEmail);
+        if (!dErr) supabaseReset.dossierRemoved = true;
+      } catch {
+      }
+    }
+    const sheetReset = await markWorldResetByAdminInMasterSheet(targetEmail, reason).catch((err) => ({
+      success: false,
+      error: err?.message || "Sheet reset error",
+      resetRows: []
+    }));
+    res.status(200).json({
+      success: true,
+      email: targetEmail,
+      reason,
+      localReset,
+      supabaseReset,
+      sheetReset,
+      message: `Account ${targetEmail} has been reset ("Gereset (Admin)"). The user can now create 1 new world.`
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err?.message || "Failed to reset user world" });
   }
 });
 apiRouter.all(["/reset-test-account", "/admin/reset-test-account"], async (_req, res) => {
@@ -8197,24 +8577,42 @@ apiRouter.post("/qr-synthesis-gate/claim", async (req, res) => {
         }
       }
     }
+    const recipientEmail = (status.email || submission.authorEmail || "").trim().toLowerCase();
+    const segmentType = computeSegmentType(/* @__PURE__ */ new Date());
     const sheetSync = await upsertWorldRegistrationToMasterSheet({
       ...submission,
-      email: status.email || submission.authorEmail,
+      email: recipientEmail,
       worldName: submission.planetName,
+      segmentType,
       claimSource: isEarlyAccessClaim ? "qr_open_early_access" : "verified_comic_purchase",
       comicOrderId: status.comic_order_id || void 0,
-      gate: isAdminPreview ? "Admin Self-Test Preview \xB7 QR Gate" : isEarlyAccessClaim ? "QR Synthesis Gate \xB7 Early Access (Pre-Jan 9, 2027)" : "QR Synthesis Gate \xB7 Verified Physical Comic"
+      gate: isAdminPreview ? "Admin Self-Test Preview \xB7 QR Gate" : isEarlyAccessClaim ? `QR Synthesis Gate \xB7 ${segmentType}` : "QR Synthesis Gate \xB7 Verified Physical Comic"
     }).catch((sheetErr) => {
       console.warn("[API QR Gate Claim] Master Sheet sync notice:", sheetErr);
       return { success: false, error: sheetErr?.message };
     });
+    let confirmationEmailDispatch = { sent: false, skipped: true };
+    if (!isAdminPreview && recipientEmail) {
+      confirmationEmailDispatch = await sendWorldRegistrationConfirmationEmail({
+        email: recipientEmail,
+        authorName: submission.authorName || recipientEmail.split("@")[0],
+        planetName: submission.planetName,
+        biome: sheetSync?.biome || submission.biome || "\u{1F344} Bioluminescent Crystal Forest",
+        registrationId: sheetSync?.registrationId || submission.id
+      }).catch((mailErr) => ({
+        sent: false,
+        error: mailErr?.message || "Confirmation email failed"
+      }));
+    }
     res.status(200).json({
       success: saveRes.success,
       planet_claimed: !isAdminPreview,
       early_access_claim: isEarlyAccessClaim,
       admin_preview: isAdminPreview,
+      segmentType,
       submission: saveRes.submission || submission,
       sheetSync,
+      confirmationEmailDispatch,
       message: PRELAUNCH_MESSAGE
     });
   } catch (err) {

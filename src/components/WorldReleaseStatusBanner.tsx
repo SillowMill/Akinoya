@@ -52,13 +52,9 @@ export const WorldReleaseStatusBanner: React.FC<WorldReleaseStatusBannerProps> =
 
           <div className="space-y-1.5 text-left min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-300/70 text-[10px] sm:text-[10.5px] font-mono font-extrabold tracking-widest uppercase text-amber-200 shadow-[0_0_12px_rgba(245,158,11,0.3)]">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-300/70 text-[10px] sm:text-[10.5px] font-mono font-extrabold tracking-wider uppercase text-amber-200 shadow-[0_0_12px_rgba(245,158,11,0.3)]">
                 <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-                {hasPass ? '✓ WORLD VERIFIED & QUEUED' : '· PENDING ACTIVATION · UNPAID DRAFT'}
-              </span>
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-cyan-950/80 border border-cyan-400/50 text-[10px] sm:text-[10.5px] font-mono font-bold tracking-wider uppercase text-cyan-200">
-                <Calendar className="w-3 h-3 text-cyan-400" />
-                <span>RELEASE · JAN 9, 2027</span>
+                <span>Pending Generation — Post-Jan 9 Release</span>
               </span>
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-950/80 border border-emerald-400/40 text-[10px] sm:text-[10.5px] font-mono font-bold tracking-wider uppercase text-emerald-300">
                 <ShieldCheck className="w-3 h-3 text-emerald-400" />
@@ -67,15 +63,11 @@ export const WorldReleaseStatusBanner: React.FC<WorldReleaseStatusBannerProps> =
             </div>
 
             <h3 className="text-sm sm:text-base font-display font-black text-white tracking-wide">
-              {hasPass
-                ? 'World Stored in Your Vault'
-                : 'Catch your comic to create your world'}
+              World Stored in Your Vault
             </h3>
 
             <p className="text-[11.5px] sm:text-xs text-amber-100/90 font-sans leading-relaxed max-w-2xl font-medium">
-              {hasPass
-                ? 'Your world is safely stored in your Vault. We will notify you by email as soon as your world is ready. World generation and email notifications begin after the official release on January 9, 2027.'
-                : 'Planet creation is unlocked via Early Access (until January 9, 2027) or with the physical Bingäa comic. Your world is safely stored in your Vault. We will notify you by email as soon as your world is ready.'}
+              Your world is safely stored in your Vault. Your final visuals and 16:9 drone film will appear after the official release on January 9, 2027, and we will notify you by email as soon as your world is ready.
             </p>
           </div>
         </div>

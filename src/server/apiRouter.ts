@@ -1,4 +1,5 @@
 import express, { Request, Response, NextFunction } from 'express';
+import crypto from 'crypto';
 // EMERGENCY COST PROTECTION: must load first so the fal.ai network guard wraps fetch before any route runs
 import {
   isFalGenerationBlocked,
@@ -40,6 +41,8 @@ import {
   updateMondayBatchDeploymentInSheets,
   upsertWorldRegistrationToMasterSheet,
   findWorldRegistrationByEmailInMasterSheet,
+  markWorldResetByAdminInMasterSheet,
+  computeSegmentType,
   upsertWallpaperPackToMasterSheet,
   updateWallpaperDispatchStatusInMasterSheet,
   listPendingWallpapersFromMasterSheet,
@@ -60,6 +63,7 @@ import {
   verifyFalApiConnection,
   loadFalLedger,
   generateQueuedWorldsBatch,
+  generateSingleWorldByIdentifier,
 } from '../../api/_generatePlanet';
 import { checkVipTokenStatus, claimVipTokenForUser, resetAllVipTokens, isFounderEmail } from '../lib/vipTokens';
 import {
@@ -74,6 +78,7 @@ import {
   getVotesSummary,
   saveSubmissionRecord,
   findExistingSubmissionByAccount,
+  resetUserWorldByEmail,
   getAllSubmissionRecords,
   deployMondayBatchRecords,
   resetTestAccountData,
@@ -81,7 +86,10 @@ import {
   isOwnerAdminEmail,
   markUserPlanetClaimed,
 } from './authVoteService';
-import { sendWallpaperPackEmail } from './resendEmailService';
+import {
+  sendWallpaperPackEmail,
+  sendWorldRegistrationConfirmationEmail,
+} from './resendEmailService';
 import { validatePlanetName, validateUserText } from '../utils/profanityFilter';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 
@@ -112,8 +120,7 @@ function validateWorldPayloadProfanity(payload: any): { isValid: boolean; error?
   return { isValid: true };
 }
 
-function isProtectedAdminRequest(req: Request): boolean {
-  const email = String(req.body?.email || req.query?.email || req.headers['x-admin-email'] || '').trim().toLowerCase();
+function hasValidAdminKey(req: Request): boolean {
   const providedKey = String(
     req.headers['x-admin-key'] ||
       req.headers['x-cron-secret'] ||
@@ -122,7 +129,19 @@ function isProtectedAdminRequest(req: Request): boolean {
       ''
   ).trim();
   const configuredKey = String(process.env.ADMIN_KEY || process.env.CRON_SECRET || '').trim();
-  if (configuredKey && providedKey && providedKey === configuredKey) return true;
+  if (!configuredKey || !providedKey) return false;
+  try {
+    const a = Buffer.from(providedKey);
+    const b = Buffer.from(configuredKey);
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  } catch {
+    return false;
+  }
+}
+
+function isProtectedAdminRequest(req: Request): boolean {
+  if (hasValidAdminKey(req)) return true;
+  const email = String(req.headers['x-admin-email'] || req.body?.adminEmail || req.query?.adminEmail || '').trim().toLowerCase();
   if (email && (isFounderEmail(email) || isOwnerAdminEmail(email))) return true;
   return false;
 }
@@ -1627,28 +1646,141 @@ apiRouter.post(['/prelaunch/submission', '/worldbuilding/submission'], async (re
   }
 });
 
-// ─── 15.6. Protected Post-Launch 16:9 World Generation Batch Endpoint ─────────
+// ─── 15.6. Protected Post-Launch 1-Planet-at-a-Time 16:9 World Generation Endpoint ──
 apiRouter.post('/admin/generate-queued-worlds', async (req: Request, res: Response): Promise<void> => {
   try {
     if (!isProtectedAdminRequest(req)) {
       res.status(403).json({
         success: false,
         error: 'UNAUTHORIZED',
-        message: 'Admin key or founder credentials required to trigger queued world generation.',
+        message: 'Valid ADMIN_KEY (or founder x-admin-email) required to preview or execute single-planet generation.',
       });
       return;
     }
 
-    const maxWorlds = Math.max(1, Math.min(Number(req.body?.maxWorlds || req.query?.maxWorlds) || 3, 5));
-    const dryRun = Boolean(req.body?.dryRun || req.query?.dryRun === 'true');
-    const batchRes = await generateQueuedWorldsBatch({ maxWorlds, dryRun });
-    res.status(batchRes.prelaunchBlocked ? 200 : batchRes.success ? 200 : 500).json({
-      ...batchRes,
+    const registratieId = String(
+      req.body?.registratieId || req.body?.registrationId || req.query?.registratieId || ''
+    ).trim();
+    const targetEmail = String(req.body?.email || req.body?.targetEmail || req.query?.email || '')
+      .trim()
+      .toLowerCase();
+
+    if (!registratieId && !targetEmail) {
+      res.status(400).json({
+        success: false,
+        code: 'SINGLE_PLANET_TARGET_REQUIRED',
+        error: 'Bulk generation is disabled. Provide exactly one planet via "registratieId" or "email".',
+      });
+      return;
+    }
+
+    const confirmExecute = req.body?.confirmExecute === true;
+    const explicitPreview =
+      req.body?.previewOnly === true ||
+      req.body?.dryRun === true ||
+      req.query?.previewOnly === 'true' ||
+      req.query?.dryRun === 'true';
+    const previewOnly = explicitPreview || !confirmExecute;
+
+    const singleRes = await generateSingleWorldByIdentifier({
+      registratieId,
+      email: targetEmail,
+      previewOnly,
+      confirmExecute: !previewOnly && confirmExecute,
+    });
+
+    const httpCode =
+      singleRes.code === 'SINGLE_PLANET_TARGET_REQUIRED'
+        ? 400
+        : singleRes.code === 'WORLD_NOT_FOUND'
+          ? 404
+          : singleRes.success || singleRes.prelaunchBlocked
+            ? 200
+            : 500;
+
+    res.status(httpCode).json({
+      ...singleRes,
       falGenerationEnabled: !isFalGenerationBlocked(),
-      maxWorldsCap: maxWorlds,
     });
   } catch (err: any) {
-    res.status(500).json({ success: false, error: err?.message || 'Queued world generation failed' });
+    res.status(500).json({ success: false, error: err?.message || 'Single-planet generation failed' });
+  }
+});
+
+// ─── 15.7. Protected Admin Reset for "1 World per Account" (Requires ADMIN_KEY) ──
+apiRouter.post('/admin/reset-user-world', async (req: Request, res: Response): Promise<void> => {
+  try {
+    if (!hasValidAdminKey(req)) {
+      res.status(403).json({
+        success: false,
+        error: 'UNAUTHORIZED',
+        message: 'A valid ADMIN_KEY (header x-admin-key or body.adminKey) is required to reset a user world.',
+      });
+      return;
+    }
+
+    const targetEmail = String(req.body?.email || '').trim().toLowerCase();
+    const reason = String(req.body?.reason || 'Admin reset op verzoek').trim();
+    if (!targetEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(targetEmail)) {
+      res.status(400).json({
+        success: false,
+        error: 'INVALID_EMAIL',
+        message: 'Provide a valid user "email" to reset their world slot.',
+      });
+      return;
+    }
+
+    // 1. Reset local auth user + submissions store
+    const localReset = resetUserWorldByEmail(targetEmail);
+
+    // 2. Reset in-memory generation locks
+    try {
+      resetGenerationLocks(undefined, targetEmail);
+    } catch {}
+
+    // 3. Reset Supabase profiles & user_dossiers if configured
+    let supabaseReset = { profileUpdated: false, dossierRemoved: false };
+    if (isSupabaseConfigured) {
+      try {
+        const { error: pErr } = await supabase
+          .from('profiles')
+          .update({
+            planet_claimed: false,
+            claimed_sector: null,
+            has_submitted_contest: false,
+            contest_submission_id: null,
+            updated_at: new Date().toISOString(),
+          })
+          .ilike('email', targetEmail);
+        if (!pErr) supabaseReset.profileUpdated = true;
+      } catch {}
+      try {
+        const { error: dErr } = await supabase
+          .from('user_dossiers')
+          .delete()
+          .ilike('author_email', targetEmail);
+        if (!dErr) supabaseReset.dossierRemoved = true;
+      } catch {}
+    }
+
+    // 4. Mark active row(s) as "Gereset (Admin)" in Centrale Master Sheet (preserving audit row)
+    const sheetReset = await markWorldResetByAdminInMasterSheet(targetEmail, reason).catch((err) => ({
+      success: false,
+      error: err?.message || 'Sheet reset error',
+      resetRows: [],
+    }));
+
+    res.status(200).json({
+      success: true,
+      email: targetEmail,
+      reason,
+      localReset,
+      supabaseReset,
+      sheetReset,
+      message: `Account ${targetEmail} has been reset ("Gereset (Admin)"). The user can now create 1 new world.`,
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err?.message || 'Failed to reset user world' });
   }
 });
 
@@ -2177,29 +2309,49 @@ apiRouter.post('/qr-synthesis-gate/claim', async (req: Request, res: Response): 
     }
 
     // Await Centrale Master Sheet sync so Vercel serverless completes the write reliably
-    const sheetSync = await upsertWorldRegistrationToMasterSheet({
+    const recipientEmail = (status.email || submission.authorEmail || '').trim().toLowerCase();
+    const segmentType = computeSegmentType(new Date());
+    const sheetSync: any = await upsertWorldRegistrationToMasterSheet({
       ...submission,
-      email: status.email || submission.authorEmail,
+      email: recipientEmail,
       worldName: submission.planetName,
+      segmentType,
       claimSource: isEarlyAccessClaim ? 'qr_open_early_access' : 'verified_comic_purchase',
       comicOrderId: status.comic_order_id || undefined,
       gate: isAdminPreview
         ? 'Admin Self-Test Preview · QR Gate'
         : isEarlyAccessClaim
-          ? 'QR Synthesis Gate · Early Access (Pre-Jan 9, 2027)'
+          ? `QR Synthesis Gate · ${segmentType}`
           : 'QR Synthesis Gate · Verified Physical Comic',
     }).catch((sheetErr) => {
       console.warn('[API QR Gate Claim] Master Sheet sync notice:', sheetErr);
       return { success: false, error: sheetErr?.message };
     });
 
+    // Send immediate calm Resend confirmation email upon world registration
+    let confirmationEmailDispatch: any = { sent: false, skipped: true };
+    if (!isAdminPreview && recipientEmail) {
+      confirmationEmailDispatch = await sendWorldRegistrationConfirmationEmail({
+        email: recipientEmail,
+        authorName: submission.authorName || recipientEmail.split('@')[0],
+        planetName: submission.planetName,
+        biome: sheetSync?.biome || submission.biome || '🍄 Bioluminescent Crystal Forest',
+        registrationId: sheetSync?.registrationId || submission.id,
+      }).catch((mailErr: any) => ({
+        sent: false,
+        error: mailErr?.message || 'Confirmation email failed',
+      }));
+    }
+
     res.status(200).json({
       success: saveRes.success,
       planet_claimed: !isAdminPreview,
       early_access_claim: isEarlyAccessClaim,
       admin_preview: isAdminPreview,
+      segmentType,
       submission: saveRes.submission || submission,
       sheetSync,
+      confirmationEmailDispatch,
       message: PRELAUNCH_MESSAGE,
     });
   } catch (err: any) {

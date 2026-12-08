@@ -818,23 +818,24 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
         </div>
       </div>
 
-      {/* Post-Payment Gold Verification State & Monday Queue Confirmation */}
-      {isVerifiedQueued && (
-        <div className="relative z-10 overflow-hidden rounded-2xl bg-gradient-to-r from-[#1c1404]/95 via-[#0b1424]/95 to-[#1c1404]/95 border-2 border-amber-400 p-4 sm:p-5 shadow-[0_12px_40px_rgba(0,0,0,0.8),0_0_35px_rgba(245,158,11,0.35)] my-1">
-          <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-amber-300 to-transparent pointer-events-none" />
+      {/* Calm Status Badge for Registered Worlds Awaiting Post-Jan 9 Generation */}
+      {(!dossier.renders?.hero || isVerifiedQueued) && (
+        <div
+          role="status"
+          data-pending-generation-badge="true"
+          className="relative z-10 overflow-hidden rounded-2xl bg-gradient-to-r from-[#0a1426]/95 via-[#070e1c]/95 to-[#12100a]/95 border border-cyan-400/45 p-4 sm:p-5 shadow-[0_12px_36px_rgba(0,0,0,0.65),0_0_24px_rgba(56,189,248,0.14)] my-1"
+        >
+          <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-cyan-400 via-amber-300 to-transparent pointer-events-none" />
           <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
             <div className="flex items-start sm:items-center gap-3.5">
-              <span className="p-2.5 rounded-xl bg-amber-400 text-black shrink-0 shadow-[0_0_20px_rgba(245,158,11,0.6)]">
-                <CheckCircle2 className="w-5 h-5 text-black" />
+              <span className="p-2.5 rounded-xl bg-cyan-400/15 border border-cyan-400/50 text-cyan-300 shrink-0 shadow-[0_0_18px_rgba(34,211,238,0.25)]">
+                <Sparkles className="w-5 h-5 text-cyan-300" />
               </span>
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-gradient-to-r from-amber-500/25 via-yellow-400/30 to-amber-500/25 border-2 border-amber-400 text-amber-300 text-[10px] sm:text-[11px] font-mono font-extrabold tracking-wider uppercase shadow-[0_0_15px_rgba(245,158,11,0.4)]">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                    <span>✓ WORLD VERIFIED &amp; QUEUED</span>
-                  </span>
-                  <span className="text-[10px] font-mono text-cyan-300">
-                    OFFICIAL RELEASE · JAN 9, 2027
+                  <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-amber-500/15 border border-amber-300/60 text-amber-200 text-[10.5px] sm:text-[11px] font-mono font-extrabold tracking-wider uppercase shadow-[0_0_12px_rgba(245,158,11,0.22)]">
+                    <span className="w-2 h-2 rounded-full bg-amber-300 animate-pulse" />
+                    <span>Pending Generation — Post-Jan 9 Release</span>
                   </span>
                   <span className="text-[10px] font-mono text-emerald-300">
                     VAULT SECURED · EMAIL NOTIFICATION
@@ -843,15 +844,15 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                 <h4 className="text-base sm:text-lg font-display font-black text-white">
                   World Safely Stored in Your Vault
                 </h4>
-                <p className="text-xs sm:text-sm text-amber-100/90 font-sans leading-relaxed font-medium max-w-2xl">
-                  Your world is safely stored in your Vault. We will notify you by email as soon as your world is ready. Generation begins after the official release on January 9, 2027.
+                <p className="text-xs sm:text-sm text-white/80 font-sans leading-relaxed max-w-2xl">
+                  Your world is safely stored in your Vault. Your high-resolution visuals and 16:9 drone film will appear here after the official release on <strong className="text-amber-200">January 9, 2027</strong>, and we will notify you by email as soon as your world is ready.
                 </p>
               </div>
             </div>
             <div className="shrink-0 flex items-center gap-2">
-              <div className="px-4 py-2 rounded-xl bg-amber-400/15 border border-amber-400/60 text-amber-300 font-mono text-xs font-bold shadow-[0_0_15px_rgba(245,158,11,0.25)] flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4 text-amber-400" />
-                <span>Feature Slot Secured</span>
+              <div className="px-4 py-2 rounded-xl bg-emerald-950/75 border border-emerald-400/45 text-emerald-300 font-mono text-xs font-bold flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                <span>Stored in Vault</span>
               </div>
             </div>
           </div>

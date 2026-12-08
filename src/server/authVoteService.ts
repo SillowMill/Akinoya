@@ -239,6 +239,46 @@ export function findExistingSubmissionByAccount(userId?: string | null, email?: 
   return null;
 }
 
+export function resetUserWorldByEmail(email: string): {
+  userUpdated: boolean;
+  submissionsRemoved: number;
+  removedIds: string[];
+} {
+  const normEmail = String(email || '').trim().toLowerCase();
+  if (!normEmail) return { userUpdated: false, submissionsRemoved: 0, removedIds: [] };
+
+  let userUpdated = false;
+  let matchedUserId = '';
+  _userStore = loadUsersStore();
+  if (_userStore.users[normEmail]) {
+    matchedUserId = _userStore.users[normEmail].id || '';
+    _userStore.users[normEmail].planetClaimed = false;
+    _userStore.users[normEmail].claimedSector = null;
+    _userStore.users[normEmail].updatedAt = new Date().toISOString();
+    saveUsersStore(_userStore);
+    userUpdated = true;
+  }
+
+  _submissionsStore = loadSubmissionsStore();
+  const removedIds: string[] = [];
+  for (const [key, sub] of Object.entries(_submissionsStore.submissions || {})) {
+    const s = sub as any;
+    const subEmail = String(s?.authorEmail || s?.author_email || s?.humanAnswers?.email || '')
+      .trim()
+      .toLowerCase();
+    const subUid = String(s?.userId || s?.user_id || '').trim();
+    if (subEmail === normEmail || (matchedUserId && subUid && subUid === matchedUserId)) {
+      delete _submissionsStore.submissions[key];
+      removedIds.push(key);
+    }
+  }
+  if (removedIds.length > 0) {
+    saveSubmissionsStore(_submissionsStore);
+  }
+
+  return { userUpdated, submissionsRemoved: removedIds.length, removedIds };
+}
+
 export function purgeTestRecordsByMarker(marker: string): { usersRemoved: number; submissionsRemoved: number } {
   const m = String(marker || '').trim().toLowerCase();
   if (!m || m.length < 4) return { usersRemoved: 0, submissionsRemoved: 0 };

@@ -31,6 +31,29 @@ export const CONTACT_SOURCES = {
   SALE: 'Aankoop / Boekhouding',
 };
 
+export const OFFICIAL_RELEASE_CUTOFF_ISO = '2027-01-09T00:00:00Z';
+
+/**
+ * Classifies every registration/contact into:
+ * - "Early Access / Friends & Family" before 2027-01-09T00:00:00Z
+ * - "Publiek / Klant" from 2027-01-09T00:00:00Z onward
+ */
+export function computeSegmentType(dateInput, explicitSegment) {
+  if (explicitSegment && String(explicitSegment).trim()) {
+    return String(explicitSegment).trim();
+  }
+  const d = dateInput ? new Date(dateInput) : new Date();
+  const cutoff = new Date(OFFICIAL_RELEASE_CUTOFF_ISO);
+  if (!Number.isNaN(d.getTime()) && d.getTime() < cutoff.getTime()) {
+    return 'Early Access / Friends & Family';
+  }
+  return 'Publiek / Klant';
+}
+
+function isAdminResetStatus(statusStr) {
+  return String(statusStr || '').trim().toLowerCase().startsWith('gereset');
+}
+
 let _cachedAccessToken = null;
 let _tokenExpiresAt = 0;
 
@@ -245,6 +268,7 @@ async function sheetsBatchUpdateValues(dataEntries, valueInputOption = 'USER_ENT
 
 // =============================================================================
 // 5. MASTER CONTACTS TAB (`05_Alle_Contacten_Master`, Header Row 8, Data Row 9+)
+// Cols: A:Contact_ID, B:Datum, C:Naam, D:Email, E:Bron_Type, F:Product_Of_Planeet, G:Status, H:Segment_Type
 // =============================================================================
 export async function upsertContactToMasterSheet({
   contactId,
@@ -254,12 +278,13 @@ export async function upsertContactToMasterSheet({
   sourceType,
   productOrPlanet,
   status,
+  segmentType,
 } = {}) {
   const normEmail = normalizeEmail(email);
   if (!normEmail) return { success: false, skipped: true, reason: 'MISSING_EMAIL' };
 
   const bronType = String(sourceType || CONTACT_SOURCES.WORLD).trim();
-  const read = await sheetsGetValues(`${MASTER_TABS.CONTACTS}!A9:G5000`);
+  const read = await sheetsGetValues(`${MASTER_TABS.CONTACTS}!A9:H5000`);
   if (!read.ok) return { success: false, error: read.error };
 
   const rows = read.values;
@@ -291,6 +316,7 @@ export async function upsertContactToMasterSheet({
   }
 
   const finalId = existingId || contactId || `CNT-${Date.now().toString(36).toUpperCase()}`;
+  const resolvedSegment = computeSegmentType(date, segmentType);
   const rowValues = [
     safeCell(finalId),
     formatReadableTimestamp(date),
@@ -299,11 +325,12 @@ export async function upsertContactToMasterSheet({
     bronType,
     safeCell(productOrPlanet || '-'),
     safeCell(status || 'Actief'),
+    safeCell(resolvedSegment),
   ];
 
   const write = await sheetsBatchUpdateValues([
     {
-      range: `${MASTER_TABS.CONTACTS}!A${targetRow}:G${targetRow}`,
+      range: `${MASTER_TABS.CONTACTS}!A${targetRow}:H${targetRow}`,
       values: [rowValues],
     },
   ]);
@@ -314,6 +341,7 @@ export async function upsertContactToMasterSheet({
     tab: MASTER_TABS.CONTACTS,
     rowNumber: targetRow,
     contactId: finalId,
+    segmentType: resolvedSegment,
     deduplicated: Boolean(existingId),
     error: write.error,
   };
@@ -324,14 +352,15 @@ export async function upsertContactToMasterSheet({
 // =============================================================================
 
 /**
- * Checks Centrale Master Sheet `01_Wereldregistraties` for an existing world bound to `email`.
- * Used by backend endpoints to enforce strict 1-world-per-account across serverless cold starts.
+ * Checks Centrale Master Sheet `01_Wereldregistraties` for an ACTIVE world bound to `email`.
+ * Ignores rows whose `Generatie_Status` starts with "Gereset" (admin reset) so reset accounts
+ * can cleanly register 1 new world.
  */
 export async function findWorldRegistrationByEmailInMasterSheet(email) {
   const normEmail = normalizeEmail(email);
   if (!normEmail) return null;
 
-  const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:S1000`);
+  const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:U1000`);
   if (!read.ok) return null;
 
   for (let i = 0; i < read.values.length; i++) {
@@ -339,10 +368,12 @@ export async function findWorldRegistrationByEmailInMasterSheet(email) {
     const rEmail = normalizeEmail(row[3]);
     const rId = String(row[0] || '').trim();
     const rPlanet = String(row[5] || '').trim();
+    const rStatus = String(row[15] || '').trim();
     if (
       rEmail === normEmail &&
       (rId || rPlanet) &&
-      rPlanet.toLowerCase() !== 'pending worldbuilding protocol'
+      rPlanet.toLowerCase() !== 'pending worldbuilding protocol' &&
+      !isAdminResetStatus(rStatus)
     ) {
       return {
         rowNumber: 2 + i,
@@ -354,7 +385,9 @@ export async function findWorldRegistrationByEmailInMasterSheet(email) {
         planetName: rPlanet,
         biome: String(row[6] || ''),
         gate: String(row[7] || ''),
-        status: String(row[15] || 'Wacht op generatie'),
+        status: rStatus || 'Wacht op generatie',
+        costNote: String(row[19] || ''),
+        segmentType: String(row[20] || computeSegmentType(row[1])),
       };
     }
   }
@@ -362,8 +395,119 @@ export async function findWorldRegistrationByEmailInMasterSheet(email) {
 }
 
 /**
+ * Finds ONE specific active world row in `01_Wereldregistraties` by `registratieId` OR `email`
+ * (returning evaluated formula prompts in columns N & O) for strict 1-planet-at-a-time generation.
+ */
+export async function findSingleWorldRowInMasterSheet({ registratieId = '', email = '' } = {}) {
+  const targetId = String(registratieId || '').trim().toLowerCase();
+  const targetEmail = normalizeEmail(email);
+  if (!targetId && !targetEmail) {
+    return { success: false, error: 'MISSING_IDENTIFIER', world: null };
+  }
+
+  const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:U1000`, 'FORMATTED_VALUE');
+  if (!read.ok) return { success: false, error: read.error, world: null };
+
+  for (let i = 0; i < read.values.length; i++) {
+    const row = read.values[i] || [];
+    const rId = String(row[0] || '').trim();
+    const rEmail = normalizeEmail(row[3]);
+    const rStatus = String(row[15] || '').trim();
+
+    if (!rId && !rEmail) continue;
+    if (isAdminResetStatus(rStatus)) continue;
+
+    const idMatches = Boolean(targetId && rId.toLowerCase() === targetId);
+    const emailMatches = Boolean(targetEmail && rEmail === targetEmail);
+    if (idMatches || emailMatches) {
+      return {
+        success: true,
+        world: {
+          rowNumber: 2 + i,
+          registrationId: rId,
+          createdAt: String(row[1] || ''),
+          authorName: String(row[2] || 'Pioneer Architect'),
+          email: rEmail,
+          orderRef: String(row[4] || ''),
+          planetName: String(row[5] || 'Äkinoya Frontier'),
+          biome: String(row[6] || '🍄 Bioluminescent Crystal Forest'),
+          gate: String(row[7] || ''),
+          q1: String(row[8] || ''),
+          q2: String(row[9] || ''),
+          q3: String(row[10] || ''),
+          q4: String(row[11] || ''),
+          q5: String(row[12] || ''),
+          sheetPhotoPrompt: String(row[13] || ''),
+          sheetVideoPrompt: String(row[14] || ''),
+          generationStatus: rStatus || 'Wacht op generatie',
+          fotoUrls: String(row[16] || ''),
+          videoUrl: String(row[17] || ''),
+          notificationMail: String(row[18] || 'NEE'),
+          costNote: String(row[19] || ''),
+          segmentType: String(row[20] || computeSegmentType(row[1])),
+        },
+      };
+    }
+  }
+
+  return { success: true, world: null };
+}
+
+/**
+ * Marks active world row(s) for `email` as "Gereset (Admin)" in `01_Wereldregistraties`
+ * (and updates `05_Alle_Contacten_Master`), preserving audit history while freeing the account
+ * to create 1 fresh world.
+ */
+export async function markWorldResetByAdminInMasterSheet(email, reason = 'Admin reset op verzoek') {
+  const normEmail = normalizeEmail(email);
+  if (!normEmail) return { success: false, error: 'MISSING_EMAIL', resetRows: [] };
+
+  const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:U1000`);
+  if (!read.ok) return { success: false, error: read.error, resetRows: [] };
+
+  const updates = [];
+  const resetRows = [];
+  const stamp = formatReadableTimestamp();
+
+  for (let i = 0; i < read.values.length; i++) {
+    const row = read.values[i] || [];
+    const rEmail = normalizeEmail(row[3]);
+    const rStatus = String(row[15] || '').trim();
+    if (rEmail === normEmail && !isAdminResetStatus(rStatus)) {
+      const r = 2 + i;
+      const existingNote = String(row[19] || '').trim();
+      const note = existingNote ? `${existingNote} | Reset ${stamp}: ${reason}` : `Reset ${stamp}: ${reason}`;
+      const seg = String(row[20] || computeSegmentType(row[1]));
+      updates.push({
+        range: `${MASTER_TABS.WORLDS}!P${r}:P${r}`,
+        values: [['Gereset (Admin)']],
+      });
+      updates.push({
+        range: `${MASTER_TABS.WORLDS}!T${r}:U${r}`,
+        values: [[safeCell(note), safeCell(seg)]],
+      });
+      resetRows.push({ rowNumber: r, registrationId: String(row[0] || ''), planetName: String(row[5] || '') });
+    }
+  }
+
+  if (updates.length > 0) {
+    const write = await sheetsBatchUpdateValues(updates);
+    if (!write.ok) return { success: false, error: write.error, resetRows: [] };
+  }
+
+  await upsertContactToMasterSheet({
+    email: normEmail,
+    sourceType: CONTACT_SOURCES.WORLD,
+    productOrPlanet: resetRows[0]?.planetName || 'World Reset',
+    status: 'Gereset (Admin)',
+  }).catch(() => {});
+
+  return { success: true, resetRows, timestamp: stamp };
+}
+
+/**
  * Idempotent upsert of a world registration into `01_Wereldregistraties`.
- * STRICTLY writes ONLY A{r}:M{r} and P{r}:S{r} so formula columns N & O stay intact!
+ * STRICTLY writes ONLY A{r}:M{r} and P{r}:U{r} so formula columns N & O stay intact!
  */
 export async function upsertWorldRegistrationToMasterSheet(record = {}) {
   const ha = record.humanAnswers || record.answers || {};
@@ -372,7 +516,7 @@ export async function upsertWorldRegistrationToMasterSheet(record = {}) {
     record.registrationId || record.id || record.submissionId || `PLN-${Date.now().toString(36).toUpperCase()}`
   ).trim();
 
-  const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:S1000`);
+  const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:U1000`);
   if (!read.ok) {
     return { success: false, error: read.error || 'SHEET_READ_FAILED' };
   }
@@ -385,6 +529,9 @@ export async function upsertWorldRegistrationToMasterSheet(record = {}) {
     const row = rows[i] || [];
     const rId = String(row[0] || '').trim();
     const rEmail = normalizeEmail(row[3]);
+    const rStatus = String(row[15] || '').trim();
+    // Skip rows previously marked "Gereset (Admin)" so reset users get a clean new row
+    if (isAdminResetStatus(rStatus)) continue;
     if ((registrationId && rId === registrationId) || (normEmail && rEmail === normEmail)) {
       targetRow = 2 + i;
       existingRow = row;
@@ -396,8 +543,6 @@ export async function upsertWorldRegistrationToMasterSheet(record = {}) {
     let firstEmptyIdx = -1;
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i] || [];
-      // Note: columns N (index 13) and O (index 14) contain pre-filled formulas down to Row 1000,
-      // so an empty data row has blank Col A (Registratie ID) AND blank Col D (E-mailadres).
       if (!String(row[0] || '').trim() && !String(row[3] || '').trim()) {
         firstEmptyIdx = i;
         break;
@@ -432,21 +577,26 @@ export async function upsertWorldRegistrationToMasterSheet(record = {}) {
       ? `${rawBiome}: ${customBiome}`
       : rawBiome || (customBiome ? `✨ Choose Your Own: ${customBiome}` : '🍄 Bioluminescent Crystal Forest');
 
+  const segmentType = computeSegmentType(
+    record.createdAt || record.timestamp || (existingRow && existingRow[1]),
+    record.segmentType || (existingRow && existingRow[20])
+  );
+
   const accessType =
     record.comicOrderId ||
     record.orderRef ||
     (record.claimSource === 'verified_comic_purchase'
       ? 'Verified Physical Comic'
       : record.claimSource === 'qr_open_early_access'
-      ? 'Early Access (Pre-Jan 9, 2027)'
-      : record.accessType || (existingRow && existingRow[4]) || 'Early Access (Pre-Jan 9, 2027)');
+      ? segmentType
+      : record.accessType || (existingRow && existingRow[4]) || segmentType);
 
   const gateLabel =
     record.gate ||
     record.status ||
     (record.claimSource === 'verified_comic_purchase'
       ? 'QR Synthesis Gate · Physical Comic'
-      : 'QR Synthesis Gate · Early Access');
+      : `QR Synthesis Gate · ${segmentType}`);
 
   const q1 =
     record.q1 ||
@@ -492,10 +642,12 @@ export async function upsertWorldRegistrationToMasterSheet(record = {}) {
   const existingFotos = existingRow ? String(existingRow[16] || '').trim() : '';
   const existingVideo = existingRow ? String(existingRow[17] || '').trim() : '';
   const existingNotif = existingRow ? String(existingRow[18] || '').trim() : '';
+  const existingCostNote = existingRow ? String(existingRow[19] || '').trim() : '';
 
   const fotoUrls = record.fotoUrls || existingFotos || '';
   const videoUrl = record.videoUrl || existingVideo || '';
   const notifMail = record.notificationMail || (existingNotif === 'JA' ? 'JA' : 'NEE');
+  const costNote = record.costNote || existingCostNote || 'Wacht op handmatige 1-planeet generatie (na 9 jan 2027)';
 
   const colsAtoM = [
     safeCell(finalId),
@@ -513,17 +665,19 @@ export async function upsertWorldRegistrationToMasterSheet(record = {}) {
     safeCell(q5),
   ];
 
-  const colsPtoS = [
+  const colsPtoU = [
     safeCell(generationStatus),
     safeCell(fotoUrls),
     safeCell(videoUrl),
     safeCell(notifMail),
+    safeCell(costNote),
+    safeCell(segmentType),
   ];
 
-  // CRITICAL: Batch-update ONLY A:M and P:S so formula columns N & O remain untouched!
+  // CRITICAL: Batch-update ONLY A:M and P:U so formula columns N & O remain untouched!
   const write = await sheetsBatchUpdateValues([
     { range: `${MASTER_TABS.WORLDS}!A${targetRow}:M${targetRow}`, values: [colsAtoM] },
-    { range: `${MASTER_TABS.WORLDS}!P${targetRow}:S${targetRow}`, values: [colsPtoS] },
+    { range: `${MASTER_TABS.WORLDS}!P${targetRow}:U${targetRow}`, values: [colsPtoU] },
   ]);
 
   if (write.ok && normEmail) {
@@ -533,6 +687,7 @@ export async function upsertWorldRegistrationToMasterSheet(record = {}) {
       sourceType: CONTACT_SOURCES.WORLD,
       productOrPlanet: planetName,
       status: generationStatus,
+      segmentType,
     }).catch((e) => console.warn('[MasterSheet] Contact sync warning (world):', e?.message));
   }
 
@@ -545,6 +700,8 @@ export async function upsertWorldRegistrationToMasterSheet(record = {}) {
     planetName,
     biome: primaryBiome,
     generationStatus,
+    segmentType,
+    costNote,
     deduplicated: Boolean(existingRow),
     error: write.error,
   };
@@ -601,13 +758,13 @@ export async function readQueuedWorldsFromMasterSheet(limit = 5) {
 }
 
 /**
- * Updates ONLY P{r}:S{r} after generation completes (preserving N & O formulas).
+ * Updates ONLY P{r}:T{r} after generation completes (preserving N & O formulas and U segment).
  * @param {number} rowNumber
- * @param {{ status?: string; fotoUrls?: string | string[]; videoUrl?: string; notificationSent?: boolean; email?: string; authorName?: string; planetName?: string }} [opts]
+ * @param {{ status?: string; fotoUrls?: string | string[]; videoUrl?: string; notificationSent?: boolean; costNote?: string; email?: string; authorName?: string; planetName?: string }} [opts]
  */
 export async function updateWorldGenerationResultInMasterSheet(
   rowNumber,
-  { status = 'Klaar', fotoUrls = '', videoUrl = '', notificationSent = false, email = '', authorName = '', planetName = '' } = {}
+  { status = 'Klaar', fotoUrls = '', videoUrl = '', notificationSent = false, costNote = '', email = '', authorName = '', planetName = '' } = {}
 ) {
   if (!rowNumber || rowNumber < 2) {
     return { success: false, error: 'INVALID_ROW_NUMBER' };
@@ -615,8 +772,8 @@ export async function updateWorldGenerationResultInMasterSheet(
   const serializedUrls = Array.isArray(fotoUrls) ? fotoUrls.filter(Boolean).join('\n') : String(fotoUrls || '');
   const write = await sheetsBatchUpdateValues([
     {
-      range: `${MASTER_TABS.WORLDS}!P${rowNumber}:S${rowNumber}`,
-      values: [[safeCell(status), safeCell(serializedUrls), safeCell(videoUrl), notificationSent ? 'JA' : 'NEE']],
+      range: `${MASTER_TABS.WORLDS}!P${rowNumber}:T${rowNumber}`,
+      values: [[safeCell(status), safeCell(serializedUrls), safeCell(videoUrl), notificationSent ? 'JA' : 'NEE', safeCell(costNote)]],
     },
   ]);
 
@@ -975,8 +1132,8 @@ export async function cleanupMasterSheetTestRows(markerSubstring) {
   const updates = [];
   const summary = { worlds: 0, wallpapers: 0, accounting: 0, contacts: 0 };
 
-  // 1. 01_Wereldregistraties (clear A:M and P:S ONLY — keep N & O formulas!)
-  const wRead = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:S1000`);
+  // 1. 01_Wereldregistraties (clear A:M and P:U ONLY — keep N & O formulas!)
+  const wRead = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:U1000`);
   if (wRead.ok) {
     for (let i = 0; i < wRead.values.length; i++) {
       const row = wRead.values[i] || [];
@@ -984,7 +1141,7 @@ export async function cleanupMasterSheetTestRows(markerSubstring) {
       if (hay.includes(marker)) {
         const r = 2 + i;
         updates.push({ range: `${MASTER_TABS.WORLDS}!A${r}:M${r}`, values: [Array(13).fill('')] });
-        updates.push({ range: `${MASTER_TABS.WORLDS}!P${r}:S${r}`, values: [Array(4).fill('')] });
+        updates.push({ range: `${MASTER_TABS.WORLDS}!P${r}:U${r}`, values: [Array(6).fill('')] });
         summary.worlds++;
       }
     }
@@ -1020,15 +1177,15 @@ export async function cleanupMasterSheetTestRows(markerSubstring) {
     }
   }
 
-  // 4. 05_Alle_Contacten_Master (clear A:G from Row 9+)
-  const cRead = await sheetsGetValues(`${MASTER_TABS.CONTACTS}!A9:G5000`);
+  // 4. 05_Alle_Contacten_Master (clear A:H from Row 9+)
+  const cRead = await sheetsGetValues(`${MASTER_TABS.CONTACTS}!A9:H5000`);
   if (cRead.ok) {
     for (let i = 0; i < cRead.values.length; i++) {
       const row = cRead.values[i] || [];
       const hay = `${row[0] || ''} ${row[2] || ''} ${row[3] || ''} ${row[5] || ''}`.toLowerCase();
       if (hay.includes(marker)) {
         const r = 9 + i;
-        updates.push({ range: `${MASTER_TABS.CONTACTS}!A${r}:G${r}`, values: [Array(7).fill('')] });
+        updates.push({ range: `${MASTER_TABS.CONTACTS}!A${r}:H${r}`, values: [Array(8).fill('')] });
         summary.contacts++;
       }
     }
