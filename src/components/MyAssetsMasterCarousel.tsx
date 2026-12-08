@@ -81,8 +81,8 @@ const SLIDE_TABS: {
   {
     id: 'video_trailer',
     index: '01',
-    label: '16:9 Widescreen Trailer',
-    badge: '16:9 FPV DRONE',
+    label: '9:16 MP4 Trailer Loop',
+    badge: 'OFFICIAL TRAILER',
     icon: Film,
   },
   {
@@ -1198,8 +1198,8 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                 }}
                 className="flex flex-col lg:flex-row items-center justify-center gap-6 md:gap-8 py-2"
               >
-                {/* Native 16:9 Widescreen (1920x1080) Video Trailer Stage + Direct Swipe Indicator Beneath Card */}
-                <div className="flex flex-col items-center gap-3 w-full max-w-[640px]">
+                {/* Vertical Native 9:16 (1080x1920) Video Trailer Stage + Direct Swipe Indicator Beneath Card */}
+                <div className="flex flex-col items-center gap-3 w-full max-w-[340px] sm:max-w-[375px]">
                   <div
                     style={{
                       transform: 'translateZ(0)',
@@ -1209,7 +1209,7 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                       WebkitBackfaceVisibility: 'hidden',
                       touchAction: 'pan-y',
                     }}
-                    className="video-stage-container video-player-gpu relative w-full aspect-video min-h-[300px] sm:min-h-[340px] rounded-[24px] overflow-hidden bg-[#030712] border-2 border-cyan-400/60 shadow-[0_25px_70px_rgba(0,0,0,0.9),0_0_35px_rgba(6,182,212,0.25)] flex flex-col justify-between select-none group md:hover:border-cyan-300 md:hover:shadow-[0_25px_80px_rgba(6,182,212,0.4)] md:transition-all touch-pan-y-lock"
+                    className="video-stage-container video-player-gpu relative w-full aspect-[9/16] rounded-[26px] overflow-hidden bg-[#030712] border-2 border-cyan-400/60 shadow-[0_25px_70px_rgba(0,0,0,0.9),0_0_35px_rgba(6,182,212,0.25)] flex flex-col justify-between select-none group md:hover:border-cyan-300 md:hover:shadow-[0_25px_80px_rgba(6,182,212,0.4)] md:transition-all touch-pan-y-lock"
                   >
                     <LiveStoryTrailerViewport
                       dossier={dossier}
@@ -1226,32 +1226,34 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                       }}
                     />
 
-                    {/* Live Jan 9, 2027 Launch Countdown Overlay (Registered World Awaiting Generation) */}
+                    {/* Live Jan 9, 2027 Launch Countdown Overlay on Vertical 9:16 Card */}
                     {isPendingActivation && (
                       <div
                         data-world-countdown-overlay="true"
-                        className="absolute inset-0 z-20 flex flex-col items-center justify-between p-4 sm:p-6 bg-gradient-to-b from-[#040915]/92 via-[#050c1d]/88 to-[#030712]/96 backdrop-blur-[6px] text-center border-2 border-cyan-400/50 shadow-inner overflow-y-auto"
+                        className="absolute inset-0 z-20 flex flex-col items-center justify-between p-5 bg-gradient-to-b from-[#040915]/92 via-[#050c1d]/88 to-[#030712]/96 backdrop-blur-[6px] text-center border-2 border-cyan-400/50 shadow-inner"
                       >
-                        <div className="flex flex-col items-center gap-1.5 pt-1">
+                        <div className="flex flex-col items-center gap-2 pt-3">
                           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-300/60 text-amber-200 text-[10px] font-mono font-extrabold tracking-wider uppercase shadow-[0_0_12px_rgba(245,158,11,0.25)]">
                             <span className="w-1.5 h-1.5 rounded-full bg-amber-300 animate-pulse" />
                             <span>Pending Generation — Post-Jan 9 Release</span>
                           </span>
-                          <h4 className="text-lg sm:text-2xl font-display font-black text-white tracking-wide drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]">
+                          <h4 className="text-lg sm:text-xl font-display font-black text-white tracking-wide drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]">
                             Your world is synthesized!
                           </h4>
                         </div>
 
-                        <div className="w-full my-auto py-2 space-y-3">
+                        <div className="w-full my-auto space-y-4 px-1">
                           <ReleaseCountdown variant="card" />
-                          <p className="text-xs sm:text-[13px] text-white/85 font-sans leading-relaxed max-w-lg mx-auto">
+                          <p className="text-xs sm:text-[12.5px] text-white/90 font-sans leading-relaxed font-medium">
                             Your world is synthesized and bound to your account. After January 9, 2027 your world will go live — you will get notified by email as soon as your world is ready.
                           </p>
                         </div>
 
-                        <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-950/80 border border-emerald-400/45 text-emerald-300 font-mono text-[10.5px] font-bold">
-                          <Mail className="w-3.5 h-3.5 shrink-0" />
-                          <span>Email notification enabled · Vault secured</span>
+                        <div className="w-full pb-2">
+                          <div className="w-full py-3 px-3.5 rounded-xl bg-emerald-950/85 border border-emerald-400/50 text-emerald-300 font-mono text-[11px] font-bold flex items-center justify-center gap-2 shadow-[0_0_18px_rgba(16,185,129,0.2)]">
+                            <Mail className="w-3.5 h-3.5 shrink-0" />
+                            <span>You will get notified by email</span>
+                          </div>
                         </div>
                       </div>
                     )}
@@ -1297,14 +1299,14 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                   <div className="space-y-2">
                     <div className="flex items-center gap-2">
                       <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-mono font-bold tracking-widest uppercase bg-amber-950/90 text-amber-300 border border-amber-400/40">
-                        ARTIFACT 01 · 16:9 WIDESCREEN FPV TRAILER
+                        ARTIFACT 01 · 9:16 MP4 TRAILER LOOP
                       </span>
                     </div>
                     <h3 className="text-lg sm:text-xl font-display font-black text-white tracking-wide">
-                      Planetary World 16:9 Drone Trailer
+                      Planetary World Video Trailer
                     </h3>
                     <p className="text-xs font-sans text-white/70 leading-relaxed">
-                      Official cinematic 16:9 widescreen FPV drone flythrough of your custom world in Full HD (1920×1080) with verified Sillow Mill telemetry.
+                      Official planetary sector video trailer loop in natural vertical 9:16 aspect ratio with synchronized audio and verified Sillow Mill telemetry.
                     </p>
                   </div>
 
@@ -1319,11 +1321,11 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                     </div>
                     <div className="flex items-center justify-between text-xs font-mono">
                       <span className="text-white/50">MOTION ENGINE</span>
-                      <span className="text-cyan-300 font-semibold">Seedance 2.5 · FPV Drone</span>
+                      <span className="text-cyan-300 font-semibold">Orbital Sector Telemetry</span>
                     </div>
                     <div className="flex items-center justify-between text-xs font-mono">
                       <span className="text-white/50">ASPECT RATIO</span>
-                      <span className="text-white font-semibold">16:9 Widescreen (1920×1080)</span>
+                      <span className="text-white font-semibold">Native Vertical (1080×1920)</span>
                     </div>
                   </div>
 
@@ -1334,7 +1336,7 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                         <div className="p-3.5 rounded-xl bg-cyan-950/45 border border-cyan-400/35 text-xs font-sans text-cyan-100/90 leading-relaxed flex items-start gap-2.5">
                           <Mail className="w-4 h-4 text-cyan-300 shrink-0 mt-0.5" />
                           <span>
-                            After <strong className="text-amber-300">January 9, 2027</strong> your world will go live — you will get notified by email as soon as your 5 visuals and 16:9 drone film are ready.
+                            Your world is synthesized and bound to your account. After <strong className="text-amber-300">January 9, 2027</strong> your world will go live — you will get notified by email as soon as your world is ready.
                           </span>
                         </div>
                         {onNavigateToGalaxy && (
@@ -1359,7 +1361,7 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                         <span>
                           {isExportingTrailer
                             ? (isMobileDevice ? 'SAVING TRAILER TO PHOTOS...' : 'GENERATING MP4 VIDEO...')
-                            : (isMobileDevice ? 'SAVE 16:9 TRAILER TO PHOTOS' : 'DOWNLOAD 16:9 MP4 TRAILER')}
+                            : (isMobileDevice ? 'SAVE TRAILER TO PHOTOS' : 'DOWNLOAD 9:16 MP4 TRAILER')}
                         </span>
                       </button>
                     )}
@@ -1550,7 +1552,7 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                       backfaceVisibility: 'hidden',
                       WebkitBackfaceVisibility: 'hidden',
                     }}
-                    className="video-player-gpu relative w-full max-w-3xl aspect-video max-h-[68dvh] rounded-[24px] overflow-hidden bg-black border-2 border-cyan-400/60 shadow-[0_0_40px_rgba(6,182,212,0.3)] flex flex-col justify-between"
+                    className="video-player-gpu relative w-full max-w-[340px] sm:max-w-[380px] aspect-[9/16] max-h-[68dvh] rounded-[24px] overflow-hidden bg-black border-2 border-cyan-400/60 shadow-[0_0_40px_rgba(6,182,212,0.3)] flex flex-col justify-between"
                   >
                     <LiveStoryTrailerViewport
                       dossier={dossier}
@@ -1567,29 +1569,31 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                       }}
                     />
 
-                    {/* Live Jan 9, 2027 Launch Countdown Overlay (Fullscreen) */}
+                    {/* Live Jan 9, 2027 Launch Countdown Overlay (Fullscreen Vertical 9:16) */}
                     {isPendingActivation && (
-                      <div className="absolute inset-0 z-20 flex flex-col items-center justify-between p-5 sm:p-6 bg-gradient-to-b from-[#040915]/92 via-[#050c1d]/88 to-[#030712]/96 backdrop-blur-[6px] text-center border-2 border-cyan-400/50 shadow-inner overflow-y-auto">
-                        <div className="flex flex-col items-center gap-1.5 pt-1">
+                      <div className="absolute inset-0 z-20 flex flex-col items-center justify-between p-5 bg-gradient-to-b from-[#040915]/92 via-[#050c1d]/88 to-[#030712]/96 backdrop-blur-[6px] text-center border-2 border-cyan-400/50 shadow-inner">
+                        <div className="flex flex-col items-center gap-2 pt-3">
                           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-300/60 text-amber-200 text-[10px] font-mono font-extrabold tracking-wider uppercase">
                             <span className="w-1.5 h-1.5 rounded-full bg-amber-300 animate-pulse" />
                             <span>Pending Generation — Post-Jan 9 Release</span>
                           </span>
-                          <h4 className="text-lg sm:text-2xl font-display font-black text-white tracking-wide">
+                          <h4 className="text-lg sm:text-xl font-display font-black text-white tracking-wide">
                             Your world is synthesized!
                           </h4>
                         </div>
 
-                        <div className="w-full my-auto py-2 space-y-3">
+                        <div className="w-full my-auto space-y-3.5 px-1">
                           <ReleaseCountdown variant="card" />
-                          <p className="text-xs sm:text-sm text-white/85 font-sans leading-relaxed max-w-lg mx-auto">
+                          <p className="text-xs sm:text-[12.5px] text-white/90 font-sans leading-relaxed font-medium">
                             Your world is synthesized and bound to your account. After January 9, 2027 your world will go live — you will get notified by email as soon as your world is ready.
                           </p>
                         </div>
 
-                        <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-950/80 border border-emerald-400/45 text-emerald-300 font-mono text-[10.5px] font-bold">
-                          <Mail className="w-3.5 h-3.5 shrink-0" />
-                          <span>You will get notified by email</span>
+                        <div className="w-full pb-2">
+                          <div className="w-full py-2.5 px-3.5 rounded-xl bg-emerald-950/85 border border-emerald-400/50 text-emerald-300 font-mono text-[10.5px] font-bold flex items-center justify-center gap-1.5">
+                            <Mail className="w-3.5 h-3.5 shrink-0" />
+                            <span>You will get notified by email</span>
+                          </div>
                         </div>
                       </div>
                     )}
@@ -1692,7 +1696,7 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                         <span>
                           {isExportingTrailer
                             ? (isMobileDevice ? 'SAVING TRAILER TO PHOTOS...' : 'GENERATING MP4...')
-                            : (isMobileDevice ? 'SAVE 16:9 TRAILER TO PHOTOS' : 'DOWNLOAD 16:9 TRAILER (MP4)')}
+                            : (isMobileDevice ? 'SAVE TRAILER TO PHOTOS' : 'DOWNLOAD 9:16 TRAILER (MP4)')}
                         </span>
                       </button>
                     )
