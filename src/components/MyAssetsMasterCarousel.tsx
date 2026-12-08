@@ -791,14 +791,9 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
               <span>100% AUTHENTIC</span>
             </span>
             {isPendingActivation ? (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-mono font-extrabold tracking-widest uppercase bg-amber-500/20 text-amber-300 border border-amber-400/60 shadow-[0_0_12px_rgba(245,158,11,0.3)]">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-mono font-medium tracking-[0.14em] uppercase bg-white/[0.05] text-amber-200/90 border border-white/15">
                 <span className="w-1.5 h-1.5 rounded-full bg-amber-300 animate-pulse" />
-                <span>· PENDING ACTIVATION · UNPAID DRAFT</span>
-              </span>
-            ) : isVerifiedQueued ? (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-mono font-extrabold tracking-widest uppercase bg-gradient-to-r from-amber-500/25 via-yellow-400/30 to-amber-500/25 border-2 border-amber-400 text-amber-300 shadow-[0_0_20px_rgba(245,158,11,0.45)]">
-                <CheckCircle2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                <span>✓ WORLD VERIFIED &amp; QUEUED</span>
+                <span>Pending Generation — Post-Jan 9 Release</span>
               </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-mono font-bold tracking-wider uppercase bg-emerald-950/80 text-emerald-300 border border-emerald-400/40">
