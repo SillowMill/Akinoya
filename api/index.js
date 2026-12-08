@@ -1698,7 +1698,8 @@ async function findWorldRegistrationByEmailInMasterSheet(email) {
     const row = read.values[i] || [];
     const rEmail = normalizeEmail(row[3]);
     const rId = String(row[0] || "").trim();
-    if (rEmail === normEmail && (rId || String(row[5] || "").trim())) {
+    const rPlanet = String(row[5] || "").trim();
+    if (rEmail === normEmail && (rId || rPlanet) && rPlanet.toLowerCase() !== "pending worldbuilding protocol") {
       return {
         rowNumber: 2 + i,
         id: rId || `ROW-${2 + i}`,
@@ -1706,7 +1707,7 @@ async function findWorldRegistrationByEmailInMasterSheet(email) {
         authorName: String(row[2] || ""),
         email: rEmail,
         orderRef: String(row[4] || ""),
-        planetName: String(row[5] || ""),
+        planetName: rPlanet,
         biome: String(row[6] || ""),
         gate: String(row[7] || ""),
         status: String(row[15] || "Wacht op generatie")
@@ -7289,15 +7290,17 @@ apiRouter.all(["/sync-sheets", "/auth/sync-sheets"], async (req, res) => {
       vipSync = await syncPassClaimToGoogleSheets(passIdToSync, fullName || email.split("@")[0], email);
     }
     let prelaunchSync = null;
-    try {
-      prelaunchSync = await appendPrelaunchWorldSubmissionToGoogleSheets({
-        ...record,
-        userName: fullName || email.split("@")[0],
-        email,
-        worldName: claimedSector || "Pending Worldbuilding Protocol"
-      });
-    } catch (preErr) {
-      console.warn("[API] Pre-launch sheets sync notice:", preErr);
+    if (claimedSector && claimedSector.toLowerCase() !== "pending worldbuilding protocol") {
+      try {
+        prelaunchSync = await upsertWorldRegistrationToMasterSheet({
+          ...record,
+          userName: fullName || email.split("@")[0],
+          email,
+          worldName: claimedSector
+        });
+      } catch (preErr) {
+        console.warn("[API] Master Sheet world sync notice:", preErr);
+      }
     }
     res.status(200).json({
       success: subSync?.success ?? true,
@@ -7356,15 +7359,6 @@ apiRouter.post("/auth/register", async (req, res) => {
           (vipErr) => console.warn("[Register] Google Sheets VIP claim sync notice:", vipErr)
         );
       }
-      await appendPrelaunchWorldSubmissionToGoogleSheets({
-        email,
-        firstName,
-        lastName,
-        userName: fullName,
-        role: result.profile?.role || role || "FREE",
-        worldName: "Pending Worldbuilding Protocol",
-        sectorId: "AKN-01"
-      }).catch((err) => console.warn("[Register] Google Sheets prelaunch sync notice:", err));
     }
     res.status(result.success ? 200 : 400).json(result);
   } catch (err) {

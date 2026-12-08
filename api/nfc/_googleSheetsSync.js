@@ -338,7 +338,12 @@ export async function findWorldRegistrationByEmailInMasterSheet(email) {
     const row = read.values[i] || [];
     const rEmail = normalizeEmail(row[3]);
     const rId = String(row[0] || '').trim();
-    if (rEmail === normEmail && (rId || String(row[5] || '').trim())) {
+    const rPlanet = String(row[5] || '').trim();
+    if (
+      rEmail === normEmail &&
+      (rId || rPlanet) &&
+      rPlanet.toLowerCase() !== 'pending worldbuilding protocol'
+    ) {
       return {
         rowNumber: 2 + i,
         id: rId || `ROW-${2 + i}`,
@@ -346,7 +351,7 @@ export async function findWorldRegistrationByEmailInMasterSheet(email) {
         authorName: String(row[2] || ''),
         email: rEmail,
         orderRef: String(row[4] || ''),
-        planetName: String(row[5] || ''),
+        planetName: rPlanet,
         biome: String(row[6] || ''),
         gate: String(row[7] || ''),
         status: String(row[15] || 'Wacht op generatie'),

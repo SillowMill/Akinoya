@@ -1104,17 +1104,19 @@ apiRouter.all(['/sync-sheets', '/auth/sync-sheets'], async (req: Request, res: R
       vipSync = await syncPassClaimToGoogleSheets(passIdToSync, fullName || email.split('@')[0], email);
     }
 
-    // 3. Automated Pre-Launch World Submissions & Leads Master Database Sync
+    // 3. Only sync to 01_Wereldregistraties when an actual world has been created (never on blank signup)
     let prelaunchSync = null;
-    try {
-      prelaunchSync = await appendPrelaunchWorldSubmissionToGoogleSheets({
-        ...record,
-        userName: fullName || email.split('@')[0],
-        email,
-        worldName: claimedSector || 'Pending Worldbuilding Protocol',
-      });
-    } catch (preErr) {
-      console.warn('[API] Pre-launch sheets sync notice:', preErr);
+    if (claimedSector && claimedSector.toLowerCase() !== 'pending worldbuilding protocol') {
+      try {
+        prelaunchSync = await upsertWorldRegistrationToMasterSheet({
+          ...record,
+          userName: fullName || email.split('@')[0],
+          email,
+          worldName: claimedSector,
+        });
+      } catch (preErr) {
+        console.warn('[API] Master Sheet world sync notice:', preErr);
+      }
     }
 
     res.status(200).json({
@@ -1178,16 +1180,8 @@ apiRouter.post('/auth/register', async (req: Request, res: Response): Promise<vo
           console.warn('[Register] Google Sheets VIP claim sync notice:', vipErr)
         );
       }
-
-      await appendPrelaunchWorldSubmissionToGoogleSheets({
-        email,
-        firstName,
-        lastName,
-        userName: fullName,
-        role: result.profile?.role || role || 'FREE',
-        worldName: 'Pending Worldbuilding Protocol',
-        sectorId: 'AKN-01',
-      }).catch((err) => console.warn('[Register] Google Sheets prelaunch sync notice:', err));
+      // Do NOT create a placeholder row in 01_Wereldregistraties on blank account registration;
+      // world rows are written exclusively when the user actually submits their world.
     }
     res.status(result.success ? 200 : 400).json(result);
   } catch (err: any) {
