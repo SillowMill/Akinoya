@@ -3460,12 +3460,6 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
 
               {/* Asset 01: Differentiated Master Multi-Media Carousel (4K Archive, 9:16 Story Card, 9:16 MP4 Trailer) */}
               <div className="space-y-4">
-                {(accountBoundDossier || userDossier) && (
-                  <WorldReleaseStatusBanner
-                    dossier={accountBoundDossier || userDossier!}
-                    onNavigateToGalaxy={onNavigateToGalaxy}
-                  />
-                )}
                 {accountBoundDossier && (
                   <MyAssetsMasterCarousel
                     dossier={accountBoundDossier}
@@ -3650,30 +3644,7 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                     </div>
                   </div>
                 </>
-              ) : (
-                /* Non-VIP notice for physical pass & comic master COA */
-                <div className="p-5 sm:p-6 md:p-7 rounded-2xl bg-[#060a14]/90 border border-amber-400/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xl">
-                  <div className="space-y-1">
-                    <span className="inline-flex items-center gap-1.5 text-[10px] font-mono font-bold uppercase tracking-wider text-amber-300">
-                      <Lock className="w-3.5 h-3.5 text-amber-400" />
-                      <span>FOUNDING PASS ARCHIVE · VIP COLLECTOR VAULT</span>
-                    </span>
-                    <h4 className="text-sm sm:text-base font-display font-bold text-white">
-                      Have a Physical Äkinoya Founding Pass or Bingäa Edition Code?
-                    </h4>
-                    <p className="text-xs text-white/65 font-sans">
-                      Your 9:16 World Verification Badge above is permanently unlocked. Verify a physical NFC Pass ID to additionally unlock the print-ready Bingäa Issue #1 PDF master and signed COA.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => (onNavigateToPassport ? onNavigateToPassport() : onNavigateToVerify?.())}
-                    className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-black font-mono text-xs font-extrabold uppercase tracking-wider cursor-pointer shrink-0 min-h-[44px]"
-                  >
-                    Verify VIP Pass →
-                  </button>
-                </div>
-              )}
+              ) : null}
             </motion.div>
           )}
         </div>
