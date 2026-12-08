@@ -41,7 +41,7 @@ export function useJan9Countdown(): CountdownParts {
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
 interface ReleaseCountdownProps {
-  variant?: 'compact' | 'card';
+  variant?: 'compact' | 'card' | 'editorial';
   className?: string;
 }
 
@@ -50,6 +50,37 @@ export const ReleaseCountdown: React.FC<ReleaseCountdownProps> = ({
   className = '',
 }) => {
   const { days, hours, minutes, seconds, isLive } = useJan9Countdown();
+
+  if (variant === 'editorial') {
+    const editorialUnits = [
+      { label: 'DAYS', value: pad2(days) },
+      { label: 'HRS', value: pad2(hours) },
+      { label: 'MIN', value: pad2(minutes) },
+      { label: 'SEC', value: pad2(seconds) },
+    ];
+    return (
+      <div
+        data-jan9-countdown="editorial"
+        className={`w-full max-w-[280px] mx-auto space-y-2.5 ${className}`}
+      >
+        <div className="text-[9.5px] font-mono uppercase tracking-[0.22em] text-white/45">
+          {isLive ? 'RELEASE LIVE · JAN 9, 2027' : 'JANUARY 9, 2027'}
+        </div>
+        <div className="flex items-center justify-center divide-x divide-white/10">
+          {editorialUnits.map((u) => (
+            <div key={u.label} className="flex-1 px-2 flex flex-col items-center">
+              <span className="font-mono text-xl sm:text-2xl font-light tracking-tight text-white tabular-nums leading-none">
+                {u.value}
+              </span>
+              <span className="mt-1.5 text-[8.5px] font-mono uppercase tracking-[0.2em] text-white/45">
+                {u.label}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   if (variant === 'compact') {
     return (

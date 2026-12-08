@@ -404,6 +404,27 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
     return true;
   }, [isLive, dossier, dynamicVideo.videoUrl]);
 
+  // Authoritative check: does this specific planet have its OWN generated 4K renders (or is an official live Pioneer world)?
+  const hasOwnGeneratedRenders = useMemo(() => {
+    if (isLive) return true;
+    const genStatus = String(
+      (dossier as any)?.generationStatus || (dossier as any)?.generatie_status || ''
+    )
+      .trim()
+      .toLowerCase();
+    const heroUrl = String(dossier?.renders?.hero || dossier?.renders?.['01_main'] || '').trim();
+    if (!heroUrl) return false;
+    const lower = heroUrl.toLowerCase();
+    if (lower.includes('pioneer_worlds') || lower.includes('amlemi_01') || lower.includes('felix_01')) {
+      return false;
+    }
+    if (genStatus === 'klaar') return true;
+    return /^https?:\/\//i.test(heroUrl);
+  }, [isLive, dossier]);
+
+  // Unified unlock gate: automatically unlocks all 3 slides & download/share actions once real generated assets exist
+  const isWorldAssetsReady = hasOwnGeneratedWorldVideo || hasOwnGeneratedRenders;
+
   // Prewarm FastStart MP4 trailer blob ONLY when this planet has its own verified video
   useEffect(() => {
     if (dossier && hasOwnGeneratedWorldVideo) {
@@ -419,12 +440,7 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
     }
   }, [dossier, dynamicVideo.videoUrl, hasOwnGeneratedWorldVideo]);
 
-  const isPendingActivation = !hasOwnGeneratedWorldVideo;
-  const isVerifiedQueued = useMemo(() => {
-    if (isSimulationMode) return false;
-    if (isLive) return false;
-    return hasPass;
-  }, [isSimulationMode, isLive, hasPass]);
+  const isPendingActivation = !isWorldAssetsReady;
 
   const activePhoto = photoCards[activePhotoIdx] || photoCards[0];
   const rawPlanetName = dossier?.planetName;
@@ -550,9 +566,9 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
     setIsMobileDevice(isMobileOrTabletDevice());
   }, []);
 
-  // Save High-Resolution 4K Picture with Sillow Mill Trademark Watermark to Photos
+  // Save High-Resolution 4K Picture with Sillow Mill Trademark Watermark to Photos (strictly locked until generated)
   const handleDownload4kPhoto = async () => {
-    if (!activePhoto?.url) return;
+    if (!hasOwnGeneratedRenders || !activePhoto?.url) return;
     soundManager.playTone(740, 0.06);
     setIsDownloadingPhoto(true);
     const safePlanet = (dossier.planetName || 'akinoya-world').toLowerCase().replace(/[^a-z0-9-_]/g, '-');
@@ -575,8 +591,9 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
     }
   };
 
-  // Download 9:16 Story Badge (PNG or Camera Roll via Web Share on iOS)
+  // Download 9:16 Story Badge (strictly locked until world assets are generated)
   const handleDownloadStoryBadge = async () => {
+    if (!isWorldAssetsReady) return;
     soundManager.playTone(780, 0.07);
     setIsExportingBadge(true);
     try {
@@ -592,8 +609,9 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
     }
   };
 
-  // Share 9:16 Story Badge
+  // Share 9:16 Story Badge (strictly locked until world assets are generated)
   const handleShareStoryBadge = async () => {
+    if (!isWorldAssetsReady) return;
     soundManager.playTone(840, 0.07);
     setIsExportingBadge(true);
     try {
@@ -844,47 +862,6 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
         </div>
       </div>
 
-      {/* Calm Status Badge for Registered Worlds Awaiting Post-Jan 9 Generation */}
-      {(!dossier.renders?.hero || isVerifiedQueued) && (
-        <div
-          role="status"
-          data-pending-generation-badge="true"
-          className="relative z-10 overflow-hidden rounded-2xl bg-gradient-to-r from-[#0a1426]/95 via-[#070e1c]/95 to-[#12100a]/95 border border-cyan-400/45 p-4 sm:p-5 shadow-[0_12px_36px_rgba(0,0,0,0.65),0_0_24px_rgba(56,189,248,0.14)] my-1"
-        >
-          <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-cyan-400 via-amber-300 to-transparent pointer-events-none" />
-          <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-            <div className="flex items-start sm:items-center gap-3.5">
-              <span className="p-2.5 rounded-xl bg-cyan-400/15 border border-cyan-400/50 text-cyan-300 shrink-0 shadow-[0_0_18px_rgba(34,211,238,0.25)]">
-                <Sparkles className="w-5 h-5 text-cyan-300" />
-              </span>
-              <div className="space-y-1.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-amber-500/15 border border-amber-300/60 text-amber-200 text-[10.5px] sm:text-[11px] font-mono font-extrabold tracking-wider uppercase shadow-[0_0_12px_rgba(245,158,11,0.22)]">
-                    <span className="w-2 h-2 rounded-full bg-amber-300 animate-pulse" />
-                    <span>Pending Generation — Post-Jan 9 Release</span>
-                  </span>
-                  <span className="text-[10px] font-mono text-emerald-300">
-                    VAULT SECURED · EMAIL NOTIFICATION
-                  </span>
-                </div>
-                <h4 className="text-base sm:text-lg font-display font-black text-white">
-                  World Safely Stored in Your Vault
-                </h4>
-                <p className="text-xs sm:text-sm text-white/80 font-sans leading-relaxed max-w-2xl">
-                  Your world is safely stored in your Vault. Your high-resolution visuals and 16:9 drone film will appear here after the official release on <strong className="text-amber-200">January 9, 2027</strong>, and we will notify you by email as soon as your world is ready.
-                </p>
-              </div>
-            </div>
-            <div className="shrink-0 flex items-center gap-2">
-              <div className="px-4 py-2 rounded-xl bg-emerald-950/75 border border-emerald-400/45 text-emerald-300 font-mono text-xs font-bold flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                <span>Stored in Vault</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* ─── 2. CAROUSEL MAIN VIEWPORT (ZERO OVERLAY ARROWS) ─── */}
       <div
         ref={carouselContainerRef}
@@ -924,115 +901,185 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                 }}
                 className="w-full space-y-4"
               >
-                {/* Main 4K Cinematic Display Stage - Full Uncropped Picture View (object-contain) */}
-                <div
-                  onClick={() => openFullscreenViewer('archive_4k')}
-                  className="relative w-full aspect-[4/3] sm:aspect-[16/10] max-h-[420px] sm:max-h-[520px] rounded-2xl overflow-hidden bg-[#030712] border border-amber-400/40 shadow-md md:shadow-[0_20px_60px_rgba(0,0,0,0.85),0_0_30px_rgba(245,158,11,0.15)] flex items-center justify-center group cursor-pointer hover:border-amber-300 transition-all select-none"
-                  title="Click to view 4K master in full screen"
-                >
-                  {activePhoto?.url && (
-                    <>
-                      {/* Subtle blurred ambient backdrop prevents harsh letterbox bars while keeping foreground 100% uncropped */}
-                      <WorldResponsiveImage
-                        src={activePhoto.url}
-                        alt=""
-                        ariaHidden={true}
-                        variant="thumb"
-                        priority={true}
-                        pictureClassName="absolute inset-0 w-full h-full pointer-events-none"
-                        className="w-full h-full object-cover blur-md md:blur-2xl opacity-35 scale-110 select-none pointer-events-none"
-                      />
-                      <WorldResponsiveImage
-                        src={activePhoto.url}
-                        alt={activePhoto.title}
-                        variant="stage"
-                        priority={true}
-                        fadeIn={true}
-                        pictureClassName="relative z-10 w-full h-full flex items-center justify-center pointer-events-none"
-                        className="w-full h-full object-contain mx-auto group-hover:scale-[1.015] transition-transform duration-700 select-none pointer-events-none"
-                      />
-                    </>
-                  )}
-                </div>
+                {/* Main 4K Cinematic Display Stage — Luxury Dark 4K Vault Preview until generated */}
+                {hasOwnGeneratedRenders ? (
+                  <div
+                    onClick={() => openFullscreenViewer('archive_4k')}
+                    className="relative w-full aspect-[4/3] sm:aspect-[16/10] max-h-[420px] sm:max-h-[520px] rounded-2xl overflow-hidden bg-[#030712] border border-white/15 shadow-md md:shadow-[0_20px_60px_rgba(0,0,0,0.85)] flex items-center justify-center group cursor-pointer hover:border-amber-300/60 transition-all select-none"
+                    title="Click to view 4K master in full screen"
+                  >
+                    {activePhoto?.url && (
+                      <>
+                        <WorldResponsiveImage
+                          src={activePhoto.url}
+                          alt=""
+                          ariaHidden={true}
+                          variant="thumb"
+                          priority={true}
+                          pictureClassName="absolute inset-0 w-full h-full pointer-events-none"
+                          className="w-full h-full object-cover blur-md md:blur-2xl opacity-35 scale-110 select-none pointer-events-none"
+                        />
+                        <WorldResponsiveImage
+                          src={activePhoto.url}
+                          alt={activePhoto.title}
+                          variant="stage"
+                          priority={true}
+                          fadeIn={true}
+                          pictureClassName="relative z-10 w-full h-full flex items-center justify-center pointer-events-none"
+                          className="w-full h-full object-contain mx-auto group-hover:scale-[1.015] transition-transform duration-700 select-none pointer-events-none"
+                        />
+                      </>
+                    )}
+                  </div>
+                ) : (
+                  <div
+                    data-4k-vault-preview="true"
+                    className="relative w-full aspect-[4/3] sm:aspect-[16/10] max-h-[420px] sm:max-h-[500px] rounded-2xl overflow-hidden bg-[#03050c] border border-white/15 shadow-[0_24px_70px_rgba(0,0,0,0.88)] flex flex-col items-center justify-center p-6 sm:p-10 text-center select-none"
+                  >
+                    <PlanetCardStarfield particleCount={18} />
+                    <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(56,189,248,0.12),transparent_55%),radial-gradient(ellipse_at_bottom,rgba(245,158,11,0.08),transparent_60%)] pointer-events-none" />
+                    <div className="absolute inset-0 bg-gradient-to-b from-black/70 via-black/55 to-black/85 pointer-events-none" />
+                    <div className="absolute inset-x-12 top-0 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent pointer-events-none" />
 
-                {/* Clean Information & Action Bar Below the 4K Render (Symmetrical Padded Placement on Mobile & Desktop) */}
+                    <div className="relative z-10 max-w-lg mx-auto space-y-5">
+                      <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.05] border border-white/15 text-[10px] font-mono font-medium uppercase tracking-[0.18em] text-amber-200/90">
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-300/90 animate-pulse" />
+                        <span>Pending Generation — Post-Jan 9 Release</span>
+                      </span>
+
+                      <div className="space-y-2.5">
+                        <h3 className="text-xl sm:text-3xl font-display font-bold tracking-tight text-white">
+                          4K Vault Preview · {worldNameDisplay}
+                        </h3>
+                        <p className="text-xs sm:text-sm text-white/70 font-sans leading-relaxed">
+                          All 5 bespoke 4K planetary renders (<span className="text-white/90 font-mono text-[11px]">01_Main · 02_Flora · 03_Fauna · 04_Atmosphere · 05_Lore</span>) will unlock here after <strong className="text-white font-semibold">January 9, 2027</strong>. You will be notified by email as soon as your archive is ready.
+                        </p>
+                      </div>
+
+                      <div className="pt-1 flex flex-wrap items-center justify-center gap-1.5">
+                        {['01_Main', '02_Flora', '03_Fauna', '04_Atmosphere', '05_Lore'].map((slot) => (
+                          <span
+                            key={slot}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/50 border border-white/10 text-[10px] font-mono text-white/55"
+                          >
+                            <Lock className="w-2.5 h-2.5 text-white/35" />
+                            <span>{slot}</span>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Clean Information & Action Bar Below the 4K Render */}
                 <div className="w-full flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-0.5 py-1">
                   <div className="space-y-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="text-base sm:text-lg font-display font-black text-white tracking-wide truncate">
-                        {activePhoto.title}
+                      <h3 className="text-base sm:text-lg font-display font-bold text-white tracking-wide truncate">
+                        {hasOwnGeneratedRenders ? activePhoto.title : `${worldNameDisplay} · 4K Planetary Archive`}
                       </h3>
-                      <span className="px-2 py-0.5 rounded bg-amber-950/80 border border-amber-400/40 text-[9.5px] font-mono font-bold text-amber-300 uppercase tracking-wider">
-                        {activePhoto.category}
-                      </span>
-                      <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded bg-cyan-950/70 border border-cyan-400/30 text-[9.5px] font-mono text-cyan-300">
-                        3840 × 2160 UHD
+                      <span className="px-2 py-0.5 rounded bg-white/[0.05] border border-white/15 text-[9.5px] font-mono font-semibold text-white/70 uppercase tracking-wider">
+                        {hasOwnGeneratedRenders ? activePhoto.category : '5 × 4K UHD RENDERS'}
                       </span>
                     </div>
-                    <p className="text-xs font-sans text-white/70 line-clamp-1 leading-relaxed">
-                      {activePhoto.description || 'Synthesized high-detail planetary sector telemetry.'}
+                    <p className="text-xs font-sans text-white/60 line-clamp-1 leading-relaxed">
+                      {hasOwnGeneratedRenders
+                        ? activePhoto.description || 'Synthesized high-detail planetary sector telemetry.'
+                        : 'High-resolution 4K renders unlock automatically after January 9, 2027.'}
                     </p>
                   </div>
 
                   <div className="w-full sm:w-auto flex items-center gap-2 sm:gap-2.5 shrink-0 pt-0.5 sm:pt-0">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleDownload4kPhoto();
-                      }}
-                      disabled={isDownloadingPhoto}
-                      className="w-full sm:w-auto px-3 sm:px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-yellow-300 text-black font-mono text-[11px] sm:text-xs font-extrabold tracking-wide transition-all cursor-pointer flex items-center justify-center gap-1.5 sm:gap-2 shadow-[0_0_20px_rgba(245,158,11,0.35)] shrink-0 min-h-[44px] touch-manipulation whitespace-nowrap"
-                      title="Save watermarked 4K Master Picture directly to device Photos"
-                    >
-                      <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-black shrink-0" />
-                      <span className="sm:hidden">
-                        {isDownloadingPhoto ? 'Saving...' : 'Save Picture'}
-                      </span>
-                      <span className="hidden sm:inline">
-                        {isDownloadingPhoto
-                          ? 'Saving picture to Photos...'
-                          : 'Save picture to Photos'}
-                      </span>
-                    </button>
+                    {hasOwnGeneratedRenders ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDownload4kPhoto();
+                        }}
+                        disabled={isDownloadingPhoto}
+                        className="w-full sm:w-auto px-3 sm:px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-yellow-300 text-black font-mono text-[11px] sm:text-xs font-extrabold tracking-wide transition-all cursor-pointer flex items-center justify-center gap-1.5 sm:gap-2 shadow-[0_0_20px_rgba(245,158,11,0.35)] shrink-0 min-h-[44px] touch-manipulation whitespace-nowrap"
+                        title="Save watermarked 4K Master Picture directly to device Photos"
+                      >
+                        <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-black shrink-0" />
+                        <span className="sm:hidden">
+                          {isDownloadingPhoto ? 'Saving...' : 'Save Picture'}
+                        </span>
+                        <span className="hidden sm:inline">
+                          {isDownloadingPhoto
+                            ? 'Saving picture to Photos...'
+                            : 'Save 4K Render to Photos'}
+                        </span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled
+                        aria-disabled="true"
+                        data-4k-download-locked="true"
+                        className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-white/[0.04] border border-white/10 text-white/40 font-mono text-[11px] sm:text-xs font-semibold tracking-wider uppercase cursor-not-allowed flex items-center justify-center gap-2 shrink-0 min-h-[44px] whitespace-nowrap"
+                      >
+                        <Lock className="w-3.5 h-3.5 text-white/35 shrink-0" />
+                        <span>Available after generation</span>
+                      </button>
+                    )}
                   </div>
                 </div>
 
-                {/* 5-Photo Stage Thumbnails Strip (Symmetrical 5-Column Row on All Viewports) */}
+                {/* 5-Photo Stage Thumbnails Strip (Locked Architectural Slots until generated) */}
                 <div className="grid grid-cols-5 gap-1.5 sm:gap-2.5 pt-1">
-                  {photoCards.slice(0, 5).map((card, idx) => {
+                  {(['01_Main', '02_Flora', '03_Fauna', '04_Atmosphere', '05_Lore'] as const).map((slotLabel, idx) => {
+                    const card = photoCards[idx];
                     const isSelected = idx === activePhotoIdx;
+                    if (!hasOwnGeneratedRenders) {
+                      return (
+                        <div
+                          key={slotLabel}
+                          aria-disabled="true"
+                          data-locked-render-slot={slotLabel}
+                          className="relative rounded-xl overflow-hidden aspect-square sm:aspect-[4/3] border border-white/10 bg-[#050812]/90 flex flex-col items-center justify-center p-2 text-center select-none cursor-not-allowed"
+                        >
+                          <div className="absolute inset-0 bg-gradient-to-b from-white/[0.03] to-black/70 pointer-events-none" />
+                          <Lock className="relative z-10 w-3.5 h-3.5 text-white/30 mb-1" />
+                          <span className="relative z-10 text-[8px] sm:text-[10px] font-mono font-semibold text-white/55 tracking-wider truncate max-w-full">
+                            {slotLabel}
+                          </span>
+                        </div>
+                      );
+                    }
                     return (
                       <button
-                        key={card.id || idx}
+                        key={card?.id || slotLabel}
                         type="button"
                         onClick={() => {
                           soundManager.playTone(660 + idx * 30, 0.04);
                           setActivePhotoIdx(idx);
                         }}
-                        className={`group relative rounded-xl overflow-hidden aspect-square sm:aspect-[4/3] border-2 transition-all duration-300 cursor-pointer text-left ${
+                        className={`group relative rounded-xl overflow-hidden aspect-square sm:aspect-[4/3] border transition-all duration-300 cursor-pointer text-left ${
                           isSelected
-                            ? 'border-amber-400 shadow-[0_0_20px_rgba(245,158,11,0.45)] scale-[1.02]'
-                            : 'border-white/15 hover:border-cyan-400/60 opacity-75 hover:opacity-100'
+                            ? 'border-amber-400 shadow-[0_0_20px_rgba(245,158,11,0.35)] scale-[1.02]'
+                            : 'border-white/15 hover:border-white/40 opacity-75 hover:opacity-100'
                         }`}
                       >
-                        <WorldResponsiveImage
-                          src={card.url}
-                          alt={card.title}
-                          variant="thumb"
-                          fadeIn={true}
-                          className="w-full h-full object-cover"
-                        />
+                        {card?.url && (
+                          <WorldResponsiveImage
+                            src={card.url}
+                            alt={card.title}
+                            variant="thumb"
+                            fadeIn={true}
+                            className="w-full h-full object-cover"
+                          />
+                        )}
                         <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/25 to-transparent" />
                         <div className="absolute top-1 left-1 sm:top-1.5 sm:left-2 px-1 sm:px-1.5 py-0.5 rounded bg-black/80 text-[7.5px] sm:text-[8px] font-mono font-bold text-amber-300">
                           0{idx + 1}
                         </div>
                         <div className="hidden sm:block absolute bottom-1.5 left-2 right-2">
                           <span className="block text-[9px] font-mono text-cyan-300 uppercase tracking-wider truncate">
-                            {card.category.split('·')[1]?.trim() || card.category}
+                            {slotLabel}
                           </span>
                           <span className="block text-[10.5px] font-sans font-bold text-white truncate">
-                            {card.title}
+                            {card?.title || slotLabel}
                           </span>
                         </div>
                       </button>
@@ -1094,15 +1141,56 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                 }}
                 className="flex flex-col lg:flex-row items-center justify-center gap-6 md:gap-8 py-2"
               >
-                {/* 9:16 Story Card View Component Centered Cleanly with Fullscreen Tap Handler */}
+                {/* 9:16 Story Card View Component — Luxury Dark Preview State until generated */}
                 <div className="flex flex-col items-center gap-3 w-full max-w-[340px] sm:max-w-[375px] mx-auto lg:mx-0">
-                  <StoryCard9x16View
-                    dossier={dossier}
-                    meta={meta}
-                    photoCards={photoCards}
-                    onTapToFullscreen={() => openFullscreenViewer('story_card')}
-                    showFullscreenHint
-                  />
+                  {isWorldAssetsReady ? (
+                    <StoryCard9x16View
+                      dossier={dossier}
+                      meta={meta}
+                      photoCards={photoCards}
+                      onTapToFullscreen={() => openFullscreenViewer('story_card')}
+                      showFullscreenHint
+                    />
+                  ) : (
+                    <div
+                      data-story-badge-locked-preview="true"
+                      className="relative w-full aspect-[9/16] rounded-[24px] overflow-hidden bg-[#03050c] border border-white/15 shadow-[0_24px_70px_rgba(0,0,0,0.9)] flex flex-col items-center justify-between p-6 text-center select-none"
+                    >
+                      <PlanetCardStarfield particleCount={16} />
+                      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(56,189,248,0.12),transparent_55%),radial-gradient(ellipse_at_bottom,rgba(245,158,11,0.08),transparent_60%)] pointer-events-none" />
+                      <div className="absolute inset-0 bg-gradient-to-b from-black/70 via-black/55 to-black/85 pointer-events-none" />
+                      <div className="absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent pointer-events-none" />
+
+                      <div className="relative z-10 pt-2">
+                        <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.05] border border-white/15 text-[9.5px] font-mono font-medium uppercase tracking-[0.16em] text-amber-200/90">
+                          <span className="w-1.5 h-1.5 rounded-full bg-amber-300/90 animate-pulse" />
+                          <span>Pending Generation — Post-Jan 9 Release</span>
+                        </span>
+                      </div>
+
+                      <div className="relative z-10 my-auto space-y-4 px-2">
+                        <div className="w-12 h-12 mx-auto rounded-2xl bg-white/[0.04] border border-white/15 flex items-center justify-center">
+                          <ShieldCheck className="w-6 h-6 text-cyan-300/80" />
+                        </div>
+                        <div className="space-y-1.5">
+                          <div className="text-[10px] font-mono uppercase tracking-[0.22em] text-white/45">
+                            {worldNameDisplay}
+                          </div>
+                          <h4 className="text-xl sm:text-2xl font-display font-bold text-white tracking-tight leading-snug">
+                            Story Verification Badge
+                          </h4>
+                        </div>
+                        <p className="text-xs sm:text-[13px] text-white/70 font-sans leading-relaxed max-w-[260px] mx-auto">
+                          Your official 9:16 Story Verification Badge unlocks automatically once your world is generated after <strong className="text-white font-semibold">January 9, 2027</strong>.
+                        </p>
+                      </div>
+
+                      <div className="relative z-10 w-full pt-3 border-t border-white/10 flex items-center justify-between text-[10px] font-mono text-white/45">
+                        <span className="truncate">{meta.verificationCode}</span>
+                        <span className="shrink-0 uppercase tracking-widest text-white/55">1080 × 1920</span>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Carousel Swipe Indicator Directly Beneath Story Card */}
                   <div className="w-full flex items-center justify-between gap-3 px-3.5 py-2 rounded-full bg-black/65 border border-cyan-400/30 backdrop-blur-md">
@@ -1169,31 +1257,59 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                     </button>
                   </div>
 
-                  {/* Action Buttons */}
+                  {/* Action Buttons (Locked until world assets are generated) */}
                   <div className="space-y-2.5 pt-1">
-                    <button
-                      type="button"
-                      onClick={handleDownloadStoryBadge}
-                      disabled={isExportingBadge}
-                      className="w-full px-5 py-3.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-yellow-300 text-black font-mono text-xs font-extrabold tracking-wide transition-all cursor-pointer flex items-center justify-center gap-2.5 shadow-[0_0_25px_rgba(245,158,11,0.4)] min-h-[46px]"
-                    >
-                      <Download className="w-4 h-4 text-black" />
-                      <span>
-                        {isExportingBadge
-                          ? (isMobileDevice ? 'SAVING STORY CARD TO PHOTOS...' : 'RENDERING HIGH-RES AFFICHE...')
-                          : (isMobileDevice ? 'SAVE STORY CARD TO PHOTOS' : 'DOWNLOAD 9:16 STORY CARD (PNG)')}
-                      </span>
-                    </button>
+                    {isWorldAssetsReady ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={handleDownloadStoryBadge}
+                          disabled={isExportingBadge}
+                          className="w-full px-5 py-3.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-yellow-300 text-black font-mono text-xs font-extrabold tracking-wide transition-all cursor-pointer flex items-center justify-center gap-2.5 shadow-[0_0_25px_rgba(245,158,11,0.4)] min-h-[46px]"
+                        >
+                          <Download className="w-4 h-4 text-black" />
+                          <span>
+                            {isExportingBadge
+                              ? (isMobileDevice ? 'SAVING STORY CARD TO PHOTOS...' : 'RENDERING HIGH-RES AFFICHE...')
+                              : (isMobileDevice ? 'SAVE STORY CARD TO PHOTOS' : 'DOWNLOAD 9:16 STORY CARD (PNG)')}
+                          </span>
+                        </button>
 
-                    <button
-                      type="button"
-                      onClick={handleShareStoryBadge}
-                      disabled={isExportingBadge}
-                      className="w-full px-5 py-3.5 rounded-xl bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-400/50 text-cyan-200 hover:text-white font-mono text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2.5 shadow-[0_0_20px_rgba(6,182,212,0.25)] min-h-[46px]"
-                    >
-                      <Share2 className="w-4 h-4 text-cyan-300" />
-                      <span>SHARE TO INSTAGRAM / TIKTOK</span>
-                    </button>
+                        <button
+                          type="button"
+                          onClick={handleShareStoryBadge}
+                          disabled={isExportingBadge}
+                          className="w-full px-5 py-3.5 rounded-xl bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-400/50 text-cyan-200 hover:text-white font-mono text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2.5 shadow-[0_0_20px_rgba(6,182,212,0.25)] min-h-[46px]"
+                        >
+                          <Share2 className="w-4 h-4 text-cyan-300" />
+                          <span>SHARE TO INSTAGRAM / TIKTOK</span>
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          disabled
+                          aria-disabled="true"
+                          data-story-save-locked="true"
+                          className="w-full px-5 py-3.5 rounded-xl bg-white/[0.04] border border-white/10 text-white/40 font-mono text-xs font-semibold tracking-wider uppercase cursor-not-allowed flex items-center justify-center gap-2 min-h-[46px]"
+                        >
+                          <Lock className="w-3.5 h-3.5 text-white/35 shrink-0" />
+                          <span>Available after generation</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled
+                          aria-disabled="true"
+                          data-story-share-locked="true"
+                          className="w-full px-5 py-3.5 rounded-xl bg-white/[0.03] border border-white/10 text-white/35 font-mono text-xs font-semibold tracking-wider uppercase cursor-not-allowed flex items-center justify-center gap-2 min-h-[46px]"
+                        >
+                          <Lock className="w-3.5 h-3.5 text-white/30 shrink-0" />
+                          <span>Share unlocks after generation</span>
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
               </motion.div>
@@ -1230,7 +1346,7 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                       WebkitBackfaceVisibility: 'hidden',
                       touchAction: 'pan-y',
                     }}
-                    className="video-stage-container video-player-gpu relative w-full aspect-[9/16] rounded-[26px] overflow-hidden bg-[#030712] border-2 border-cyan-400/60 shadow-[0_25px_70px_rgba(0,0,0,0.9),0_0_35px_rgba(6,182,212,0.25)] flex flex-col justify-between select-none group md:hover:border-cyan-300 md:hover:shadow-[0_25px_80px_rgba(6,182,212,0.4)] md:transition-all touch-pan-y-lock"
+                    className="video-stage-container video-player-gpu relative w-full aspect-[9/16] rounded-[24px] overflow-hidden bg-[#03050c] border border-white/15 shadow-[0_24px_70px_rgba(0,0,0,0.9)] flex flex-col justify-between select-none group md:hover:border-white/30 md:transition-all touch-pan-y-lock"
                   >
                     {hasOwnGeneratedWorldVideo ? (
                       <LiveStoryTrailerViewport
@@ -1248,52 +1364,48 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                         }}
                       />
                     ) : (
-                      /* Sleek Black 9:16 Overlay (Zero Foreign/Fallback Planet Video) */
+                      /* High-End Editorial 9:16 Overlay (Zero Foreign Video, Zero Box Stacking) */
                       <div
                         data-world-countdown-overlay="true"
-                        className="relative w-full h-full flex flex-col items-center justify-between p-5 sm:p-6 bg-[#02040a] text-center overflow-hidden"
+                        className="relative w-full h-full flex flex-col items-center justify-between px-6 py-7 bg-[#03050c] text-center overflow-hidden"
                       >
-                        {/* Subtle dimmed ambient backdrop (no foreign planet MP4) */}
+                        <PlanetCardStarfield particleCount={18} />
                         {photoCards[0]?.url && (
                           <img
                             src={photoCards[0].url}
                             alt=""
                             aria-hidden="true"
-                            className="absolute inset-0 w-full h-full object-cover opacity-[0.14] blur-[3px] scale-105 pointer-events-none select-none"
+                            className="absolute inset-0 w-full h-full object-cover opacity-[0.16] blur-[2px] scale-105 pointer-events-none select-none"
                           />
                         )}
-                        <div className="absolute inset-0 bg-gradient-to-b from-black/92 via-black/88 to-black/95 pointer-events-none" />
-                        <div className="absolute inset-x-8 top-0 h-[2px] bg-gradient-to-r from-transparent via-cyan-400/70 to-transparent pointer-events-none" />
+                        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(56,189,248,0.14),transparent_55%),radial-gradient(ellipse_at_bottom,rgba(245,158,11,0.08),transparent_60%)] pointer-events-none" />
+                        <div className="absolute inset-0 bg-gradient-to-b from-black/70 via-black/55 to-black/85 pointer-events-none" />
+                        <div className="absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent pointer-events-none" />
 
-                        <div className="relative z-10 flex flex-col items-center gap-2.5 pt-3">
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.06] border border-cyan-400/40 text-cyan-200 text-[10.5px] font-mono font-bold tracking-wider uppercase">
-                            <span className="w-1.5 h-1.5 rounded-full bg-amber-300 animate-pulse" />
-                            <span>{worldNameDisplay} · Vault Secured</span>
+                        <div className="relative z-10 pt-1">
+                          <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.05] border border-white/15 text-amber-200/90 text-[9.5px] font-mono font-medium tracking-[0.16em] uppercase">
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-300/90 animate-pulse" />
+                            <span>Pending Generation — Post-Jan 9 Release</span>
                           </span>
-                          <h4 className="text-2xl sm:text-[26px] font-display font-black text-white leading-tight tracking-wide pt-1">
-                            Your world is synthesized
-                          </h4>
                         </div>
 
-                        <div className="relative z-10 w-full my-auto space-y-5 px-1">
-                          <div className="space-y-2">
-                            <div className="inline-flex items-center justify-center gap-2 text-base sm:text-lg font-display font-extrabold text-cyan-300">
-                              <Mail className="w-5 h-5 text-cyan-300 shrink-0" />
-                              <span>You will be notified by email</span>
-                            </div>
-                            <p className="text-xs sm:text-sm text-white/80 font-sans leading-relaxed">
-                              After <strong className="text-amber-300">January 9, 2027</strong> your world will go live — you will be notified by email as soon as your world is ready.
+                        <div className="relative z-10 w-full my-auto space-y-6">
+                          <div className="space-y-3">
+                            <h4 className="text-2xl sm:text-[27px] font-display font-bold text-white leading-[1.15] tracking-tight">
+                              Your world is synthesized
+                            </h4>
+                            <p className="text-xs sm:text-[13.5px] text-white/75 font-sans leading-relaxed max-w-[265px] mx-auto">
+                              You will be notified by email when your world is ready after January 9, 2027.
                             </p>
                           </div>
 
-                          <ReleaseCountdown variant="card" />
+                          <div className="pt-2 border-t border-white/10">
+                            <ReleaseCountdown variant="editorial" />
+                          </div>
                         </div>
 
-                        <div className="relative z-10 w-full pb-2">
-                          <div className="w-full py-2.5 px-3.5 rounded-xl bg-white/[0.05] border border-white/15 text-white/70 font-mono text-[11px] font-semibold flex items-center justify-center gap-2">
-                            <Lock className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                            <span>Pending Generation — Post-Jan 9 Release</span>
-                          </div>
+                        <div className="relative z-10 text-[10px] font-mono uppercase tracking-[0.22em] text-white/40">
+                          {worldNameDisplay} · 9:16 VAULT
                         </div>
                       </div>
                     )}
@@ -1369,62 +1481,59 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                     </div>
                   </div>
 
-                  {/* Video Download Action Button (Locked until own video is generated) */}
+                  {/* Video Download & Share Action Buttons (Both Locked until own video is generated, zero duplicate text box) */}
                   <div className="space-y-2.5 pt-1">
                     {!hasOwnGeneratedWorldVideo ? (
-                      <div className="space-y-2.5">
+                      <>
                         <button
                           type="button"
                           disabled
                           aria-disabled="true"
                           data-trailer-download-locked="true"
-                          className="w-full px-5 py-3.5 rounded-xl bg-white/[0.06] border border-white/15 text-white/50 font-mono text-xs font-bold tracking-wide cursor-not-allowed flex items-center justify-center gap-2 min-h-[48px]"
+                          className="w-full px-5 py-3.5 rounded-xl bg-white/[0.04] border border-white/10 text-white/40 font-mono text-xs font-semibold tracking-wider uppercase cursor-not-allowed flex items-center justify-center gap-2 min-h-[46px]"
                         >
-                          <Lock className="w-4 h-4 text-amber-300/70 shrink-0" />
-                          <span>AVAILABLE AFTER GENERATION</span>
+                          <Lock className="w-3.5 h-3.5 text-white/35 shrink-0" />
+                          <span>Available after generation</span>
                         </button>
-                        <div className="p-3.5 rounded-xl bg-black/70 border border-cyan-400/30 text-xs font-sans text-white/85 leading-relaxed flex items-start gap-2.5">
-                          <Mail className="w-4 h-4 text-cyan-300 shrink-0 mt-0.5" />
-                          <span>
-                            <strong className="text-white">Your world is synthesized.</strong> You will be notified by email as soon as your world is ready after <strong className="text-amber-300">January 9, 2027</strong>.
-                          </span>
-                        </div>
-                        {onNavigateToGalaxy && (
-                          <button
-                            type="button"
-                            onClick={() => onNavigateToGalaxy(dossier.id, 'assets')}
-                            className="w-full px-5 py-3.5 rounded-xl bg-gradient-to-r from-cyan-400 to-sky-400 hover:from-cyan-300 hover:to-sky-300 text-black font-mono text-xs font-extrabold tracking-wide transition-all cursor-pointer flex items-center justify-center gap-2 shadow-[0_0_22px_rgba(34,211,238,0.3)] min-h-[48px]"
-                          >
-                            <Radar className="w-4 h-4 shrink-0" />
-                            <span>EXPLORE IN GALAXY</span>
-                          </button>
-                        )}
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={handleDownloadTrailerMp4}
-                        disabled={isExportingTrailer}
-                        className="w-full px-5 py-3.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-yellow-300 text-black font-mono text-xs font-extrabold tracking-wide transition-all cursor-pointer flex items-center justify-center gap-2.5 shadow-[0_0_25px_rgba(245,158,11,0.4)] min-h-[46px]"
-                      >
-                        <Download className="w-4 h-4 text-black" />
-                        <span>
-                          {isExportingTrailer
-                            ? (isMobileDevice ? 'SAVING TRAILER TO PHOTOS...' : 'GENERATING MP4 VIDEO...')
-                            : (isMobileDevice ? 'SAVE TRAILER TO PHOTOS' : 'DOWNLOAD 9:16 MP4 TRAILER')}
-                        </span>
-                      </button>
-                    )}
 
-                    <button
-                      type="button"
-                      onClick={handleShareStoryBadge}
-                      disabled={isExportingBadge}
-                      className="w-full px-5 py-3.5 rounded-xl bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-400/50 text-cyan-200 hover:text-white font-mono text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2.5 shadow-[0_0_20px_rgba(6,182,212,0.25)] min-h-[46px]"
-                    >
-                      <Share2 className="w-4 h-4 text-cyan-300" />
-                      <span>SHARE TRAILER LINK &amp; CODE</span>
-                    </button>
+                        <button
+                          type="button"
+                          disabled
+                          aria-disabled="true"
+                          data-trailer-share-locked="true"
+                          className="w-full px-5 py-3.5 rounded-xl bg-white/[0.03] border border-white/10 text-white/35 font-mono text-xs font-semibold tracking-wider uppercase cursor-not-allowed flex items-center justify-center gap-2 min-h-[46px]"
+                        >
+                          <Lock className="w-3.5 h-3.5 text-white/30 shrink-0" />
+                          <span>Share unlocks after generation</span>
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={handleDownloadTrailerMp4}
+                          disabled={isExportingTrailer}
+                          className="w-full px-5 py-3.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-yellow-300 text-black font-mono text-xs font-extrabold tracking-wide transition-all cursor-pointer flex items-center justify-center gap-2.5 shadow-[0_0_25px_rgba(245,158,11,0.4)] min-h-[46px]"
+                        >
+                          <Download className="w-4 h-4 text-black" />
+                          <span>
+                            {isExportingTrailer
+                              ? (isMobileDevice ? 'SAVING TRAILER TO PHOTOS...' : 'GENERATING MP4 VIDEO...')
+                              : (isMobileDevice ? 'SAVE TRAILER TO PHOTOS' : 'DOWNLOAD 9:16 MP4 TRAILER')}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={handleShareStoryBadge}
+                          disabled={isExportingBadge}
+                          className="w-full px-5 py-3.5 rounded-xl bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-400/50 text-cyan-200 hover:text-white font-mono text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2.5 shadow-[0_0_20px_rgba(6,182,212,0.25)] min-h-[46px]"
+                        >
+                          <Share2 className="w-4 h-4 text-cyan-300" />
+                          <span>SHARE TRAILER LINK &amp; CODE</span>
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
               </motion.div>
@@ -1758,46 +1867,82 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                   )}
 
                   {fullscreenSlide === 'story_card' && (
-                    <button
-                      type="button"
-                      onClick={handleDownloadStoryBadge}
-                      disabled={isExportingBadge}
-                      className="flex-1 sm:flex-none px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-yellow-300 text-black font-mono text-xs font-extrabold tracking-wide transition-all cursor-pointer flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(245,158,11,0.35)] min-h-[42px]"
-                    >
-                      <Download className="w-4 h-4 text-black" />
-                      <span>
-                        {isExportingBadge
-                          ? (isMobileDevice ? 'SAVING STORY CARD TO PHOTOS...' : 'RENDERING...')
-                          : (isMobileDevice ? 'SAVE STORY CARD TO PHOTOS' : 'DOWNLOAD STORY CARD (PNG)')}
-                      </span>
-                    </button>
+                    isWorldAssetsReady ? (
+                      <button
+                        type="button"
+                        onClick={handleDownloadStoryBadge}
+                        disabled={isExportingBadge}
+                        className="flex-1 sm:flex-none px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-yellow-300 text-black font-mono text-xs font-extrabold tracking-wide transition-all cursor-pointer flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(245,158,11,0.35)] min-h-[42px]"
+                      >
+                        <Download className="w-4 h-4 text-black" />
+                        <span>
+                          {isExportingBadge
+                            ? (isMobileDevice ? 'SAVING STORY CARD TO PHOTOS...' : 'RENDERING...')
+                            : (isMobileDevice ? 'SAVE STORY CARD TO PHOTOS' : 'DOWNLOAD STORY CARD (PNG)')}
+                        </span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled
+                        aria-disabled="true"
+                        className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-white/[0.04] border border-white/10 text-white/40 font-mono text-xs font-semibold uppercase tracking-wider cursor-not-allowed flex items-center justify-center gap-2 min-h-[44px]"
+                      >
+                        <Lock className="w-3.5 h-3.5 text-white/35 shrink-0" />
+                        <span>Available after generation</span>
+                      </button>
+                    )
                   )}
 
                   {fullscreenSlide === 'archive_4k' && (
-                    <button
-                      type="button"
-                      onClick={handleDownload4kPhoto}
-                      disabled={isDownloadingPhoto}
-                      className="flex-1 sm:flex-none px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-yellow-300 text-black font-mono text-xs font-extrabold tracking-wide transition-all cursor-pointer flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(245,158,11,0.35)] min-h-[42px]"
-                    >
-                      <Download className="w-4 h-4 text-black" />
-                      <span>
-                        {isDownloadingPhoto
-                          ? 'Saving picture to Photos...'
-                          : 'Save picture to Photos'}
-                      </span>
-                    </button>
+                    hasOwnGeneratedRenders ? (
+                      <button
+                        type="button"
+                        onClick={handleDownload4kPhoto}
+                        disabled={isDownloadingPhoto}
+                        className="flex-1 sm:flex-none px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-yellow-300 text-black font-mono text-xs font-extrabold tracking-wide transition-all cursor-pointer flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(245,158,11,0.35)] min-h-[42px]"
+                      >
+                        <Download className="w-4 h-4 text-black" />
+                        <span>
+                          {isDownloadingPhoto
+                            ? 'Saving picture to Photos...'
+                            : 'Save 4K Render to Photos'}
+                        </span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled
+                        aria-disabled="true"
+                        className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-white/[0.04] border border-white/10 text-white/40 font-mono text-xs font-semibold uppercase tracking-wider cursor-not-allowed flex items-center justify-center gap-2 min-h-[44px]"
+                      >
+                        <Lock className="w-3.5 h-3.5 text-white/35 shrink-0" />
+                        <span>Available after generation</span>
+                      </button>
+                    )
                   )}
 
-                  <button
-                    type="button"
-                    onClick={handleShareStoryBadge}
-                    disabled={isExportingBadge}
-                    className="px-4 py-2.5 rounded-xl bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-400/50 text-cyan-200 hover:text-white font-mono text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 min-h-[42px]"
-                  >
-                    <Share2 className="w-4 h-4 text-cyan-300" />
-                    <span className="hidden sm:inline">SHARE</span>
-                  </button>
+                  {isWorldAssetsReady ? (
+                    <button
+                      type="button"
+                      onClick={handleShareStoryBadge}
+                      disabled={isExportingBadge}
+                      className="px-4 py-2.5 rounded-xl bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-400/50 text-cyan-200 hover:text-white font-mono text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 min-h-[42px]"
+                    >
+                      <Share2 className="w-4 h-4 text-cyan-300" />
+                      <span className="hidden sm:inline">SHARE</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled
+                      aria-disabled="true"
+                      className="px-4 py-2.5 rounded-xl bg-white/[0.03] border border-white/10 text-white/35 font-mono text-xs font-semibold uppercase tracking-wider cursor-not-allowed flex items-center justify-center gap-2 min-h-[42px]"
+                    >
+                      <Lock className="w-3.5 h-3.5 text-white/30" />
+                      <span className="hidden sm:inline">LOCKED</span>
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
