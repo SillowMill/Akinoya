@@ -1,4 +1,5 @@
 import { createRoot } from 'react-dom/client';
+import { Analytics } from '@vercel/analytics/react';
 import App from './App.tsx';
 import { VipAccessProvider } from './context/VipAccessContext';
 import { AuthProvider } from './context/AuthContext';
@@ -42,6 +43,7 @@ createRoot(document.getElementById('root')!).render(
       <AuthProvider>
         <App />
         <AuthModal />
+        <Analytics />
       </AuthProvider>
     </VipAccessProvider>
   </ErrorBoundary>
