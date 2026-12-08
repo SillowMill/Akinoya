@@ -412,7 +412,7 @@ export const MyWorld: React.FC<MyWorldProps> = React.memo(({
                     PHYSICAL COMIC EXCLUSIVE
                   </div>
                   <p className="text-[11px] sm:text-xs text-amber-100/90 font-sans leading-relaxed font-medium">
-                    Get your comic to generate your planet. Get access to your world via the QR code on the last page of your physical comic — exclusively unlocked with the physical Bingäa comic, not sold separately.
+                    Get your comic to create your planet. Get access to your world via the QR code on the last page of your physical comic — exclusively unlocked with the physical Bingäa comic, not sold separately.
                   </p>
                 </div>
 

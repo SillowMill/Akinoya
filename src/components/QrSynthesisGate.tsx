@@ -1481,7 +1481,7 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                   {PRELAUNCH_MESSAGE}
                 </p>
                 <p className="text-xs font-mono text-amber-200/80 max-w-lg mx-auto">
-                  World generation and email notifications begin after the official release on {OFFICIAL_RELEASE_DATE_LABEL}.
+                  World creation and email notifications begin after the official release on {OFFICIAL_RELEASE_DATE_LABEL}.
                 </p>
               </div>
 
@@ -1533,7 +1533,7 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                     <Sparkles className="w-5 h-5 text-amber-300 shrink-0 mt-0.5" />
                     <div className="space-y-1 min-w-0">
                       <div className="text-sm sm:text-base font-display font-extrabold text-white">
-                        Your Planet will be generated soon
+                        Your Planet will be created soon
                       </div>
                       <p className="text-xs sm:text-sm text-white/80 font-sans leading-relaxed">
                         {PRELAUNCH_MESSAGE}
@@ -1546,7 +1546,7 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                       {mintedDossier.planetName}
                     </h1>
                     <p className="text-xs sm:text-sm font-mono text-white/60">
-                      Architect: {mintedDossier.authorName} · Generation &amp; email notification after {OFFICIAL_RELEASE_DATE_LABEL}
+                      Architect: {mintedDossier.authorName} · Creation &amp; email notification after {OFFICIAL_RELEASE_DATE_LABEL}
                     </p>
                     {mintedDossier.biome && (
                       <p className="text-xs font-mono text-cyan-300/90">
@@ -1757,7 +1757,7 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                       <p className="text-[11px] font-mono text-white/55 text-center leading-relaxed">
                         Your synthesized planet will be bound permanently to{' '}
                         <span className="text-cyan-300">{activeEmail || 'your account'}</span> (1 world per account).
-                        Actual generation &amp; email notification begin after the official release on{' '}
+                        Actual creation &amp; email notification begin after the official release on{' '}
                         <span className="text-amber-300">{OFFICIAL_RELEASE_DATE_LABEL}</span>.
                       </p>
                     </form>
@@ -1825,14 +1825,14 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                 <div className="space-y-2">
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-950/85 border border-emerald-400/45 text-emerald-300 font-mono text-[10.5px] font-extrabold uppercase tracking-wider">
                     <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                    <span>Planet Bound · Queued for Generation</span>
+                    <span>Planet Bound · Queued for Creation</span>
                   </span>
 
                   <h2
                     id="planet-generated-soon-title"
                     className="text-2xl sm:text-3xl font-display font-black text-white leading-tight"
                   >
-                    Your Planet will be generated soon
+                    Your Planet will be created soon
                   </h2>
                 </div>
 
@@ -1853,7 +1853,7 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                   {PRELAUNCH_MESSAGE}
                 </p>
                 <p className="text-[11px] font-mono text-amber-200/80">
-                  World generation and email notification begin after the official release on {OFFICIAL_RELEASE_DATE_LABEL}.
+                  World creation and email notification begin after the official release on {OFFICIAL_RELEASE_DATE_LABEL}.
                 </p>
 
                 <div className="flex flex-col sm:flex-row gap-2.5 pt-1">

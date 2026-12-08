@@ -411,7 +411,7 @@ export const WelcomeVisionPortal: React.FC<WelcomeVisionPortalProps> = ({
               </div>
               <span>Catch your comic to create your world</span>
               <span className="text-[10px] font-sans font-normal text-amber-200/80">
-                Get your comic to generate your planet via the final page QR code
+                Get your comic to create your planet via the final page QR code
               </span>
             </a>
           </div>

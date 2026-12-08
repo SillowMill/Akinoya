@@ -237,7 +237,7 @@ export const PlanetGeneratorChat: React.FC<PlanetGeneratorChatProps> = ({
         {
           id: 'msg-locked',
           sender: 'mill',
-          text: `⚠️ SUBMISSION LOCKED — 1 OF 1 TICKET USED\n\nGreetings ${userDisplayName || 'Architect'}. Your single Golden Ticket planet entry for this account has already been synthesized and permanently registered to the Lore Governance Council.\n\nTo preserve API token limits and maintain true digital scarcity, each account is strictly restricted to one planetary generation. You can inspect your active 5-photo planetary dossier directly on your dashboard.\n\n💡 Tip: Toggle "SANDBOX MODE" in the top bar to test the 5-question flow freely without consuming tickets!`,
+          text: `⚠️ SUBMISSION LOCKED — 1 OF 1 TICKET USED\n\nGreetings ${userDisplayName || 'Architect'}. Your single Golden Ticket planet entry for this account has already been synthesized and permanently registered to the Lore Governance Council.\n\nTo preserve API token limits and maintain true digital scarcity, each account is strictly restricted to one planetary creation. You can inspect your active 5-photo planetary dossier directly on your dashboard.\n\n💡 Tip: Toggle "SANDBOX MODE" in the top bar to test the 5-question flow freely without consuming tickets!`,
           timestamp: 'Just now',
         },
       ]);

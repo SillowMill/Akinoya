@@ -171,7 +171,7 @@ export const LoreGovernancePortal: React.FC<LoreGovernancePortalProps> = ({
                 No worlds synthesized yet
               </h3>
               <p className="text-xs sm:text-sm font-sans text-white/60 leading-relaxed">
-                Get your comic to generate your planet. Planet creation is exclusively unlocked with the physical Bingäa comic — not sold separately. Get access to your world via the QR code on the last page of your physical comic.
+                Get your comic to create your planet. Planet creation is exclusively unlocked with the physical Bingäa comic — not sold separately. Get access to your world via the QR code on the last page of your physical comic.
               </p>
             </div>
             <a

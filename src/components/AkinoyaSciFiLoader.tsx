@@ -23,7 +23,7 @@ interface TelemetryStage {
 const TELEMETRY_STAGES: TelemetryStage[] = [
   {
     threshold: 0,
-    stageName: 'GENERATING ORBITAL HERO (1/5)...',
+    stageName: 'CREATING ORBITAL HERO (1/5)...',
     details: 'Synthesizing planetary curvature, atmospheric halo, and orbital disk via Äkinoya 8K Master Engine...',
     icon: Globe2,
   },

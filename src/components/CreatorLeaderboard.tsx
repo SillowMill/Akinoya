@@ -104,7 +104,7 @@ export const CreatorLeaderboard: React.FC<CreatorLeaderboardProps> = ({
               No Worlds Synthesized Yet
             </h4>
             <p className="text-xs text-white/50 font-mono max-w-md mx-auto">
-              Get your comic to generate your planet — exclusively unlocked with the physical Bingäa comic via the QR code on the final page.
+              Get your comic to create your planet — exclusively unlocked with the physical Bingäa comic via the QR code on the final page.
             </p>
           </div>
           <a

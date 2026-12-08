@@ -57,7 +57,7 @@ export const ClaimYourWorldModal: React.FC<ClaimYourWorldModalProps> = ({
             Catch your comic to create your world
           </h2>
           <p className="text-xs sm:text-sm text-white/75 font-sans leading-relaxed">
-            Get your comic to generate your planet. Planet creation is exclusively unlocked with the physical <strong>Bingäa</strong> comic — not sold separately. Get access to your world via the QR code on the last page of your physical comic.
+            Get your comic to create your planet. Planet creation is exclusively unlocked with the physical <strong>Bingäa</strong> comic — not sold separately. Get access to your world via the QR code on the last page of your physical comic.
           </p>
         </div>
 

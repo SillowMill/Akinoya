@@ -185,7 +185,7 @@ export const CheckoutSuccess: React.FC<CheckoutSuccessProps> = ({ onEnterPortal,
                 World Safely Stored in Your Vault
               </h3>
               <p className="text-xs font-sans text-amber-100/95 leading-relaxed">
-                Your world is safely stored in your Vault. We will notify you by email as soon as your world is ready. World generation begins after the official release on January 9, 2027.
+                Your world is safely stored in your Vault. We will notify you by email as soon as your world is ready. World creation begins after the official release on January 9, 2027.
               </p>
             </div>
             <div className="pt-1 flex items-center gap-2.5 flex-wrap">

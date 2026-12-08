@@ -410,7 +410,7 @@ export const attachContestSubmissionToCreator = (
       id: `sc-contest-render-${submission.id}`,
       title: `${submission.planetName} · 4K Environment Render`,
       type: '3D_RENDER',
-      description: `Official Worldbuilding Contest Entry. High-resolution planetary terrain visualization generated with Mill AI.`,
+      description: `Official Worldbuilding Contest Entry. High-resolution planetary terrain visualization created with Mill AI.`,
       mediaUrl: submission.renders.hero,
       stats: { views: '1', downloads: '0' },
       tags: ['Contest Entry', 'Worldbuilding', '4K Render'],

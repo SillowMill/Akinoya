@@ -2902,7 +2902,7 @@ async function sendWorldRegistrationConfirmationEmail(params) {
           </tr>
           <tr>
             <td style="padding:6px 0;color:#94a3b8;">Vault Status</td>
-            <td style="padding:6px 0;color:#34d399;font-weight:600;">Pending Generation \u2014 Post-Jan 9 Release</td>
+            <td style="padding:6px 0;color:#34d399;font-weight:600;">Pending Creation \u2014 Post-Jan 9 Release</td>
           </tr>
         </table>
       </div>
@@ -7498,7 +7498,7 @@ apiRouter.all(
           res.status(403).json({
             success: false,
             error: "SUBMISSION_LOCKED",
-            message: lockCheck.reason || "You have already claimed your 1 generation attempt."
+            message: lockCheck.reason || "You have already claimed your 1 creation attempt."
           });
           return;
         }

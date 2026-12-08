@@ -185,7 +185,7 @@ export async function sendWorldRegistrationConfirmationEmail(params: {
           </tr>
           <tr>
             <td style="padding:6px 0;color:#94a3b8;">Vault Status</td>
-            <td style="padding:6px 0;color:#34d399;font-weight:600;">Pending Generation — Post-Jan 9 Release</td>
+            <td style="padding:6px 0;color:#34d399;font-weight:600;">Pending Creation — Post-Jan 9 Release</td>
           </tr>
         </table>
       </div>

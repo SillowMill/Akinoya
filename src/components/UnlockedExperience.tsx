@@ -3139,7 +3139,7 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                           {isGuestWorldSimulation
                             ? 'INTERACTIVE PREVIEW · 1 GOLDEN TICKET READY'
                             : isQueuedWorld
-                            ? 'GENERATION COMPLETE · PRIVATE UNTIL RELEASE'
+                            ? 'CREATION COMPLETE · PRIVATE UNTIL RELEASE'
                             : 'GOLDEN TICKET EXPENDED · ONE-SHOT LOCKED'}
                         </span>
                       </span>
@@ -3393,7 +3393,7 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                         Catch your comic to create your world
                       </h3>
                       <p className="text-xs sm:text-sm text-white/65 font-sans leading-relaxed">
-                        Get your comic to generate your planet. Get access to your world via the QR code on the last page of your physical comic once delivered, then sign in with your buyer account to mint your planet into <strong className="text-amber-300">My Assets</strong>.
+                        Get your comic to create your planet. Get access to your world via the QR code on the last page of your physical comic once delivered, then sign in with your buyer account to mint your planet into <strong className="text-amber-300">My Assets</strong>.
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center justify-center gap-3 pt-1">

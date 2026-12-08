@@ -941,7 +941,7 @@ export const WORLD_QUEUE_STATUS_LABEL = 'STORED IN VAULT · EMAIL NOTIFICATION';
 export const MONDAY_BATCH_SCHEDULE_MESSAGE =
   'Your world is safely stored in your Vault. We will notify you by email as soon as your world is ready.';
 export const MONDAY_BATCH_REASSURANCE_MESSAGE =
-  'World generation and email notifications begin after the official release on January 9, 2027.';
+  'World creation and email notifications begin after the official release on January 9, 2027.';
 export const WORLD_QUEUE_OFFICIAL_MESSAGE =
   `${MONDAY_BATCH_SCHEDULE_MESSAGE} ${MONDAY_BATCH_REASSURANCE_MESSAGE}`;
 

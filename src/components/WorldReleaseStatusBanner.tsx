@@ -53,7 +53,7 @@ export const WorldReleaseStatusBanner: React.FC<WorldReleaseStatusBannerProps> =
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-300/70 text-[10px] sm:text-[10.5px] font-mono font-extrabold tracking-wider uppercase text-amber-200 shadow-[0_0_12px_rgba(245,158,11,0.3)]">
                 <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-                <span>Pending Generation — Post-Jan 9 Release</span>
+                <span>Pending Creation — Post-Jan 9 Release</span>
               </span>
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-950/80 border border-emerald-400/40 text-[10px] sm:text-[10.5px] font-mono font-bold tracking-wider uppercase text-emerald-300">
                 <ShieldCheck className="w-3 h-3 text-emerald-400" />

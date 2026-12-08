@@ -574,7 +574,7 @@ export const ContestLaunchpad: React.FC<ContestLaunchpadProps> = ({
             const json = await res.json().catch(() => ({}));
             setIsGeneratingRenders(false);
             soundManager.playError();
-            alert(json.message || 'You have already claimed your 1 generation attempt.');
+            alert(json.message || 'You have already claimed your 1 creation attempt.');
             return;
           }
 
@@ -1087,7 +1087,7 @@ export const ContestLaunchpad: React.FC<ContestLaunchpadProps> = ({
               </h1>
 
               <p className="text-sm sm:text-base text-white/70 font-sans leading-relaxed max-w-2xl">
-                Collaborate with <strong>Mill</strong>, our planetary AI synthesizer. Answer 5 personality questions (~3 minutes) to generate a complete 5-photo high-resolution cinematic sci-fi dossier, orbital specs, and sector lore.
+                Collaborate with <strong>Mill</strong>, our planetary AI synthesizer. Answer 5 personality questions (~3 minutes) to create a complete 5-photo high-resolution cinematic sci-fi dossier, orbital specs, and sector lore.
               </p>
 
               {/* Contest Rules Ribbon */}
@@ -1096,7 +1096,7 @@ export const ContestLaunchpad: React.FC<ContestLaunchpadProps> = ({
                   <Ticket className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
                   <div>
                     <div className="font-bold text-white">1 Golden Ticket</div>
-                    <div className="text-[11px] text-white/50">Strict 1 generation per account</div>
+                    <div className="text-[11px] text-white/50">Strict 1 creation per account</div>
                   </div>
                 </div>
 
@@ -1153,7 +1153,7 @@ export const ContestLaunchpad: React.FC<ContestLaunchpadProps> = ({
                       {activeSubmission?.planetName || 'Territory Synthesized'}
                     </div>
                     <p className="text-[11px] text-amber-200/90 font-sans leading-relaxed font-medium">
-                      Your world is safely stored in your Vault. We will notify you by email as soon as your world is ready. Generation begins after the official release on January 9, 2027.
+                      Your world is safely stored in your Vault. We will notify you by email as soon as your world is ready. Creation begins after the official release on January 9, 2027.
                     </p>
                   </div>
 

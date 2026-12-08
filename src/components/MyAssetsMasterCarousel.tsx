@@ -793,7 +793,7 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
             {isPendingActivation ? (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-mono font-medium tracking-[0.14em] uppercase bg-white/[0.05] text-amber-200/90 border border-white/15">
                 <span className="w-1.5 h-1.5 rounded-full bg-amber-300 animate-pulse" />
-                <span>Pending Generation — Post-Jan 9 Release</span>
+                <span>Pending Creation — Post-Jan 9 Release</span>
               </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-mono font-bold tracking-wider uppercase bg-emerald-950/80 text-emerald-300 border border-emerald-400/40">
@@ -939,7 +939,7 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                     <div className="relative z-10 max-w-lg mx-auto space-y-5">
                       <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.05] border border-white/15 text-[10px] font-mono font-medium uppercase tracking-[0.18em] text-amber-200/90">
                         <span className="w-1.5 h-1.5 rounded-full bg-amber-300/90 animate-pulse" />
-                        <span>Pending Generation — Post-Jan 9 Release</span>
+                        <span>Pending Creation — Post-Jan 9 Release</span>
                       </span>
 
                       <div className="space-y-2.5">
@@ -1015,7 +1015,7 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                         className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-white/[0.04] border border-white/10 text-white/40 font-mono text-[11px] sm:text-xs font-semibold tracking-wider uppercase cursor-not-allowed flex items-center justify-center gap-2 shrink-0 min-h-[44px] whitespace-nowrap"
                       >
                         <Lock className="w-3.5 h-3.5 text-white/35 shrink-0" />
-                        <span>Available after generation</span>
+                        <span>Available after creation</span>
                       </button>
                     )}
                   </div>
@@ -1159,7 +1159,7 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                       <div className="relative z-10 pt-2">
                         <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.05] border border-white/15 text-[9.5px] font-mono font-medium uppercase tracking-[0.16em] text-amber-200/90">
                           <span className="w-1.5 h-1.5 rounded-full bg-amber-300/90 animate-pulse" />
-                          <span>Pending Generation — Post-Jan 9 Release</span>
+                          <span>Pending Creation — Post-Jan 9 Release</span>
                         </span>
                       </div>
 
@@ -1176,7 +1176,7 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                           </h4>
                         </div>
                         <p className="text-xs sm:text-[13px] text-white/70 font-sans leading-relaxed max-w-[260px] mx-auto">
-                          Your official 9:16 Story Verification Badge unlocks automatically once your world is generated after <strong className="text-white font-semibold">January 9, 2027</strong>.
+                          Your official 9:16 Story Verification Badge unlocks automatically once your world is created after <strong className="text-white font-semibold">January 9, 2027</strong>.
                         </p>
                       </div>
 
@@ -1290,7 +1290,7 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                           className="w-full px-5 py-3.5 rounded-xl bg-white/[0.04] border border-white/10 text-white/40 font-mono text-xs font-semibold tracking-wider uppercase cursor-not-allowed flex items-center justify-center gap-2 min-h-[46px]"
                         >
                           <Lock className="w-3.5 h-3.5 text-white/35 shrink-0" />
-                          <span>Available after generation</span>
+                          <span>Available after creation</span>
                         </button>
 
                         <button
@@ -1301,7 +1301,7 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                           className="w-full px-5 py-3.5 rounded-xl bg-white/[0.03] border border-white/10 text-white/35 font-mono text-xs font-semibold tracking-wider uppercase cursor-not-allowed flex items-center justify-center gap-2 min-h-[46px]"
                         >
                           <Lock className="w-3.5 h-3.5 text-white/30 shrink-0" />
-                          <span>Share unlocks after generation</span>
+                          <span>Share unlocks after creation</span>
                         </button>
                       </>
                     )}
@@ -1380,7 +1380,7 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                         <div className="relative z-10 pt-1">
                           <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.05] border border-white/15 text-amber-200/90 text-[9.5px] font-mono font-medium tracking-[0.16em] uppercase">
                             <span className="w-1.5 h-1.5 rounded-full bg-amber-300/90 animate-pulse" />
-                            <span>Pending Generation — Post-Jan 9 Release</span>
+                            <span>Pending Creation — Post-Jan 9 Release</span>
                           </span>
                         </div>
 
@@ -1488,7 +1488,7 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                           className="w-full px-5 py-3.5 rounded-xl bg-white/[0.04] border border-white/10 text-white/40 font-mono text-xs font-semibold tracking-wider uppercase cursor-not-allowed flex items-center justify-center gap-2 min-h-[46px]"
                         >
                           <Lock className="w-3.5 h-3.5 text-white/35 shrink-0" />
-                          <span>Available after generation</span>
+                          <span>Available after creation</span>
                         </button>
 
                         <button
@@ -1499,7 +1499,7 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                           className="w-full px-5 py-3.5 rounded-xl bg-white/[0.03] border border-white/10 text-white/35 font-mono text-xs font-semibold tracking-wider uppercase cursor-not-allowed flex items-center justify-center gap-2 min-h-[46px]"
                         >
                           <Lock className="w-3.5 h-3.5 text-white/30 shrink-0" />
-                          <span>Share unlocks after generation</span>
+                          <span>Share unlocks after creation</span>
                         </button>
                       </>
                     ) : (
@@ -1513,7 +1513,7 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                           <Download className="w-4 h-4 text-black" />
                           <span>
                             {isExportingTrailer
-                              ? (isMobileDevice ? 'SAVING TRAILER TO PHOTOS...' : 'GENERATING MP4 VIDEO...')
+                              ? (isMobileDevice ? 'SAVING TRAILER TO PHOTOS...' : 'CREATING MP4 VIDEO...')
                               : (isMobileDevice ? 'SAVE TRAILER TO PHOTOS' : 'DOWNLOAD 9:16 MP4 TRAILER')}
                           </span>
                         </button>
@@ -1760,7 +1760,7 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                         <div className="relative z-10 w-full pb-2">
                           <div className="w-full py-2.5 px-3.5 rounded-xl bg-white/[0.05] border border-white/15 text-white/70 font-mono text-[10.5px] font-semibold flex items-center justify-center gap-1.5">
                             <Lock className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                            <span>Available after generation</span>
+                            <span>Available after creation</span>
                           </div>
                         </div>
                       </div>
@@ -1841,7 +1841,7 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                           className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-white/[0.06] border border-white/15 text-white/50 font-mono text-xs font-bold tracking-wide cursor-not-allowed flex items-center justify-center gap-2 min-h-[44px]"
                         >
                           <Lock className="w-3.5 h-3.5 text-amber-300/70 shrink-0" />
-                          <span>Available after generation</span>
+                          <span>Available after creation</span>
                         </button>
                       </div>
                     ) : (
@@ -1854,7 +1854,7 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                         <Download className="w-4 h-4 text-black" />
                         <span>
                           {isExportingTrailer
-                            ? (isMobileDevice ? 'SAVING TRAILER TO PHOTOS...' : 'GENERATING MP4...')
+                            ? (isMobileDevice ? 'SAVING TRAILER TO PHOTOS...' : 'CREATING MP4...')
                             : (isMobileDevice ? 'SAVE TRAILER TO PHOTOS' : 'DOWNLOAD 9:16 TRAILER (MP4)')}
                         </span>
                       </button>
@@ -1884,7 +1884,7 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                         className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-white/[0.04] border border-white/10 text-white/40 font-mono text-xs font-semibold uppercase tracking-wider cursor-not-allowed flex items-center justify-center gap-2 min-h-[44px]"
                       >
                         <Lock className="w-3.5 h-3.5 text-white/35 shrink-0" />
-                        <span>Available after generation</span>
+                        <span>Available after creation</span>
                       </button>
                     )
                   )}
@@ -1912,7 +1912,7 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                         className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-white/[0.04] border border-white/10 text-white/40 font-mono text-xs font-semibold uppercase tracking-wider cursor-not-allowed flex items-center justify-center gap-2 min-h-[44px]"
                       >
                         <Lock className="w-3.5 h-3.5 text-white/35 shrink-0" />
-                        <span>Available after generation</span>
+                        <span>Available after creation</span>
                       </button>
                     )
                   )}

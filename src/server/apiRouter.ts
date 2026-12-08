@@ -968,7 +968,7 @@ apiRouter.all(
           res.status(403).json({
             success: false,
             error: 'SUBMISSION_LOCKED',
-            message: lockCheck.reason || 'You have already claimed your 1 generation attempt.',
+            message: lockCheck.reason || 'You have already claimed your 1 creation attempt.',
           });
           return;
         }
