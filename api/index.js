@@ -2019,15 +2019,16 @@ async function readQueuedWorldsFromMasterSheet(limit = 5) {
   }
   return { success: true, worlds };
 }
-async function updateWorldGenerationResultInMasterSheet(rowNumber, { status = "Klaar", fotoUrls = "", videoUrl = "", notificationSent = false, costNote = "", email = "", authorName = "", planetName = "" } = {}) {
+async function updateWorldGenerationResultInMasterSheet(rowNumber, { status = "Klaar", fotoUrls = "", videoUrl = "", notificationSent = false, notificationLabel = "", costNote = "", email = "", authorName = "", planetName = "" } = {}) {
   if (!rowNumber || rowNumber < 2) {
     return { success: false, error: "INVALID_ROW_NUMBER" };
   }
   const serializedUrls = Array.isArray(fotoUrls) ? fotoUrls.filter(Boolean).join("\n") : String(fotoUrls || "");
+  const notifCell = notificationLabel || (notificationSent ? `JA (${formatReadableTimestamp()})` : "NEE");
   const write = await sheetsBatchUpdateValues([
     {
       range: `${MASTER_TABS.WORLDS}!P${rowNumber}:T${rowNumber}`,
-      values: [[safeCell(status), safeCell(serializedUrls), safeCell(videoUrl), notificationSent ? "JA" : "NEE", safeCell(costNote)]]
+      values: [[safeCell(status), safeCell(serializedUrls), safeCell(videoUrl), safeCell(notifCell), safeCell(costNote)]]
     }
   ]);
   if (write.ok && email) {
@@ -2777,6 +2778,7 @@ __export(resendEmailService_exports, {
   getCleanResendApiKey: () => getCleanResendApiKey,
   getResendFromAddress: () => getResendFromAddress,
   sendWallpaperPackEmail: () => sendWallpaperPackEmail,
+  sendWorldReadyEmail: () => sendWorldReadyEmail,
   sendWorldReadyNotificationEmail: () => sendWorldReadyNotificationEmail,
   sendWorldRegistrationConfirmationEmail: () => sendWorldRegistrationConfirmationEmail
 });
@@ -2988,43 +2990,45 @@ async function sendWallpaperPackEmail(params) {
     replyTo: "odi@sillowmill.com"
   });
 }
-async function sendWorldReadyNotificationEmail(params) {
-  const name = escapeHtml(params.authorName || String(params.email || "").split("@")[0]);
+async function sendWorldReadyEmail(params) {
+  const name = escapeHtml(params.authorName || String(params.email || "").split("@")[0] || "Explorer");
   const planet = escapeHtml(params.planetName || "Your \xC4kinoya World");
   const biome = escapeHtml(params.biome || "");
   const vaultUrl = "https://www.sillowmill.com/#assets";
   const html = `
-    <div style="background-color:#050812;color:#f1f5f9;padding:32px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;border-radius:16px;border:1px solid rgba(251,191,36,0.35);max-width:620px;margin:0 auto;">
-      <div style="font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:#fcd34d;font-weight:700;margin-bottom:8px;">
+    <div style="background-color:#050812;color:#f1f5f9;padding:34px 30px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;border-radius:16px;border:1px solid rgba(251,191,36,0.35);max-width:620px;margin:0 auto;">
+      <div style="font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:#fcd34d;font-weight:700;margin-bottom:10px;">
         SILLOW MILL \xB7 \xC4KINOYA GALAXY
       </div>
-      <h1 style="margin:0 0 12px 0;font-size:24px;line-height:1.25;color:#ffffff;">
-        ${planet} Is Ready in Your Vault
+      <h1 style="margin:0 0 14px 0;font-size:25px;line-height:1.25;color:#ffffff;">
+        Hey ${name}, your world ${planet} is ready!
       </h1>
-      <p style="margin:0 0 18px 0;font-size:14px;line-height:1.65;color:#cbd5e1;">
-        Hi <strong style="color:#ffffff;">${name}</strong>,<br/>
-        Your custom world <strong style="color:#38bdf8;">${planet}</strong>${biome ? ` (${biome})` : ""} has finished rendering! All 5 cohesive 4K planetary visuals and your cinematic 16:9 FPV drone film are now unlocked inside <strong>My Assets</strong>.
+      <p style="margin:0 0 18px 0;font-size:14.5px;line-height:1.7;color:#cbd5e1;">
+        The wait is over \u2014 your custom world <strong style="color:#38bdf8;">${planet}</strong>${biome ? ` (${biome})` : ""} is now live in your Sillow Mill Vault. All 5 cohesive 4K planetary visuals and your cinematic <strong style="color:#ffffff;">16:9 FPV drone video</strong> are unlocked and waiting for you in <strong>My Assets</strong>.
       </p>
-      ${params.heroImageUrl ? `<div style="margin-bottom:18px;border-radius:12px;overflow:hidden;border:1px solid rgba(255,255,255,0.14);"><img src="${escapeHtml(params.heroImageUrl)}" alt="${planet}" style="width:100%;height:auto;display:block;" /></div>` : ""}
-      <div style="margin-bottom:20px;">
-        <a href="${vaultUrl}" style="display:inline-block;padding:13px 24px;background:linear-gradient(90deg,#fbbf24,#f59e0b);color:#04070f;font-weight:800;font-size:13px;text-decoration:none;border-radius:10px;letter-spacing:0.04em;text-transform:uppercase;">
-          Open My World &amp; Vault \u2192
+      ${params.heroImageUrl ? `<div style="margin-bottom:20px;border-radius:12px;overflow:hidden;border:1px solid rgba(255,255,255,0.14);"><img src="${escapeHtml(params.heroImageUrl)}" alt="${planet}" style="width:100%;height:auto;display:block;" /></div>` : ""}
+      <div style="margin-bottom:22px;">
+        <a href="${vaultUrl}" style="display:inline-block;padding:14px 26px;background:linear-gradient(90deg,#fbbf24,#f59e0b);color:#04070f;font-weight:800;font-size:13px;text-decoration:none;border-radius:10px;letter-spacing:0.05em;text-transform:uppercase;">
+          Open My World in My Assets \u2192
         </a>
       </div>
-      <p style="margin:0;font-size:11px;color:#64748b;">
-        Sillow Mill \u2014 \xC4kinoya \xB7 <a href="https://www.sillowmill.com" style="color:#38bdf8;text-decoration:none;">www.sillowmill.com</a>
+      <p style="margin:0;font-size:11.5px;color:#64748b;line-height:1.6;">
+        Direct link: <a href="${vaultUrl}" style="color:#38bdf8;text-decoration:none;">https://www.sillowmill.com/#assets</a><br/>
+        Sillow Mill \u2014 \xC4kinoya \xB7 Questions? Reply to <a href="mailto:odi@sillowmill.com" style="color:#38bdf8;text-decoration:none;">odi@sillowmill.com</a>
       </p>
     </div>
   `;
   return dispatchViaResendApi({
     to: params.email,
-    subject: `Your World "${params.planetName}" Is Ready in Your Sillow Mill Vault`,
+    subject: `Hey ${params.authorName || "Explorer"}, your world "${params.planetName}" is ready!`,
     html,
     replyTo: "odi@sillowmill.com"
   });
 }
+var sendWorldReadyNotificationEmail;
 var init_resendEmailService = __esm({
   "src/server/resendEmailService.ts"() {
+    sendWorldReadyNotificationEmail = sendWorldReadyEmail;
   }
 });
 
@@ -6351,11 +6355,12 @@ async function generateSingleWorldByIdentifier(options) {
       message: "FAL_GENERATION_ENABLED is false. Paid Nano Banana 2.1 + Seedance 2.5 execution is locked (0 API calls incurred). Enable FAL_GENERATION_ENABLED=true after January 9, 2027 to execute."
     };
   }
-  const { sendWorldReadyNotificationEmail: sendWorldReadyNotificationEmail2 } = await Promise.resolve().then(() => (init_resendEmailService(), resendEmailService_exports));
+  const { sendWorldReadyEmail: sendWorldReadyEmail2 } = await Promise.resolve().then(() => (init_resendEmailService(), resendEmailService_exports));
   const { saveSubmissionRecord: saveSubmissionRecord2, findExistingSubmissionByAccount: findExistingSubmissionByAccount2 } = await Promise.resolve().then(() => (init_authVoteService(), authVoteService_exports));
   try {
     await updateWorldGenerationResultInMasterSheet2(world.rowNumber, {
       status: "Bezig",
+      notificationLabel: String(world.notificationMail || "NEE"),
       costNote: "Generatie gestart (5x Nano Banana 2.1 + 1x Seedance 2.5 16:9)",
       email: world.email,
       authorName: world.authorName,
@@ -6426,15 +6431,34 @@ async function generateSingleWorldByIdentifier(options) {
       videoStatus: videoUrl ? "READY" : "QUEUED_PENDING"
     };
     const existingSub = findExistingSubmissionByAccount2(null, world.email);
-    if (existingSub) {
-      saveSubmissionRecord2({
-        ...existingSub,
-        renders: { ...existingSub.renders || {}, ...rendersPayload },
-        videoUrl,
-        videoStatus: videoUrl ? "READY" : "QUEUED_PENDING",
-        status: "PUBLISHED"
-      });
-    }
+    saveSubmissionRecord2({
+      ...existingSub || {
+        id: world.registrationId || `PLN-${Date.now().toString(36).toUpperCase()}`,
+        userId: world.email,
+        authorName: world.authorName,
+        authorUsername: (world.authorName || "architect").toLowerCase().replace(/[^a-z0-9]+/g, ""),
+        authorEmail: world.email,
+        planetName: world.planetName,
+        biome: world.biome,
+        atmosphere: world.q1 || world.biome,
+        flora: world.q2 || world.biome,
+        landmark: world.q3 || "",
+        fauna: world.q4 || "",
+        futurePromise: world.q5 || "",
+        sonicVibe: "432Hz Deep Space Harmonic Resonance",
+        visualAesthetic: "\xC4kinoya 16:9 4K Master",
+        additionalNotes: "",
+        generatedLore: `${world.planetName} \u2014 ${world.biome}.`,
+        votesCount: 1,
+        createdAt: world.createdAt || (/* @__PURE__ */ new Date()).toISOString(),
+        votingDeadline: "2027-06-30T23:59:59Z"
+      },
+      renders: { ...existingSub?.renders || {}, ...rendersPayload },
+      videoUrl,
+      videoStatus: videoUrl ? "READY" : "QUEUED_PENDING",
+      status: "PUBLISHED",
+      adminApproved: true
+    });
     const supabaseUrl3 = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
     const supabaseKey3 = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY;
     if (supabaseUrl3 && supabaseKey3 && world.email) {
@@ -6448,20 +6472,34 @@ async function generateSingleWorldByIdentifier(options) {
       } catch {
       }
     }
-    const emailRes = await sendWorldReadyNotificationEmail2({
-      email: world.email,
-      authorName: world.authorName,
-      planetName: world.planetName,
-      biome: world.biome,
-      heroImageUrl: generatedRenders["01_main"],
-      videoUrl
-    });
-    const costSummaryNote = `5x ${NANO_BANANA_MODEL_ENDPOINT} + 1x ${videoModelUsed} (16:9 1080p) \xB7 Richtprijs ${estimatedCost.totalEstimateEur} \xB7 Mail: ${emailRes.sent ? emailRes.statusLabel : emailRes.error || "Fout"}`;
+    const existingNotifRaw = String(world.notificationMail || "").trim();
+    const alreadyNotified = existingNotifRaw.toUpperCase().startsWith("JA");
+    let emailRes = {
+      sent: false,
+      skipped: alreadyNotified,
+      statusLabel: existingNotifRaw || "NEE"
+    };
+    let finalNotifCell = alreadyNotified ? existingNotifRaw : "NEE";
+    if (!alreadyNotified) {
+      emailRes = await sendWorldReadyEmail2({
+        email: world.email,
+        authorName: world.authorName,
+        planetName: world.planetName,
+        biome: world.biome,
+        heroImageUrl: generatedRenders["01_main"],
+        videoUrl
+      });
+      if (emailRes.sent) {
+        finalNotifCell = `JA (${emailRes.timestamp})`;
+      }
+    }
+    const costSummaryNote = `5x ${NANO_BANANA_MODEL_ENDPOINT} + 1x ${videoModelUsed} (16:9 1080p) \xB7 Richtprijs ${estimatedCost.totalEstimateEur} \xB7 Mail: ${alreadyNotified ? "Reeds verzonden" : emailRes.sent ? emailRes.statusLabel : emailRes.error || "Fout"}`;
     await updateWorldGenerationResultInMasterSheet2(world.rowNumber, {
       status: "Klaar",
       fotoUrls: photoUrls,
       videoUrl,
-      notificationSent: emailRes.sent,
+      notificationSent: alreadyNotified || Boolean(emailRes.sent),
+      notificationLabel: finalNotifCell,
       costNote: costSummaryNote,
       email: world.email,
       authorName: world.authorName,
@@ -6485,7 +6523,9 @@ async function generateSingleWorldByIdentifier(options) {
         photoUrls,
         videoUrl,
         videoModelUsed,
-        notificationSent: emailRes.sent,
+        notificationSent: Boolean(emailRes.sent),
+        notificationSkippedAlreadySent: alreadyNotified,
+        notificationCell: finalNotifCell,
         notificationStatus: emailRes.statusLabel,
         costNote: costSummaryNote
       },

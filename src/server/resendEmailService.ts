@@ -288,9 +288,11 @@ export async function sendWallpaperPackEmail(params: {
 }
 
 /**
- * 3. Post-Generation "Your World is Ready" Notification Email
+ * 3. Post-Generation "Hey, Your World Is Ready" Notification Email (`sendWorldReadyEmail`)
+ * Sent automatically (idempotently, only if Notificatie_Mail is not already "JA...")
+ * from auth@sillowmill.com once a planet's 5 visuals + 16:9 drone video are ready in My Assets.
  */
-export async function sendWorldReadyNotificationEmail(params: {
+export async function sendWorldReadyEmail(params: {
   email: string;
   authorName?: string;
   planetName: string;
@@ -298,43 +300,45 @@ export async function sendWorldReadyNotificationEmail(params: {
   heroImageUrl?: string;
   videoUrl?: string;
 }): Promise<EmailDispatchResult> {
-  const name = escapeHtml(params.authorName || String(params.email || '').split('@')[0]);
+  const name = escapeHtml(params.authorName || String(params.email || '').split('@')[0] || 'Explorer');
   const planet = escapeHtml(params.planetName || 'Your Äkinoya World');
   const biome = escapeHtml(params.biome || '');
   const vaultUrl = 'https://www.sillowmill.com/#assets';
 
   const html = `
-    <div style="background-color:#050812;color:#f1f5f9;padding:32px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;border-radius:16px;border:1px solid rgba(251,191,36,0.35);max-width:620px;margin:0 auto;">
-      <div style="font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:#fcd34d;font-weight:700;margin-bottom:8px;">
+    <div style="background-color:#050812;color:#f1f5f9;padding:34px 30px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;border-radius:16px;border:1px solid rgba(251,191,36,0.35);max-width:620px;margin:0 auto;">
+      <div style="font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:#fcd34d;font-weight:700;margin-bottom:10px;">
         SILLOW MILL · ÄKINOYA GALAXY
       </div>
-      <h1 style="margin:0 0 12px 0;font-size:24px;line-height:1.25;color:#ffffff;">
-        ${planet} Is Ready in Your Vault
+      <h1 style="margin:0 0 14px 0;font-size:25px;line-height:1.25;color:#ffffff;">
+        Hey ${name}, your world ${planet} is ready!
       </h1>
-      <p style="margin:0 0 18px 0;font-size:14px;line-height:1.65;color:#cbd5e1;">
-        Hi <strong style="color:#ffffff;">${name}</strong>,<br/>
-        Your custom world <strong style="color:#38bdf8;">${planet}</strong>${biome ? ` (${biome})` : ''} has finished rendering! All 5 cohesive 4K planetary visuals and your cinematic 16:9 FPV drone film are now unlocked inside <strong>My Assets</strong>.
+      <p style="margin:0 0 18px 0;font-size:14.5px;line-height:1.7;color:#cbd5e1;">
+        The wait is over — your custom world <strong style="color:#38bdf8;">${planet}</strong>${biome ? ` (${biome})` : ''} is now live in your Sillow Mill Vault. All 5 cohesive 4K planetary visuals and your cinematic <strong style="color:#ffffff;">16:9 FPV drone video</strong> are unlocked and waiting for you in <strong>My Assets</strong>.
       </p>
       ${
         params.heroImageUrl
-          ? `<div style="margin-bottom:18px;border-radius:12px;overflow:hidden;border:1px solid rgba(255,255,255,0.14);"><img src="${escapeHtml(params.heroImageUrl)}" alt="${planet}" style="width:100%;height:auto;display:block;" /></div>`
+          ? `<div style="margin-bottom:20px;border-radius:12px;overflow:hidden;border:1px solid rgba(255,255,255,0.14);"><img src="${escapeHtml(params.heroImageUrl)}" alt="${planet}" style="width:100%;height:auto;display:block;" /></div>`
           : ''
       }
-      <div style="margin-bottom:20px;">
-        <a href="${vaultUrl}" style="display:inline-block;padding:13px 24px;background:linear-gradient(90deg,#fbbf24,#f59e0b);color:#04070f;font-weight:800;font-size:13px;text-decoration:none;border-radius:10px;letter-spacing:0.04em;text-transform:uppercase;">
-          Open My World &amp; Vault →
+      <div style="margin-bottom:22px;">
+        <a href="${vaultUrl}" style="display:inline-block;padding:14px 26px;background:linear-gradient(90deg,#fbbf24,#f59e0b);color:#04070f;font-weight:800;font-size:13px;text-decoration:none;border-radius:10px;letter-spacing:0.05em;text-transform:uppercase;">
+          Open My World in My Assets →
         </a>
       </div>
-      <p style="margin:0;font-size:11px;color:#64748b;">
-        Sillow Mill — Äkinoya · <a href="https://www.sillowmill.com" style="color:#38bdf8;text-decoration:none;">www.sillowmill.com</a>
+      <p style="margin:0;font-size:11.5px;color:#64748b;line-height:1.6;">
+        Direct link: <a href="${vaultUrl}" style="color:#38bdf8;text-decoration:none;">https://www.sillowmill.com/#assets</a><br/>
+        Sillow Mill — Äkinoya · Questions? Reply to <a href="mailto:odi@sillowmill.com" style="color:#38bdf8;text-decoration:none;">odi@sillowmill.com</a>
       </p>
     </div>
   `;
 
   return dispatchViaResendApi({
     to: params.email,
-    subject: `Your World "${params.planetName}" Is Ready in Your Sillow Mill Vault`,
+    subject: `Hey ${params.authorName || 'Explorer'}, your world "${params.planetName}" is ready!`,
     html,
     replyTo: 'odi@sillowmill.com',
   });
 }
+
+export const sendWorldReadyNotificationEmail = sendWorldReadyEmail;

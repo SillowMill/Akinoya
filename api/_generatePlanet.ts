@@ -3150,12 +3150,13 @@ export async function generateSingleWorldByIdentifier(options?: {
     };
   }
 
-  const { sendWorldReadyNotificationEmail } = await import('../src/server/resendEmailService');
+  const { sendWorldReadyEmail } = await import('../src/server/resendEmailService');
   const { saveSubmissionRecord, findExistingSubmissionByAccount } = await import('../src/server/authVoteService');
 
   try {
     await updateWorldGenerationResultInMasterSheet(world.rowNumber, {
       status: 'Bezig',
+      notificationLabel: String(world.notificationMail || 'NEE'),
       costNote: 'Generatie gestart (5x Nano Banana 2.1 + 1x Seedance 2.5 16:9)',
       email: world.email,
       authorName: world.authorName,
@@ -3230,16 +3231,36 @@ export async function generateSingleWorldByIdentifier(options?: {
       videoStatus: videoUrl ? 'READY' : 'QUEUED_PENDING',
     };
 
+    // Persist directly onto user's dossier (creating/updating local store + Supabase so My Assets displays immediately)
     const existingSub = findExistingSubmissionByAccount(null, world.email);
-    if (existingSub) {
-      saveSubmissionRecord({
-        ...existingSub,
-        renders: { ...(existingSub.renders || {}), ...rendersPayload },
-        videoUrl,
-        videoStatus: videoUrl ? 'READY' : 'QUEUED_PENDING',
-        status: 'PUBLISHED',
-      });
-    }
+    saveSubmissionRecord({
+      ...(existingSub || {
+        id: world.registrationId || `PLN-${Date.now().toString(36).toUpperCase()}`,
+        userId: world.email,
+        authorName: world.authorName,
+        authorUsername: (world.authorName || 'architect').toLowerCase().replace(/[^a-z0-9]+/g, ''),
+        authorEmail: world.email,
+        planetName: world.planetName,
+        biome: world.biome,
+        atmosphere: world.q1 || world.biome,
+        flora: world.q2 || world.biome,
+        landmark: world.q3 || '',
+        fauna: world.q4 || '',
+        futurePromise: world.q5 || '',
+        sonicVibe: '432Hz Deep Space Harmonic Resonance',
+        visualAesthetic: 'Äkinoya 16:9 4K Master',
+        additionalNotes: '',
+        generatedLore: `${world.planetName} — ${world.biome}.`,
+        votesCount: 1,
+        createdAt: world.createdAt || new Date().toISOString(),
+        votingDeadline: '2027-06-30T23:59:59Z',
+      }),
+      renders: { ...(existingSub?.renders || {}), ...rendersPayload },
+      videoUrl,
+      videoStatus: videoUrl ? 'READY' : 'QUEUED_PENDING',
+      status: 'PUBLISHED',
+      adminApproved: true,
+    });
 
     const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
     const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY;
@@ -3257,22 +3278,38 @@ export async function generateSingleWorldByIdentifier(options?: {
       } catch {}
     }
 
-    const emailRes = await sendWorldReadyNotificationEmail({
-      email: world.email,
-      authorName: world.authorName,
-      planetName: world.planetName,
-      biome: world.biome,
-      heroImageUrl: generatedRenders['01_main'],
-      videoUrl,
-    });
+    // Idempotent World-Ready email dispatch: ONLY send if Notificatie_Mail is not already "JA..."
+    const existingNotifRaw = String(world.notificationMail || '').trim();
+    const alreadyNotified = existingNotifRaw.toUpperCase().startsWith('JA');
+    let emailRes: any = {
+      sent: false,
+      skipped: alreadyNotified,
+      statusLabel: existingNotifRaw || 'NEE',
+    };
+    let finalNotifCell = alreadyNotified ? existingNotifRaw : 'NEE';
 
-    const costSummaryNote = `5x ${NANO_BANANA_MODEL_ENDPOINT} + 1x ${videoModelUsed} (16:9 1080p) · Richtprijs ${estimatedCost.totalEstimateEur} · Mail: ${emailRes.sent ? emailRes.statusLabel : emailRes.error || 'Fout'}`;
+    if (!alreadyNotified) {
+      emailRes = await sendWorldReadyEmail({
+        email: world.email,
+        authorName: world.authorName,
+        planetName: world.planetName,
+        biome: world.biome,
+        heroImageUrl: generatedRenders['01_main'],
+        videoUrl,
+      });
+      if (emailRes.sent) {
+        finalNotifCell = `JA (${emailRes.timestamp})`;
+      }
+    }
+
+    const costSummaryNote = `5x ${NANO_BANANA_MODEL_ENDPOINT} + 1x ${videoModelUsed} (16:9 1080p) · Richtprijs ${estimatedCost.totalEstimateEur} · Mail: ${alreadyNotified ? 'Reeds verzonden' : emailRes.sent ? emailRes.statusLabel : emailRes.error || 'Fout'}`;
 
     await updateWorldGenerationResultInMasterSheet(world.rowNumber, {
       status: 'Klaar',
       fotoUrls: photoUrls,
       videoUrl,
-      notificationSent: emailRes.sent,
+      notificationSent: alreadyNotified || Boolean(emailRes.sent),
+      notificationLabel: finalNotifCell,
       costNote: costSummaryNote,
       email: world.email,
       authorName: world.authorName,
@@ -3297,7 +3334,9 @@ export async function generateSingleWorldByIdentifier(options?: {
         photoUrls,
         videoUrl,
         videoModelUsed,
-        notificationSent: emailRes.sent,
+        notificationSent: Boolean(emailRes.sent),
+        notificationSkippedAlreadySent: alreadyNotified,
+        notificationCell: finalNotifCell,
         notificationStatus: emailRes.statusLabel,
         costNote: costSummaryNote,
       },

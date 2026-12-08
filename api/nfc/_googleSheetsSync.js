@@ -760,20 +760,23 @@ export async function readQueuedWorldsFromMasterSheet(limit = 5) {
 /**
  * Updates ONLY P{r}:T{r} after generation completes (preserving N & O formulas and U segment).
  * @param {number} rowNumber
- * @param {{ status?: string; fotoUrls?: string | string[]; videoUrl?: string; notificationSent?: boolean; costNote?: string; email?: string; authorName?: string; planetName?: string }} [opts]
+ * @param {{ status?: string; fotoUrls?: string | string[]; videoUrl?: string; notificationSent?: boolean; notificationLabel?: string; costNote?: string; email?: string; authorName?: string; planetName?: string }} [opts]
  */
 export async function updateWorldGenerationResultInMasterSheet(
   rowNumber,
-  { status = 'Klaar', fotoUrls = '', videoUrl = '', notificationSent = false, costNote = '', email = '', authorName = '', planetName = '' } = {}
+  { status = 'Klaar', fotoUrls = '', videoUrl = '', notificationSent = false, notificationLabel = '', costNote = '', email = '', authorName = '', planetName = '' } = {}
 ) {
   if (!rowNumber || rowNumber < 2) {
     return { success: false, error: 'INVALID_ROW_NUMBER' };
   }
   const serializedUrls = Array.isArray(fotoUrls) ? fotoUrls.filter(Boolean).join('\n') : String(fotoUrls || '');
+  const notifCell =
+    notificationLabel ||
+    (notificationSent ? `JA (${formatReadableTimestamp()})` : 'NEE');
   const write = await sheetsBatchUpdateValues([
     {
       range: `${MASTER_TABS.WORLDS}!P${rowNumber}:T${rowNumber}`,
-      values: [[safeCell(status), safeCell(serializedUrls), safeCell(videoUrl), notificationSent ? 'JA' : 'NEE', safeCell(costNote)]],
+      values: [[safeCell(status), safeCell(serializedUrls), safeCell(videoUrl), safeCell(notifCell), safeCell(costNote)]],
     },
   ]);
 

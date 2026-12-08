@@ -25,6 +25,7 @@ import {
   Hand,
   RefreshCw,
   Zap,
+  Mail,
 } from 'lucide-react';
 import { motion, AnimatePresence, Variants } from 'motion/react';
 import { PlanetSubmission } from '../types/contest';
@@ -43,6 +44,7 @@ import { useAuth } from '../context/AuthContext';
 import { formatTitleCaseUserName } from '../utils/holder';
 import { soundManager } from '../utils/audio';
 import { PlanetCardStarfield } from './PlanetCardStarfield';
+import { ReleaseCountdown } from './ReleaseCountdown';
 import sillowMillLogoUrl from '../assets/images/Sillowmilllogo.png';
 import { WorldResponsiveImage } from './WorldResponsiveImage';
 import {
@@ -79,8 +81,8 @@ const SLIDE_TABS: {
   {
     id: 'video_trailer',
     index: '01',
-    label: '9:16 MP4 Trailer Loop',
-    badge: 'OFFICIAL TRAILER',
+    label: '16:9 Widescreen Trailer',
+    badge: '16:9 FPV DRONE',
     icon: Film,
   },
   {
@@ -393,9 +395,12 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
   const isPendingActivation = useMemo(() => {
     if (isSimulationMode) return false;
     if (isLive) return false;
-    if (hasPass) return false;
+    const hasGeneratedVideo = Boolean(
+      dynamicVideo.videoUrl || dossier?.videoUrl || dossier?.renders?.videoUrl || dossier?.renders?.video_url
+    );
+    if (hasGeneratedVideo) return false;
     return true;
-  }, [isSimulationMode, isLive, hasPass]);
+  }, [isSimulationMode, isLive, dynamicVideo.videoUrl, dossier]);
   const isVerifiedQueued = useMemo(() => {
     if (isSimulationMode) return false;
     if (isLive) return false;
@@ -1193,8 +1198,8 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                 }}
                 className="flex flex-col lg:flex-row items-center justify-center gap-6 md:gap-8 py-2"
               >
-                {/* Natural Native Aspect-Ratio Video Trailer Stage + Direct Swipe Indicator Beneath Card */}
-                <div className="flex flex-col items-center gap-3 w-full max-w-[340px] sm:max-w-[375px]">
+                {/* Native 16:9 Widescreen (1920x1080) Video Trailer Stage + Direct Swipe Indicator Beneath Card */}
+                <div className="flex flex-col items-center gap-3 w-full max-w-[640px]">
                   <div
                     style={{
                       transform: 'translateZ(0)',
@@ -1204,7 +1209,7 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                       WebkitBackfaceVisibility: 'hidden',
                       touchAction: 'pan-y',
                     }}
-                    className="video-stage-container video-player-gpu relative w-full aspect-[9/16] rounded-[26px] overflow-hidden bg-[#030712] border-2 border-cyan-400/60 shadow-[0_25px_70px_rgba(0,0,0,0.9),0_0_35px_rgba(6,182,212,0.25)] flex flex-col justify-between select-none group md:hover:border-cyan-300 md:hover:shadow-[0_25px_80px_rgba(6,182,212,0.4)] md:transition-all touch-pan-y-lock"
+                    className="video-stage-container video-player-gpu relative w-full aspect-video min-h-[300px] sm:min-h-[340px] rounded-[24px] overflow-hidden bg-[#030712] border-2 border-cyan-400/60 shadow-[0_25px_70px_rgba(0,0,0,0.9),0_0_35px_rgba(6,182,212,0.25)] flex flex-col justify-between select-none group md:hover:border-cyan-300 md:hover:shadow-[0_25px_80px_rgba(6,182,212,0.4)] md:transition-all touch-pan-y-lock"
                   >
                     <LiveStoryTrailerViewport
                       dossier={dossier}
@@ -1221,40 +1226,32 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                       }}
                     />
 
-                    {/* Exclusive Activation Overlay (Unpaid State) */}
+                    {/* Live Jan 9, 2027 Launch Countdown Overlay (Registered World Awaiting Generation) */}
                     {isPendingActivation && (
-                      <div className="absolute inset-0 z-20 flex flex-col items-center justify-between p-5 bg-gradient-to-b from-black/85 via-black/80 to-black/95 backdrop-blur-[6px] text-center border-2 border-amber-400/60 shadow-inner">
-                        <div className="flex flex-col items-center gap-2 pt-3">
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-400/60 text-amber-300 text-[10px] font-mono font-extrabold tracking-wider uppercase shadow-[0_0_12px_rgba(245,158,11,0.3)]">
+                      <div
+                        data-world-countdown-overlay="true"
+                        className="absolute inset-0 z-20 flex flex-col items-center justify-between p-4 sm:p-6 bg-gradient-to-b from-[#040915]/92 via-[#050c1d]/88 to-[#030712]/96 backdrop-blur-[6px] text-center border-2 border-cyan-400/50 shadow-inner overflow-y-auto"
+                      >
+                        <div className="flex flex-col items-center gap-1.5 pt-1">
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-300/60 text-amber-200 text-[10px] font-mono font-extrabold tracking-wider uppercase shadow-[0_0_12px_rgba(245,158,11,0.25)]">
                             <span className="w-1.5 h-1.5 rounded-full bg-amber-300 animate-pulse" />
-                            · PENDING ACTIVATION · UNPAID DRAFT
+                            <span>Pending Generation — Post-Jan 9 Release</span>
                           </span>
-                          <h4 className="text-lg sm:text-xl font-display font-black text-white tracking-wide drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]">
+                          <h4 className="text-lg sm:text-2xl font-display font-black text-white tracking-wide drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]">
                             Your world is synthesized!
                           </h4>
                         </div>
 
-                        <div className="space-y-2 px-1 my-auto">
-                          <div className="text-[11px] font-mono font-extrabold text-amber-300 uppercase tracking-wider">
-                            PHYSICAL COMIC EXCLUSIVE
-                          </div>
-                          <p className="text-xs sm:text-[12.5px] text-amber-100/95 font-sans leading-relaxed font-medium">
-                            Get your comic to generate your planet. Get access to your world via the QR code on the last page of your physical comic — exclusively unlocked with the physical Bingäa comic, not sold separately.
+                        <div className="w-full my-auto py-2 space-y-3">
+                          <ReleaseCountdown variant="card" />
+                          <p className="text-xs sm:text-[13px] text-white/85 font-sans leading-relaxed max-w-lg mx-auto">
+                            Your world is synthesized and bound to your account. After January 9, 2027 your world will go live — you will get notified by email as soon as your world is ready.
                           </p>
                         </div>
 
-                        <div className="w-full pb-2 space-y-2">
-                          <a
-                            href="/#edition"
-                            onClick={(e) => {
-                              e.preventDefault();
-                              triggerWorldPassCheckout(dossier?.planetName);
-                            }}
-                            className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-300 hover:from-amber-300 hover:to-yellow-200 text-black font-mono font-extrabold text-xs tracking-wide transition-all cursor-pointer shadow-[0_0_25px_rgba(245,158,11,0.45)] flex items-center justify-center gap-2 min-h-[48px]"
-                          >
-                            <Sparkles className="w-4 h-4 shrink-0" />
-                            <span>Catch your comic to create your world</span>
-                          </a>
+                        <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-950/80 border border-emerald-400/45 text-emerald-300 font-mono text-[10.5px] font-bold">
+                          <Mail className="w-3.5 h-3.5 shrink-0" />
+                          <span>Email notification enabled · Vault secured</span>
                         </div>
                       </div>
                     )}
@@ -1300,14 +1297,14 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                   <div className="space-y-2">
                     <div className="flex items-center gap-2">
                       <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-mono font-bold tracking-widest uppercase bg-amber-950/90 text-amber-300 border border-amber-400/40">
-                        ARTIFACT 01 · 9:16 MP4 TRAILER LOOP
+                        ARTIFACT 01 · 16:9 WIDESCREEN FPV TRAILER
                       </span>
                     </div>
                     <h3 className="text-lg sm:text-xl font-display font-black text-white tracking-wide">
-                      Planetary World Video Trailer
+                      Planetary World 16:9 Drone Trailer
                     </h3>
                     <p className="text-xs font-sans text-white/70 leading-relaxed">
-                      Official planetary sector video trailer loop in natural vertical aspect ratio with synchronized audio and verified Sillow Mill telemetry.
+                      Official cinematic 16:9 widescreen FPV drone flythrough of your custom world in Full HD (1920×1080) with verified Sillow Mill telemetry.
                     </p>
                   </div>
 
@@ -1317,34 +1314,39 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                       <span className="text-white/50">STREAM STATUS</span>
                       <span className="inline-flex items-center gap-1.5 font-bold text-emerald-400">
                         <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                        VERIFIED MASTER STREAM
+                        {isPendingActivation ? 'QUEUED FOR JAN 9 LAUNCH' : 'VERIFIED MASTER STREAM'}
                       </span>
                     </div>
                     <div className="flex items-center justify-between text-xs font-mono">
                       <span className="text-white/50">MOTION ENGINE</span>
-                      <span className="text-cyan-300 font-semibold">Orbital Sector Telemetry</span>
+                      <span className="text-cyan-300 font-semibold">Seedance 2.5 · FPV Drone</span>
                     </div>
                     <div className="flex items-center justify-between text-xs font-mono">
                       <span className="text-white/50">ASPECT RATIO</span>
-                      <span className="text-white font-semibold">Native Vertical (1080×1920)</span>
+                      <span className="text-white font-semibold">16:9 Widescreen (1920×1080)</span>
                     </div>
                   </div>
 
-                  {/* Video Download Action Button */}
+                  {/* Video Download Action Button or Launch Status / Explore in Galaxy */}
                   <div className="space-y-2.5 pt-1">
                     {isPendingActivation ? (
-                      <div className="space-y-2">
-                        <a
-                          href="/#edition"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            triggerWorldPassCheckout(dossier?.planetName);
-                          }}
-                          className="w-full px-5 py-3.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-300 hover:from-amber-300 hover:to-yellow-200 text-black font-mono text-xs font-extrabold tracking-wide transition-all cursor-pointer flex items-center justify-center gap-2.5 shadow-[0_0_25px_rgba(245,158,11,0.4)] min-h-[48px]"
-                        >
-                          <Sparkles className="w-4 h-4 shrink-0" />
-                          <span>Catch your comic to create your world</span>
-                        </a>
+                      <div className="space-y-2.5">
+                        <div className="p-3.5 rounded-xl bg-cyan-950/45 border border-cyan-400/35 text-xs font-sans text-cyan-100/90 leading-relaxed flex items-start gap-2.5">
+                          <Mail className="w-4 h-4 text-cyan-300 shrink-0 mt-0.5" />
+                          <span>
+                            After <strong className="text-amber-300">January 9, 2027</strong> your world will go live — you will get notified by email as soon as your 5 visuals and 16:9 drone film are ready.
+                          </span>
+                        </div>
+                        {onNavigateToGalaxy && (
+                          <button
+                            type="button"
+                            onClick={() => onNavigateToGalaxy(dossier.id, 'assets')}
+                            className="w-full px-5 py-3.5 rounded-xl bg-gradient-to-r from-cyan-400 to-sky-400 hover:from-cyan-300 hover:to-sky-300 text-black font-mono text-xs font-extrabold tracking-wide transition-all cursor-pointer flex items-center justify-center gap-2 shadow-[0_0_22px_rgba(34,211,238,0.3)] min-h-[48px]"
+                          >
+                            <Radar className="w-4 h-4 shrink-0" />
+                            <span>EXPLORE IN GALAXY</span>
+                          </button>
+                        )}
                       </div>
                     ) : (
                       <button
@@ -1357,7 +1359,7 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                         <span>
                           {isExportingTrailer
                             ? (isMobileDevice ? 'SAVING TRAILER TO PHOTOS...' : 'GENERATING MP4 VIDEO...')
-                            : (isMobileDevice ? 'SAVE TRAILER TO PHOTOS' : 'DOWNLOAD 9:16 MP4 TRAILER')}
+                            : (isMobileDevice ? 'SAVE 16:9 TRAILER TO PHOTOS' : 'DOWNLOAD 16:9 MP4 TRAILER')}
                         </span>
                       </button>
                     )}
@@ -1548,7 +1550,7 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                       backfaceVisibility: 'hidden',
                       WebkitBackfaceVisibility: 'hidden',
                     }}
-                    className="video-player-gpu relative w-full max-w-[340px] sm:max-w-[380px] aspect-[9/16] max-h-[68dvh] rounded-[24px] overflow-hidden bg-black border-2 border-cyan-400/60 shadow-[0_0_40px_rgba(6,182,212,0.3)] flex flex-col justify-between"
+                    className="video-player-gpu relative w-full max-w-3xl aspect-video max-h-[68dvh] rounded-[24px] overflow-hidden bg-black border-2 border-cyan-400/60 shadow-[0_0_40px_rgba(6,182,212,0.3)] flex flex-col justify-between"
                   >
                     <LiveStoryTrailerViewport
                       dossier={dossier}
@@ -1565,40 +1567,29 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                       }}
                     />
 
-                    {/* Exclusive Activation Overlay (Unpaid State) */}
+                    {/* Live Jan 9, 2027 Launch Countdown Overlay (Fullscreen) */}
                     {isPendingActivation && (
-                      <div className="absolute inset-0 z-20 flex flex-col items-center justify-between p-5 bg-gradient-to-b from-black/85 via-black/80 to-black/95 backdrop-blur-[6px] text-center border-2 border-amber-400/60 shadow-inner">
-                        <div className="flex flex-col items-center gap-2 pt-3">
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-400/60 text-amber-300 text-[10px] font-mono font-extrabold tracking-wider uppercase shadow-[0_0_12px_rgba(245,158,11,0.3)]">
+                      <div className="absolute inset-0 z-20 flex flex-col items-center justify-between p-5 sm:p-6 bg-gradient-to-b from-[#040915]/92 via-[#050c1d]/88 to-[#030712]/96 backdrop-blur-[6px] text-center border-2 border-cyan-400/50 shadow-inner overflow-y-auto">
+                        <div className="flex flex-col items-center gap-1.5 pt-1">
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-300/60 text-amber-200 text-[10px] font-mono font-extrabold tracking-wider uppercase">
                             <span className="w-1.5 h-1.5 rounded-full bg-amber-300 animate-pulse" />
-                            · PENDING ACTIVATION · UNPAID DRAFT
+                            <span>Pending Generation — Post-Jan 9 Release</span>
                           </span>
-                          <h4 className="text-lg sm:text-xl font-display font-black text-white tracking-wide drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]">
+                          <h4 className="text-lg sm:text-2xl font-display font-black text-white tracking-wide">
                             Your world is synthesized!
                           </h4>
                         </div>
 
-                        <div className="space-y-2 px-1 my-auto">
-                          <div className="text-[11px] font-mono font-extrabold text-amber-300 uppercase tracking-wider">
-                            PHYSICAL COMIC EXCLUSIVE
-                          </div>
-                          <p className="text-xs sm:text-[12.5px] text-amber-100/95 font-sans leading-relaxed font-medium">
-                            Get your comic to generate your planet. Get access to your world via the QR code on the last page of your physical comic — exclusively unlocked with the physical Bingäa comic, not sold separately.
+                        <div className="w-full my-auto py-2 space-y-3">
+                          <ReleaseCountdown variant="card" />
+                          <p className="text-xs sm:text-sm text-white/85 font-sans leading-relaxed max-w-lg mx-auto">
+                            Your world is synthesized and bound to your account. After January 9, 2027 your world will go live — you will get notified by email as soon as your world is ready.
                           </p>
                         </div>
 
-                        <div className="w-full pb-2 space-y-2">
-                          <a
-                            href="/#edition"
-                            onClick={(e) => {
-                              e.preventDefault();
-                              triggerWorldPassCheckout(dossier?.planetName);
-                            }}
-                            className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-300 hover:from-amber-300 hover:to-yellow-200 text-black font-mono font-extrabold text-xs tracking-wide transition-all cursor-pointer shadow-[0_0_25px_rgba(245,158,11,0.45)] flex items-center justify-center gap-2 min-h-[48px]"
-                          >
-                            <Sparkles className="w-4 h-4 shrink-0" />
-                            <span>Catch your comic to create your world</span>
-                          </a>
+                        <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-950/80 border border-emerald-400/45 text-emerald-300 font-mono text-[10.5px] font-bold">
+                          <Mail className="w-3.5 h-3.5 shrink-0" />
+                          <span>You will get notified by email</span>
                         </div>
                       </div>
                     )}
@@ -1671,18 +1662,24 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                   {fullscreenSlide === 'video_trailer' && (
                     isPendingActivation ? (
                       <div className="flex items-center gap-2 flex-1 sm:flex-none">
-                        <a
-                          href="/#edition"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            setIsFullscreenModalOpen(false);
-                            triggerWorldPassCheckout(dossier?.planetName);
-                          }}
-                          className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-300 hover:from-amber-300 hover:to-yellow-200 text-black font-mono text-xs font-extrabold tracking-wide transition-all cursor-pointer flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(245,158,11,0.4)] min-h-[44px]"
-                        >
-                          <Sparkles className="w-4 h-4 shrink-0" />
-                          <span>Catch your comic to create your world</span>
-                        </a>
+                        {onNavigateToGalaxy ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsFullscreenModalOpen(false);
+                              onNavigateToGalaxy(dossier.id, 'assets');
+                            }}
+                            className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-sky-400 hover:from-cyan-300 hover:to-sky-300 text-black font-mono text-xs font-extrabold tracking-wide transition-all cursor-pointer flex items-center justify-center gap-2 min-h-[44px]"
+                          >
+                            <Radar className="w-4 h-4 shrink-0" />
+                            <span>Explore in Galaxy</span>
+                          </button>
+                        ) : (
+                          <div className="px-4 py-2.5 rounded-xl bg-emerald-950/80 border border-emerald-400/45 text-emerald-300 font-mono text-xs font-bold inline-flex items-center gap-1.5">
+                            <Mail className="w-3.5 h-3.5 shrink-0" />
+                            <span>Email Notification Enabled</span>
+                          </div>
+                        )}
                       </div>
                     ) : (
                       <button
@@ -1695,7 +1692,7 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                         <span>
                           {isExportingTrailer
                             ? (isMobileDevice ? 'SAVING TRAILER TO PHOTOS...' : 'GENERATING MP4...')
-                            : (isMobileDevice ? 'SAVE TRAILER TO PHOTOS' : 'DOWNLOAD 9:16 TRAILER (MP4)')}
+                            : (isMobileDevice ? 'SAVE 16:9 TRAILER TO PHOTOS' : 'DOWNLOAD 16:9 TRAILER (MP4)')}
                         </span>
                       </button>
                     )
