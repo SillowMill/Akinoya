@@ -2,25 +2,38 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 
-export const SPREADSHEET_ID =
-  process.env.GOOGLE_SHEETS_SPREADSHEET_ID || '1gCYEDFNCZ2QlStvE2IuJiq4gUxrAJ08spaOvZM6Ke_0';
+/**
+ * EXCLUSIVE CENTRALE MASTER SHEET CONFIGURATION
+ * Target: "Sillow Mill — Centrale Master Sheet (Werelden, Wallpapers & Boekhouding)"
+ * All live website traffic (Worlds, Wallpapers, Bookkeeping/Stripe, Contacts) routes
+ * exclusively to this single spreadsheet. Zero writes to legacy test spreadsheets.
+ */
+export const CENTRALE_MASTER_SPREADSHEET_ID =
+  process.env.GOOGLE_SHEETS_SPREADSHEET_ID || '1n_bJyZPepcw7toPN4O43OE9wOrfazp-oFR5M0CPogA4';
 
-export const WHITELIST_SPREADSHEET_ID =
-  process.env.GOOGLE_SHEETS_WHITELIST_SPREADSHEET_ID || '1SivG6Sh9mdr3_1b_YInB5JR2Ol_SiqNkw9GtITE6gnY';
+// Legacy constant aliases all locked to the exclusive Centrale Master Sheet
+export const SPREADSHEET_ID = CENTRALE_MASTER_SPREADSHEET_ID;
+export const WHITELIST_SPREADSHEET_ID = CENTRALE_MASTER_SPREADSHEET_ID;
+export const PRELAUNCH_SPREADSHEET_ID = CENTRALE_MASTER_SPREADSHEET_ID;
+export const ORDERS_SHIPPING_SPREADSHEET_ID = CENTRALE_MASTER_SPREADSHEET_ID;
 
-export const PRELAUNCH_SPREADSHEET_ID =
-  process.env.GOOGLE_SHEETS_PRELAUNCH_SPREADSHEET_ID || '1F5mHO-JtYFVaxfFuyyP0Xbu2HpiCiVFnJtz213OvqrU';
+export const MASTER_TABS = {
+  WORLDS: '01_Wereldregistraties',
+  WALLPAPERS: '02_Wallpaper_Packs',
+  ACCOUNTING: '03_Boekhouding_Verkopen',
+  DASHBOARD: '04_Financieel_Dashboard',
+  CONTACTS: '05_Alle_Contacten_Master',
+};
 
-export const ORDERS_SHIPPING_SPREADSHEET_ID =
-  process.env.GOOGLE_SHEETS_ORDERS_SPREADSHEET_ID || '1rJ09Xqb9ccuHuYIjrrB2oQ7zsSvomWDNSHOfipPuiN0';
-
+export const CONTACT_SOURCES = {
+  WORLD: 'Create Your World',
+  WALLPAPER: 'Wallpaper Pack',
+  SALE: 'Aankoop / Boekhouding',
+};
 
 let _cachedAccessToken = null;
 let _tokenExpiresAt = 0;
 
-/**
- * Sanitizes PEM private key strings by stripping outer quotes and restoring escaped newlines.
- */
 function sanitizePrivateKey(rawKey) {
   if (!rawKey) return '';
   let key = String(rawKey).trim();
@@ -30,15 +43,9 @@ function sanitizePrivateKey(rawKey) {
   return key.replace(/\\n/g, '\n');
 }
 
-/**
- * Generates an RS256 signed JWT for Google Service Account authentication.
- */
 function createServiceAccountJwt(clientEmail, privateKey) {
   const now = Math.floor(Date.now() / 1000);
-  const header = {
-    alg: 'RS256',
-    typ: 'JWT',
-  };
+  const header = { alg: 'RS256', typ: 'JWT' };
   const payload = {
     iss: clientEmail,
     scope: 'https://www.googleapis.com/auth/spreadsheets',
@@ -46,23 +53,15 @@ function createServiceAccountJwt(clientEmail, privateKey) {
     exp: now + 3600,
     iat: now,
   };
-
   const encodedHeader = Buffer.from(JSON.stringify(header)).toString('base64url');
   const encodedPayload = Buffer.from(JSON.stringify(payload)).toString('base64url');
   const unsignedToken = `${encodedHeader}.${encodedPayload}`;
-
   const signer = crypto.createSign('RSA-SHA256');
   signer.update(unsignedToken);
-
-  const cleanKey = sanitizePrivateKey(privateKey);
-  const signature = signer.sign(cleanKey, 'base64url');
-
+  const signature = signer.sign(sanitizePrivateKey(privateKey), 'base64url');
   return `${unsignedToken}.${signature}`;
 }
 
-/**
- * Exchanges Google Service Account credentials for an OAuth access token.
- */
 async function getServiceAccountAccessToken(clientEmail, privateKey) {
   try {
     const jwt = createServiceAccountJwt(clientEmail, privateKey);
@@ -70,26 +69,20 @@ async function getServiceAccountAccessToken(clientEmail, privateKey) {
       grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
       assertion: jwt,
     });
-
     const res = await fetch('https://oauth2.googleapis.com/token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: params,
     });
-
     if (!res.ok) {
       const errText = await res.text();
-      console.warn('[Google Sheets] Service account authentication failed:', res.status, errText);
+      console.warn('[MasterSheet] Service account auth failed:', res.status, errText);
       return null;
     }
-
     const data = await res.json();
-    return {
-      accessToken: data.access_token,
-      expiresIn: data.expires_in || 3600,
-    };
+    return { accessToken: data.access_token, expiresIn: data.expires_in || 3600 };
   } catch (err) {
-    console.warn('[Google Sheets] Error exchanging service account JWT:', err);
+    console.warn('[MasterSheet] Service account JWT error:', err);
     return null;
   }
 }
@@ -99,9 +92,6 @@ function cleanEnvValue(val) {
   return String(val).replace(/^["']|["']$/g, '').trim();
 }
 
-/**
- * Retrieves OAuth credentials from environment variables or local fallback files.
- */
 function getOAuthCredentials() {
   let clientId = cleanEnvValue(process.env.GOOGLE_SHEETS_CLIENT_ID);
   let clientSecret = cleanEnvValue(process.env.GOOGLE_SHEETS_CLIENT_SECRET);
@@ -133,55 +123,29 @@ function getOAuthCredentials() {
     }
   }
 
-  if (!clientId || !clientSecret || !refreshToken) {
-    const localTokenPaths = [
-      '/Users/odi/.gemini/antigravity/plugin_data/gsheets/token.json',
-      path.resolve(process.cwd(), '.gsheets_token.json'),
-    ];
-    for (const p of localTokenPaths) {
-      try {
-        if (fs.existsSync(p)) {
-          const data = JSON.parse(fs.readFileSync(p, 'utf8'));
-          clientId = clientId || cleanEnvValue(data.client_id);
-          clientSecret = clientSecret || cleanEnvValue(data.client_secret);
-          refreshToken = refreshToken || cleanEnvValue(data.token && data.token.refresh_token);
-          if (clientId && clientSecret && refreshToken) break;
-        }
-      } catch {}
-    }
-  }
-
   return { clientId, clientSecret, refreshToken };
 }
 
-/**
- * Acquires a valid Google Sheets access token.
- * Prioritizes Service Account authentication (GOOGLE_SHEETS_CLIENT_EMAIL / GOOGLE_SHEETS_PRIVATE_KEY),
- * falling back seamlessly to OAuth refresh tokens.
- */
 export async function getAccessToken() {
   const now = Date.now();
   if (_cachedAccessToken && now < _tokenExpiresAt - 60000) {
     return _cachedAccessToken;
   }
 
-  // 1. Service Account Authentication
-  const clientEmail = process.env.GOOGLE_SHEETS_CLIENT_EMAIL;
+  const clientEmail = cleanEnvValue(process.env.GOOGLE_SHEETS_CLIENT_EMAIL);
   const privateKey = process.env.GOOGLE_SHEETS_PRIVATE_KEY;
-
   if (clientEmail && privateKey) {
     const saAuth = await getServiceAccountAccessToken(clientEmail, privateKey);
-    if (saAuth && saAuth.accessToken) {
+    if (saAuth?.accessToken) {
       _cachedAccessToken = saAuth.accessToken;
       _tokenExpiresAt = now + saAuth.expiresIn * 1000;
       return _cachedAccessToken;
     }
   }
 
-  // 2. OAuth Refresh Token Fallback
   const { clientId, clientSecret, refreshToken } = getOAuthCredentials();
   if (!clientId || !clientSecret || !refreshToken) {
-    console.warn('[Google Sheets] Missing Google Sheets credentials in environment.');
+    console.warn('[MasterSheet] Missing Google Sheets OAuth credentials.');
     return null;
   }
 
@@ -192,1445 +156,1006 @@ export async function getAccessToken() {
       refresh_token: refreshToken,
       grant_type: 'refresh_token',
     });
-
     const res = await fetch('https://oauth2.googleapis.com/token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: params,
     });
-
     if (!res.ok) {
       const errText = await res.text();
-      console.warn('[Google Sheets] OAuth token refresh failed:', res.status, errText);
+      console.warn('[MasterSheet] OAuth token refresh failed:', res.status, errText);
       return null;
     }
-
     const data = await res.json();
     _cachedAccessToken = data.access_token;
     _tokenExpiresAt = now + (data.expires_in || 3600) * 1000;
     return _cachedAccessToken;
   } catch (err) {
-    console.warn('[Google Sheets] Error obtaining access token:', err);
+    console.warn('[MasterSheet] OAuth refresh exception:', err);
     return null;
   }
 }
 
-/**
- * Resolves the primary VIP guests tab name from spreadsheet metadata.
- */
-async function resolveVipTabName(accessToken) {
-  let vipTab = 'VIP GUESTS';
-  try {
-    const metaRes = await fetch(
-      `https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}?fields=sheets.properties.title`,
-      { headers: { Authorization: `Bearer ${accessToken}` } }
-    );
-    if (metaRes.ok) {
-      const meta = await metaRes.json();
-      const sheetTitles = (meta.sheets || []).map((s) => s.properties?.title);
-      if (sheetTitles.includes('VIP GUESTS')) vipTab = 'VIP GUESTS';
-      else if (sheetTitles.includes('VIP Guests')) vipTab = 'VIP Guests';
-      else if (sheetTitles.includes('Blad1')) vipTab = 'Blad1';
-      else if (sheetTitles[0]) vipTab = sheetTitles[0];
-    }
-  } catch (err) {
-    console.warn('[Google Sheets] Could not query spreadsheet tabs metadata:', err);
-  }
-  return vipTab;
+function getTargetSpreadsheetId() {
+  return cleanEnvValue(process.env.GOOGLE_SHEETS_SPREADSHEET_ID) || CENTRALE_MASTER_SPREADSHEET_ID;
 }
 
-/**
- * Normalizes pass token strings for reliable matching.
- */
-function normalizePassIdForLookup(id) {
-  return String(id || '')
-    .trim()
-    .toUpperCase()
-    .replace(/^#/, '');
+function formatReadableTimestamp(input) {
+  const d = input ? new Date(input) : new Date();
+  if (Number.isNaN(d.getTime())) return new Date().toISOString().replace('T', ' ').slice(0, 19);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
 }
 
+function normalizeEmail(email) {
+  return String(email || '').trim().toLowerCase();
+}
+
+function safeCell(val, fallback = '') {
+  if (val === null || val === undefined) return fallback;
+  const s = String(val).trim();
+  // Guard against accidental spreadsheet formula injection from untrusted user text
+  if (s && /^[=+\-@]/.test(s)) {
+    return `'${s}`;
+  }
+  return s || fallback;
+}
+
+async function sheetsGetValues(range, valueRenderOption = 'UNFORMATTED_VALUE') {
+  const token = await getAccessToken();
+  if (!token) return { ok: false, error: 'NO_ACCESS_TOKEN', values: [] };
+  const spreadsheetId = getTargetSpreadsheetId();
+  const url = `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(range)}?valueRenderOption=${valueRenderOption}`;
+  const res = await fetch(url, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    console.warn(`[MasterSheet] GET ${range} failed:`, res.status, errText);
+    return { ok: false, status: res.status, error: errText, values: [] };
+  }
+  const data = await res.json();
+  return { ok: true, values: Array.isArray(data.values) ? data.values : [] };
+}
+
+async function sheetsBatchUpdateValues(dataEntries, valueInputOption = 'USER_ENTERED') {
+  const token = await getAccessToken();
+  if (!token) return { ok: false, error: 'NO_ACCESS_TOKEN' };
+  const spreadsheetId = getTargetSpreadsheetId();
+  const url = `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values:batchUpdate`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      valueInputOption,
+      data: dataEntries,
+    }),
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    console.warn('[MasterSheet] batchUpdate failed:', res.status, errText);
+    return { ok: false, status: res.status, error: errText };
+  }
+  const data = await res.json();
+  return { ok: true, data };
+}
+
+// =============================================================================
+// 5. MASTER CONTACTS TAB (`05_Alle_Contacten_Master`, Header Row 8, Data Row 9+)
+// =============================================================================
+export async function upsertContactToMasterSheet({
+  contactId,
+  date,
+  name,
+  email,
+  sourceType,
+  productOrPlanet,
+  status,
+} = {}) {
+  const normEmail = normalizeEmail(email);
+  if (!normEmail) return { success: false, skipped: true, reason: 'MISSING_EMAIL' };
+
+  const bronType = String(sourceType || CONTACT_SOURCES.WORLD).trim();
+  const read = await sheetsGetValues(`${MASTER_TABS.CONTACTS}!A9:G5000`);
+  if (!read.ok) return { success: false, error: read.error };
+
+  const rows = read.values;
+  let targetRow = -1;
+  let existingId = '';
+
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i] || [];
+    const rEmail = normalizeEmail(row[3]);
+    const rBron = String(row[4] || '').trim();
+    if (rEmail === normEmail && rBron === bronType) {
+      targetRow = 9 + i;
+      existingId = String(row[0] || '').trim();
+      break;
+    }
+  }
+
+  if (targetRow === -1) {
+    // First empty row starting from Row 9
+    let firstEmptyIdx = rows.length;
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i] || [];
+      if (!String(row[0] || '').trim() && !String(row[3] || '').trim()) {
+        firstEmptyIdx = i;
+        break;
+      }
+    }
+    targetRow = 9 + firstEmptyIdx;
+  }
+
+  const finalId = existingId || contactId || `CNT-${Date.now().toString(36).toUpperCase()}`;
+  const rowValues = [
+    safeCell(finalId),
+    formatReadableTimestamp(date),
+    safeCell(name || normEmail.split('@')[0]),
+    normEmail,
+    bronType,
+    safeCell(productOrPlanet || '-'),
+    safeCell(status || 'Actief'),
+  ];
+
+  const write = await sheetsBatchUpdateValues([
+    {
+      range: `${MASTER_TABS.CONTACTS}!A${targetRow}:G${targetRow}`,
+      values: [rowValues],
+    },
+  ]);
+
+  return {
+    success: write.ok,
+    spreadsheetId: getTargetSpreadsheetId(),
+    tab: MASTER_TABS.CONTACTS,
+    rowNumber: targetRow,
+    contactId: finalId,
+    deduplicated: Boolean(existingId),
+    error: write.error,
+  };
+}
+
+// =============================================================================
+// 1. WORLD REGISTRATIONS TAB (`01_Wereldregistraties`, Rows 2..1000, Formulas N & O!)
+// =============================================================================
+
 /**
- * Dynamically locates the row index matching a Pass ID in the VIP GUESTS tab.
- * Checks Column B (Pass ID) and Column A (Edition Number), with safe fallback calculation.
+ * Checks Centrale Master Sheet `01_Wereldregistraties` for an existing world bound to `email`.
+ * Used by backend endpoints to enforce strict 1-world-per-account across serverless cold starts.
  */
-async function findPassRowInSheet(accessToken, tabName, rawPassId) {
-  const normPass = normalizePassIdForLookup(rawPassId);
-  const isMaster =
-    normPass === 'AKN-VIP-2027-X0914' ||
-    normPass === '0' ||
-    normPass === 'FOUNDERS' ||
-    normPass === 'MASTER' ||
-    normPass === 'FOUNDER';
+export async function findWorldRegistrationByEmailInMasterSheet(email) {
+  const normEmail = normalizeEmail(email);
+  if (!normEmail) return null;
 
-  let extractedNum = null;
-  if (isMaster) {
-    extractedNum = 0;
-  } else {
-    const matchX = normPass.match(/X(\d{1,4})$/);
-    if (matchX) {
-      extractedNum = parseInt(matchX[1], 10);
-    } else {
-      const matchNum = normPass.match(/^(\d{1,3})$/);
-      if (matchNum) {
-        extractedNum = parseInt(matchNum[1], 10);
-      }
+  const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:S1000`);
+  if (!read.ok) return null;
+
+  for (let i = 0; i < read.values.length; i++) {
+    const row = read.values[i] || [];
+    const rEmail = normalizeEmail(row[3]);
+    const rId = String(row[0] || '').trim();
+    if (rEmail === normEmail && (rId || String(row[5] || '').trim())) {
+      return {
+        rowNumber: 2 + i,
+        id: rId || `ROW-${2 + i}`,
+        createdAt: String(row[1] || ''),
+        authorName: String(row[2] || ''),
+        email: rEmail,
+        orderRef: String(row[4] || ''),
+        planetName: String(row[5] || ''),
+        biome: String(row[6] || ''),
+        gate: String(row[7] || ''),
+        status: String(row[15] || 'Wacht op generatie'),
+      };
     }
   }
-
-  try {
-    const range = `${tabName}!A1:B120`;
-    const url = `https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/${encodeURIComponent(
-      range
-    )}`;
-    const res = await fetch(url, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
-
-    if (res.ok) {
-      const data = await res.json();
-      const rows = data.values || [];
-
-      for (let i = 0; i < rows.length; i++) {
-        const rowIndex = i + 1; // 1-indexed sheet row
-        const colA = String(rows[i][0] || '').trim();
-        const colB = String(rows[i][1] || '').trim();
-
-        const normA = normalizePassIdForLookup(colA);
-        const normB = normalizePassIdForLookup(colB);
-
-        // 1. Exact match on Column B (Pass ID)
-        if (normB && (normB === normPass || normB === `AKN-VIP-2027-${normPass}`)) {
-          return rowIndex;
-        }
-
-        // 2. Founders / Master Pass check
-        if (
-          isMaster &&
-          (normB === 'AKN-VIP-2027-X0914' ||
-            colA.toLowerCase().includes('founder') ||
-            colA.includes('#0'))
-        ) {
-          return rowIndex;
-        }
-
-        // 3. Numeric match against Column A (e.g., "#1") or Column B (e.g., "AKN-VIP-2027-X001")
-        if (extractedNum !== null) {
-          if (
-            extractedNum === 0 &&
-            (colA.toLowerCase().includes('founder') || colA.includes('#0'))
-          ) {
-            return rowIndex;
-          }
-          if (normA === String(extractedNum) || normA === `#${extractedNum}`) {
-            return rowIndex;
-          }
-          const bMatch = normB.match(/X(\d{1,4})$/);
-          if (bMatch && parseInt(bMatch[1], 10) === extractedNum) {
-            return rowIndex;
-          }
-        }
-      }
-    }
-  } catch (err) {
-    console.warn('[Google Sheets] Error scanning sheet rows:', err);
-  }
-
-  // Fallback to deterministic index calculation if row scan is inconclusive
-  if (isMaster) return 2;
-  if (extractedNum && extractedNum >= 1 && extractedNum <= 100) {
-    return extractedNum + 2;
-  }
-
   return null;
 }
 
 /**
- * Updates Column C (Holder Name), Column D (Holder Email), and Column F (Status)
- * for a claimed pass in Google Sheets, leaving Column E (NFC Target URL) and Column G (Notes) intact.
- * Also synchronizes the holder into the Subscribers tab in real time.
+ * Idempotent upsert of a world registration into `01_Wereldregistraties`.
+ * STRICTLY writes ONLY A{r}:M{r} and P{r}:S{r} so formula columns N & O stay intact!
  */
-export async function syncPassClaimToGoogleSheets(passId, holderName, holderEmail = '') {
-  try {
-    const cleanId = normalizePassIdForLookup(passId);
-    const cleanEmail = String(holderEmail || '').trim().toLowerCase();
-    const isMaster =
-      cleanId === 'AKN-VIP-2027-X0914' || cleanId === '0' || cleanEmail === 'odi.selis3@gmail.com';
-    const derivedName =
-      String(holderName || '').trim() ||
-      (isMaster
-        ? 'Odi Selis'
-        : cleanEmail && cleanEmail.includes('@')
-        ? cleanEmail.split('@')[0]
-        : 'Founding VIP Holder');
+export async function upsertWorldRegistrationToMasterSheet(record = {}) {
+  const ha = record.humanAnswers || record.answers || {};
+  const normEmail = normalizeEmail(record.email || record.authorEmail || ha.email || '');
+  const registrationId = String(
+    record.registrationId || record.id || record.submissionId || `PLN-${Date.now().toString(36).toUpperCase()}`
+  ).trim();
 
-    if (!cleanId) {
-      return { success: false, reason: 'MISSING_PASS_ID' };
-    }
-
-    const accessToken = await getAccessToken();
-    if (!accessToken) {
-      console.warn('[Google Sheets] Skipped sync: No access token available.');
-      return { success: false, reason: 'NO_TOKEN' };
-    }
-
-    const vipTab = await resolveVipTabName(accessToken);
-    const targetRow = await findPassRowInSheet(accessToken, vipTab, cleanId);
-
-    if (!targetRow) {
-      console.warn(`[Google Sheets] Could not locate sheet row for Pass ID: ${cleanId}`);
-      return { success: false, reason: 'ROW_NOT_FOUND' };
-    }
-
-    const statusVal =
-      isMaster || targetRow === 2 ? 'Active / Primary Key' : 'Active / Claimed';
-
-    const dataUpdates = [
-      {
-        range: `'${vipTab}'!C${targetRow}`,
-        values: [[derivedName]],
-      },
-      {
-        range: `'${vipTab}'!F${targetRow}`,
-        values: [[statusVal]],
-      },
-    ];
-
-    if (cleanEmail) {
-      dataUpdates.push({
-        range: `'${vipTab}'!D${targetRow}`,
-        values: [[cleanEmail]],
-      });
-    }
-
-    const url = `https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values:batchUpdate`;
-    const payload = {
-      valueInputOption: 'USER_ENTERED',
-      data: dataUpdates,
-    };
-
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(payload),
-    });
-
-    if (!res.ok) {
-      const errText = await res.text();
-      console.warn(`[Google Sheets] batchUpdate failed for row ${targetRow}:`, res.status, errText);
-      return { success: false, reason: 'API_ERROR', details: errText };
-    }
-
-    const resData = await res.json();
-
-    // Also synchronize into Subscribers tab when email is available
-    if (cleanEmail && cleanEmail.includes('@')) {
-      const nameParts = derivedName.split(/\s+/);
-      await syncSubscriberRowToGoogleSheets({
-        firstName: nameParts[0] || derivedName,
-        lastName: nameParts.slice(1).join(' '),
-        email: cleanEmail,
-        role: isMaster ? 'CREATOR [PIONEER-2027]' : 'VIP_GUEST [PIONEER-2027]',
-        vipCode: cleanId.startsWith('AKN-') ? cleanId : `AKN-VIP-2027-${cleanId}`,
-        registrationDate: new Date().toISOString(),
-      }).catch(() => {});
-    }
-
-    return {
-      success: true,
-      row: targetRow,
-      updatedCells: resData.totalUpdatedCells,
-      tab: vipTab,
-      passId: cleanId,
-      holderName: derivedName,
-      holderEmail: cleanEmail,
-    };
-  } catch (err) {
-    console.warn('[Google Sheets] Exception during sheet sync:', err);
-    return { success: false, error: err.message };
+  const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:S1000`);
+  if (!read.ok) {
+    return { success: false, error: read.error || 'SHEET_READ_FAILED' };
   }
-}
 
-/**
- * Resets a VIP Pass in Google Sheets to Unclaimed / Ready to claim state.
- * Clears Holder Name (Col C) and Holder Email (Col D), sets Status (Col F) to Unclaimed.
- */
-export async function resetPassInGoogleSheets(passId) {
-  try {
-    const cleanId = normalizePassIdForLookup(passId);
-    if (!cleanId) return { success: false, reason: 'MISSING_PASS_ID' };
+  const rows = read.values;
+  let targetRow = -1;
+  let existingRow = null;
 
-    const accessToken = await getAccessToken();
-    if (!accessToken) {
-      console.warn('[Google Sheets] Skipped reset: No access token available.');
-      return { success: false, reason: 'NO_TOKEN' };
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i] || [];
+    const rId = String(row[0] || '').trim();
+    const rEmail = normalizeEmail(row[3]);
+    if ((registrationId && rId === registrationId) || (normEmail && rEmail === normEmail)) {
+      targetRow = 2 + i;
+      existingRow = row;
+      break;
     }
-
-    const vipTab = await resolveVipTabName(accessToken);
-    const targetRow = await findPassRowInSheet(accessToken, vipTab, cleanId);
-    if (!targetRow) {
-      console.warn(`[Google Sheets] Could not locate sheet row for Pass ID: ${cleanId}`);
-      return { success: false, reason: 'ROW_NOT_FOUND' };
-    }
-
-    const isMaster = cleanId === 'AKN-VIP-2027-X0914' || cleanId === '0' || targetRow === 2;
-    const statusVal = isMaster ? 'Ready to claim / Master Key' : 'Unclaimed / Ready to claim';
-
-    const url = `https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values:batchUpdate`;
-    const payload = {
-      valueInputOption: 'USER_ENTERED',
-      data: [
-        {
-          range: `'${vipTab}'!C${targetRow}`,
-          values: [['']],
-        },
-        {
-          range: `'${vipTab}'!D${targetRow}`,
-          values: [['']],
-        },
-        {
-          range: `'${vipTab}'!F${targetRow}`,
-          values: [[statusVal]],
-        },
-      ],
-    };
-
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(payload),
-    });
-
-    if (!res.ok) {
-      const errText = await res.text();
-      console.warn(`[Google Sheets] batchUpdate reset failed for row ${targetRow}:`, res.status, errText);
-      return { success: false, reason: 'API_ERROR', details: errText };
-    }
-
-    const resData = await res.json();
-    return {
-      success: true,
-      row: targetRow,
-      updatedCells: resData.totalUpdatedCells,
-      tab: vipTab,
-      passId: cleanId,
-    };
-  } catch (err) {
-    console.warn('[Google Sheets] Exception during pass reset in sheets:', err);
-    return { success: false, error: err.message };
   }
-}
 
-/**
- * Synchronizes a VIP guest or registration record to the `VIP GUESTS` tab in
- * Google Spreadsheet 1gCYEDFNCZ2QlStvE2IuJiq4gUxrAJ08spaOvZM6Ke_0.
- * - If a specific Pass ID (e.g. AKN-VIP-2027-X001 .. X100 or X0914) is matched, updates
- *   Columns C (Holder Name), D (Holder Email), and F (Status) on that edition row.
- * - If the email already exists in Column D of VIP GUESTS, updates that row in place.
- * - Otherwise appends a 7-column row aligned with the VIP GUESTS schema:
- *   [Edition / Tier, Pass ID, Holder Name, Holder Email, Target URL / World, Status, Notes]
- */
-export async function appendVipGuestRecordToSheets({
-  timestamp = '',
-  email = '',
-  holderName = '',
-  passId = '',
-  founderPassStatus = '',
-  worldName = '',
-  role = '',
-} = {}) {
-  try {
-    const cleanEmail = String(email || '').trim().toLowerCase();
-    if (!cleanEmail || !cleanEmail.includes('@')) {
-      return { success: false, reason: 'INVALID_EMAIL' };
-    }
-
-    const isFounder = cleanEmail === 'odi.selis3@gmail.com';
-    const cleanName =
-      String(holderName || '').trim() ||
-      (isFounder ? 'Odi Selis' : cleanEmail.split('@')[0]);
-
-    // Check if passId or founderPassStatus contains an explicit AKN-VIP pass code
-    let resolvedPassId = String(passId || '').trim().toUpperCase();
-    if (!resolvedPassId && founderPassStatus) {
-      const matchCode = String(founderPassStatus).match(/AKN-VIP-\d{4}-[A-Z]\d{3,4}/i);
-      if (matchCode) resolvedPassId = matchCode[0].toUpperCase();
-    }
-    if (isFounder && (!resolvedPassId || resolvedPassId === 'N/A')) {
-      resolvedPassId = 'AKN-VIP-2027-X0914';
-    }
-
-    if (resolvedPassId && resolvedPassId.startsWith('AKN-VIP-')) {
-      const claimSync = await syncPassClaimToGoogleSheets(resolvedPassId, cleanName, cleanEmail);
-      if (claimSync.success) {
-        return claimSync;
-      }
-    }
-
-    const accessToken = await getAccessToken();
-    if (!accessToken) {
-      console.warn('[Google Sheets] Skipped VIP GUESTS sync: No access token available.');
-      return { success: false, reason: 'NO_TOKEN' };
-    }
-
-    const vipTab = await resolveVipTabName(accessToken);
-
-    // Check if email already exists in Column D of VIP GUESTS to avoid duplicate rows
-    try {
-      const scanRes = await fetch(
-        `https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/${encodeURIComponent(
-          `'${vipTab}'!A1:G200`
-        )}`,
-        { headers: { Authorization: `Bearer ${accessToken}` } }
-      );
-      if (scanRes.ok) {
-        const scanData = await scanRes.json();
-        const rows = scanData.values || [];
-        for (let i = 1; i < rows.length; i++) {
-          const rowIndex = i + 1;
-          const colD = String(rows[i][3] || '').trim().toLowerCase();
-          const colB = String(rows[i][1] || '').trim().toLowerCase();
-          if (colD === cleanEmail || colB === cleanEmail) {
-            const statusText =
-              founderPassStatus || (isFounder ? 'Active / Primary Key' : 'Active / Registered');
-            await fetch(
-              `https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values:batchUpdate`,
-              {
-                method: 'POST',
-                headers: {
-                  Authorization: `Bearer ${accessToken}`,
-                  'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                  valueInputOption: 'USER_ENTERED',
-                  data: [
-                    { range: `'${vipTab}'!C${rowIndex}`, values: [[cleanName]] },
-                    { range: `'${vipTab}'!D${rowIndex}`, values: [[cleanEmail]] },
-                    { range: `'${vipTab}'!F${rowIndex}`, values: [[statusText]] },
-                  ],
-                }),
-              }
-            );
-            return {
-              success: true,
-              action: 'updated_existing_row',
-              row: rowIndex,
-              tab: vipTab,
-            };
-          }
-        }
-      }
-    } catch (scanErr) {
-      console.warn('[Google Sheets] Notice scanning VIP GUESTS for existing email:', scanErr);
-    }
-
-    const rowValues = [
-      role || (isFounder ? 'CREATOR' : 'VIP / PIONEER'),
-      resolvedPassId && resolvedPassId !== 'N/A' ? resolvedPassId : 'WHITELIST / PIONEER',
-      cleanName,
-      cleanEmail,
-      worldName && worldName !== 'Unclaimed' ? `SECTOR: ${worldName}` : 'https://www.sillowmill.com',
-      founderPassStatus || (isFounder ? 'Active / Primary Key' : 'Registered / Active'),
-      `Registered ${timestamp || new Date().toISOString()}`,
-    ];
-
-    const appendUrl = `https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/${encodeURIComponent(
-      `'${vipTab}'!A:G`
-    )}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`;
-
-    const res = await fetch(appendUrl, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        values: [rowValues],
-      }),
-    });
-
-    if (!res.ok) {
-      const errText = await res.text();
-      console.warn('[Google Sheets] VIP GUESTS append failed:', res.status, errText);
-      return { success: false, reason: 'API_ERROR', details: errText };
-    }
-
-    const data = await res.json();
-    return {
-      success: true,
-      tab: vipTab,
-      updatedRange: data?.updates?.updatedRange,
-      row: rowValues,
-    };
-  } catch (err) {
-    console.warn('[Google Sheets] Exception appending to VIP GUESTS:', err);
-    return { success: false, error: err.message };
-  }
-}
-
-/**
- * Upserts a subscriber row into the `Subscribers` tab of SPREADSHEET_ID
- * (1gCYEDFNCZ2QlStvE2IuJiq4gUxrAJ08spaOvZM6Ke_0).
- */
-export async function syncSubscriberRowToGoogleSheets({
-  firstName = '',
-  lastName = '',
-  fullName = '',
-  email = '',
-  role = 'FREE',
-  vipCode = 'N/A',
-  claimedSector = '',
-  registrationDate = '',
-}) {
-  try {
-    const cleanEmail = String(email || '').trim().toLowerCase();
-    if (!cleanEmail || !cleanEmail.includes('@')) {
-      return { success: false, reason: 'INVALID_EMAIL' };
-    }
-
-    const token = await getAccessToken();
-    if (!token) {
-      return { success: false, reason: 'NO_TOKEN' };
-    }
-
-    const isFounder = cleanEmail === 'odi.selis3@gmail.com';
-    let resolvedFirst = String(firstName || '').trim();
-    let resolvedLast = String(lastName || '').trim();
-    if (!resolvedFirst && fullName) {
-      const parts = String(fullName).trim().split(/\s+/);
-      resolvedFirst = parts[0] || '';
-      resolvedLast = parts.slice(1).join(' ');
-    }
-
-    const regDate = registrationDate || new Date().toISOString();
-    let roleDisplay = isFounder ? 'CREATOR [PIONEER-2027]' : String(role || 'FREE').trim().toUpperCase();
-    if (!roleDisplay.includes('PIONEER')) {
-      roleDisplay = `${roleDisplay} [PIONEER-2027]`;
-    }
-
-    let codeDisplay = isFounder ? 'AKN-VIP-2027-X0914' : String(vipCode || 'N/A').trim();
-    if (claimedSector && !codeDisplay.includes(claimedSector)) {
-      codeDisplay = codeDisplay && codeDisplay !== 'N/A' ? `${codeDisplay} · SECTOR: ${claimedSector}` : `SECTOR: ${claimedSector}`;
-    }
-
-    const tabName = 'Subscribers';
-    const getRes = await fetch(
-      `https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/${encodeURIComponent(
-        `${tabName}!A:F`
-      )}`,
-      { headers: { Authorization: `Bearer ${token}` } }
-    );
-
-    let rows = [];
-    if (getRes.ok) {
-      const data = await getRes.json();
-      rows = data.values || [];
-    }
-
-    if (rows.length === 0) {
-      await fetch(
-        `https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/${encodeURIComponent(
-          `${tabName}!A1:F1`
-        )}?valueInputOption=USER_ENTERED`,
-        {
-          method: 'PUT',
-          headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            values: [
-              [
-                'First Name',
-                'Last Name',
-                'Email Address',
-                'Role Status',
-                'VIP Code Used',
-                'Registration Date',
-              ],
-            ],
-          }),
-        }
-      );
-      rows = [['First Name', 'Last Name', 'Email Address', 'Role Status', 'VIP Code Used', 'Registration Date']];
-    }
-
-    let targetRowIndex = -1;
-    let existingRow = null;
-    for (let i = 1; i < rows.length; i++) {
-      const rEmail = String(rows[i]?.[2] || '').trim().toLowerCase();
-      if (rEmail === cleanEmail) {
-        targetRowIndex = i + 1;
-        existingRow = rows[i];
+  if (targetRow === -1) {
+    let firstEmptyIdx = -1;
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i] || [];
+      // Note: columns N (index 13) and O (index 14) contain pre-filled formulas down to Row 1000,
+      // so an empty data row has blank Col A (Registratie ID) AND blank Col D (E-mailadres).
+      if (!String(row[0] || '').trim() && !String(row[3] || '').trim()) {
+        firstEmptyIdx = i;
         break;
       }
     }
-
-    if (targetRowIndex > 1 && existingRow) {
-      const updatedRow = [
-        resolvedFirst || existingRow[0] || (isFounder ? 'Odi' : 'Subscriber'),
-        resolvedLast || existingRow[1] || (isFounder ? 'Selis' : ''),
-        cleanEmail,
-        isFounder
-          ? 'CREATOR [PIONEER-2027]'
-          : existingRow[3] && existingRow[3].includes('VIP') && !roleDisplay.includes('VIP')
-          ? existingRow[3]
-          : roleDisplay,
-        isFounder
-          ? 'AKN-VIP-2027-X0914'
-          : codeDisplay && codeDisplay !== 'N/A'
-          ? codeDisplay
-          : existingRow[4] || 'N/A',
-        existingRow[5] || regDate,
-      ];
-
-      await fetch(
-        `https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/${encodeURIComponent(
-          `${tabName}!A${targetRowIndex}:F${targetRowIndex}`
-        )}?valueInputOption=USER_ENTERED`,
-        {
-          method: 'PUT',
-          headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ values: [updatedRow] }),
-        }
-      );
-
-      return { success: true, action: 'updated', row: targetRowIndex, email: cleanEmail };
-    }
-
-    const newRow = [
-      resolvedFirst || (isFounder ? 'Odi' : 'Subscriber'),
-      resolvedLast || (isFounder ? 'Selis' : ''),
-      cleanEmail,
-      roleDisplay,
-      codeDisplay || 'N/A',
-      regDate,
-    ];
-
-    await fetch(
-      `https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/${encodeURIComponent(
-        `${tabName}!A:F`
-      )}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
-      {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ values: [newRow] }),
-      }
-    );
-
-    return { success: true, action: 'appended', email: cleanEmail };
-  } catch (err) {
-    console.warn('[Google Sheets] syncSubscriberRowToGoogleSheets notice:', err);
-    return { success: false, error: err.message };
-  }
-}
-
-/**
- * Automated Whitelist & Comic Preview Email Capture:
- * Pushes submitted whitelist / comic preview / Wave 2 notification emails directly to:
- * 1) The dedicated Google Sheet in Google Drive (`WHITELIST_SPREADSHEET_ID`: 1SivG6Sh9mdr3_1b_YInB5JR2Ol_SiqNkw9GtITE6gnY, tab `Whitelist`)
- * 2) The `Subscribers` tab of the main VIP spreadsheet (`SPREADSHEET_ID`: 1gCYEDFNCZ2QlStvE2IuJiq4gUxrAJ08spaOvZM6Ke_0)
- * 3) Local durable JSON backup (`/tmp/sillow_whitelist.json` & `data/whitelist.json`)
- */
-export async function appendWhitelistEmailToGoogleSheets({
-  email,
-  source = 'Comic Preview Gate (Page 3 Lock)',
-  chapter = 'Bingäa Issue #1 — Chapter 2 Preview Gate',
-  notes = 'Wave 2 Priority Notification & Early Access',
-  timestamp = '',
-}) {
-  const cleanEmail = String(email || '').trim().toLowerCase();
-  const ts = timestamp || new Date().toISOString();
-
-  if (!cleanEmail || !cleanEmail.includes('@')) {
-    return { success: false, reason: 'INVALID_EMAIL' };
+    targetRow = firstEmptyIdx >= 0 ? 2 + firstEmptyIdx : 2 + rows.length;
   }
 
-  // 1. Persist locally for instant resilience
-  const entry = {
-    timestamp: ts,
-    email: cleanEmail,
-    source,
-    chapter,
-    status: 'Whitelisted — Wave 2 Priority',
-    notes,
-  };
-
-  for (const filePath of ['/tmp/sillow_whitelist.json', path.resolve(process.cwd(), 'data', 'whitelist.json')]) {
-    try {
-      const dir = path.dirname(filePath);
-      if (fs.existsSync(dir)) {
-        let list = [];
-        if (fs.existsSync(filePath)) {
-          try {
-            list = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-            if (!Array.isArray(list)) list = [];
-          } catch {
-            list = [];
-          }
-        }
-        const existingIdx = list.findIndex((item) => String(item.email || '').toLowerCase() === cleanEmail);
-        if (existingIdx >= 0) {
-          list[existingIdx] = { ...list[existingIdx], ...entry, updatedAt: ts };
-        } else {
-          list.push(entry);
-        }
-        fs.writeFileSync(filePath, JSON.stringify(list, null, 2), 'utf8');
-      }
-    } catch {}
+  if (targetRow > 1000) {
+    console.warn(`[MasterSheet] 01_Wereldregistraties reached row ${targetRow} (>1000).`);
   }
 
-  try {
-    const accessToken = await getAccessToken();
-    if (!accessToken) {
-      console.warn('[Google Sheets Whitelist] No access token available; saved locally.');
-      return { success: false, reason: 'NO_TOKEN', savedLocally: true };
-    }
-
-    // Resolve tab name in WHITELIST_SPREADSHEET_ID (defaults to 'Whitelist')
-    let whitelistTab = 'Whitelist';
-    try {
-      const metaRes = await fetch(
-        `https://sheets.googleapis.com/v4/spreadsheets/${WHITELIST_SPREADSHEET_ID}?fields=sheets.properties.title`,
-        { headers: { Authorization: `Bearer ${accessToken}` } }
-      );
-      if (metaRes.ok) {
-        const meta = await metaRes.json();
-        const titles = (meta.sheets || []).map((s) => s.properties?.title);
-        if (titles.includes('Whitelist')) whitelistTab = 'Whitelist';
-        else if (titles[0]) whitelistTab = titles[0];
-      }
-    } catch {}
-
-    // Check existing rows in Whitelist sheet so we update in-place if the email already registered
-    let existingRowIdx = -1;
-    try {
-      const readRes = await fetch(
-        `https://sheets.googleapis.com/v4/spreadsheets/${WHITELIST_SPREADSHEET_ID}/values/${encodeURIComponent(
-          `'${whitelistTab}'!A1:F500`
-        )}`,
-        { headers: { Authorization: `Bearer ${accessToken}` } }
-      );
-      if (readRes.ok) {
-        const readData = await readRes.json();
-        const rows = readData.values || [];
-        if (rows.length === 0) {
-          await fetch(
-            `https://sheets.googleapis.com/v4/spreadsheets/${WHITELIST_SPREADSHEET_ID}/values/${encodeURIComponent(
-              `'${whitelistTab}'!A1:F1`
-            )}?valueInputOption=USER_ENTERED`,
-            {
-              method: 'PUT',
-              headers: {
-                Authorization: `Bearer ${accessToken}`,
-                'Content-Type': 'application/json',
-              },
-              body: JSON.stringify({
-                values: [['Timestamp', 'Email Address', 'Source / Gate', 'Chapter / Drop', 'Wave Status', 'Notes']],
-              }),
-            }
-          );
-        } else {
-          for (let i = 1; i < rows.length; i++) {
-            const rEmail = String(rows[i]?.[1] || '').trim().toLowerCase();
-            if (rEmail === cleanEmail) {
-              existingRowIdx = i + 1;
-              break;
-            }
-          }
-        }
-      }
-    } catch {}
-
-    const rowValues = [
-      ts,
-      cleanEmail,
-      source,
-      chapter,
-      'Whitelisted — Wave 2 Priority',
-      notes,
-    ];
-
-    if (existingRowIdx > 1) {
-      await fetch(
-        `https://sheets.googleapis.com/v4/spreadsheets/${WHITELIST_SPREADSHEET_ID}/values/${encodeURIComponent(
-          `'${whitelistTab}'!A${existingRowIdx}:F${existingRowIdx}`
-        )}?valueInputOption=USER_ENTERED`,
-        {
-          method: 'PUT',
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ values: [rowValues] }),
-        }
-      );
-    } else {
-      await fetch(
-        `https://sheets.googleapis.com/v4/spreadsheets/${WHITELIST_SPREADSHEET_ID}/values/${encodeURIComponent(
-          `'${whitelistTab}'!A:F`
-        )}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ values: [rowValues] }),
-        }
-      );
-    }
-
-    // 2. Also sync into the main VIP spreadsheet Subscribers & VIP GUESTS tabs
-    await syncSubscriberRowToGoogleSheets({
-      firstName: cleanEmail.split('@')[0],
-      email: cleanEmail,
-      role: 'WHITELIST [PIONEER-2027]',
-      vipCode: `WHITELIST: ${source}`,
-      registrationDate: ts,
-    }).catch(() => {});
-
-    return {
-      success: true,
-      spreadsheetId: WHITELIST_SPREADSHEET_ID,
-      tab: whitelistTab,
-      email: cleanEmail,
-      action: existingRowIdx > 1 ? 'updated' : 'appended',
-    };
-  } catch (err) {
-    console.warn('[Google Sheets Whitelist] Exception syncing email:', err);
-    return { success: false, error: err.message, savedLocally: true };
-  }
-}
-
-/**
- * Appends a user planet waitlist submission to Google Sheets & local durable store.
- * Strictly adheres to the schema:
- * [timestamp, first_name, last_initial, email, questionnaire_responses, generation_status, release_target]
- */
-export async function appendWaitlistSubmissionToGoogleSheets({
-  timestamp = new Date().toISOString(),
-  firstName = '',
-  lastInitial = '',
-  email = '',
-  questionnaireResponses = {},
-  generationStatus = 'queued',
-  releaseTarget = '2027-01-09T00:00:00Z',
-}) {
-  const cleanEmail = String(email || '').trim().toLowerCase();
-  const cleanFirst = String(firstName || '').trim();
-  const cleanLastInitial = String(lastInitial || '').trim().toUpperCase().replace(/\.$/, '');
-  const responsesJson = typeof questionnaireResponses === 'string'
-    ? questionnaireResponses
-    : JSON.stringify(questionnaireResponses || {});
-
-  // 1. Durable Local Backup Store (data/waitlist_store.json)
-  const waitlistFile = path.resolve(process.cwd(), 'data/waitlist_store.json');
-  try {
-    const dir = path.dirname(waitlistFile);
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    let existingEntries = [];
-    if (fs.existsSync(waitlistFile)) {
-      try {
-        existingEntries = JSON.parse(fs.readFileSync(waitlistFile, 'utf8'));
-      } catch {}
-    }
-    const newEntry = {
-      timestamp,
-      first_name: cleanFirst,
-      last_initial: cleanLastInitial,
-      email: cleanEmail,
-      questionnaire_responses: typeof questionnaireResponses === 'object' ? questionnaireResponses : {},
-      generation_status: generationStatus,
-      release_target: releaseTarget,
-    };
-    const filtered = existingEntries.filter((e) => e && e.email !== cleanEmail);
-    filtered.push(newEntry);
-    fs.writeFileSync(waitlistFile, JSON.stringify(filtered, null, 2), 'utf8');
-    console.log(`[Waitlist Store] Recorded submission for ${cleanEmail} in ${waitlistFile}`);
-  } catch (storeErr) {
-    console.warn('[Waitlist Store Notice]:', storeErr);
-  }
-
-  // 2. Google Sheets Synchronization
-  try {
-    const accessToken = await getAccessToken();
-    if (!accessToken) {
-      return { success: true, savedLocally: true, note: 'Saved locally, Google Sheets token pending' };
-    }
-
-    const targetTab = 'Waitlist';
-    const rowValues = [
-      timestamp,
-      cleanFirst,
-      cleanLastInitial,
-      cleanEmail,
-      responsesJson,
-      generationStatus,
-      releaseTarget,
-    ];
-
-    // Append to Waitlist tab in SPREADSHEET_ID
-    const appendRes = await fetch(
-      `https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/${encodeURIComponent(
-        `'${targetTab}'!A:G`
-      )}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
-      {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ values: [rowValues] }),
-      }
-    );
-
-    if (!appendRes.ok) {
-      // Fallback: If 'Waitlist' tab does not exist yet, append to Subscribers tab
-      await syncSubscriberRowToGoogleSheets({
-        firstName: cleanFirst,
-        lastName: cleanLastInitial,
-        email: cleanEmail,
-        role: 'WAITLIST [RELEASE-JAN-9]',
-        vipCode: 'WAITLIST-2027',
-        claimedSector: (questionnaireResponses && questionnaireResponses.planetName) || 'Waitlist Planet',
-        registrationDate: timestamp,
-      }).catch(() => {});
-    }
-
-    return {
-      success: true,
-      email: cleanEmail,
-      timestamp,
-      generationStatus,
-      releaseTarget,
-    };
-  } catch (sheetErr) {
-    console.warn('[Google Sheets Waitlist] Sync error:', sheetErr);
-    return { success: true, savedLocally: true, error: sheetErr?.message };
-  }
-}
-
-/**
- * Automates Frontend Form Submissions and 5-Question Worldbuilding Protocol to Google Sheets Master Database.
- * Target Spreadsheet: "Sillow Mill & Sleepwoody - Pre-Launch World Submissions & Leads"
- * Spreadsheet ID: 1F5mHO-JtYFVaxfFuyyP0Xbu2HpiCiVFnJtz213OvqrU
- * Tab: Blad1
- *
- * Expected Schema & Column Mapping:
- * Column A: Timestamp (YYYY-MM-DD HH:mm:ss)
- * Column B: User Name
- * Column C: Email
- * Column D: World Name
- * Column E: Sector ID (e.g. AKN-01, AKN-02, SEC-05)
- * Column F: Q1 - Origin & Atmosphere
- * Column G: Q2 - Landscape & Flora/Fauna
- * Column H: Q3 - Cosmic Anomaly / Core
- * Column I: Q4 - Inhabitants & Lore
- * Column J: Q5 - Vision & Memory Anchor
- * Column K: Status ("Your world will be available on the ninth of January.")
- */
-export async function appendPrelaunchWorldSubmissionToGoogleSheets(record = {}) {
-  const pad = (n) => String(n).padStart(2, '0');
-  const now = new Date();
-  const defaultTs = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
-
-  let timestamp = record.timestamp || record.createdAt || record.created_at || defaultTs;
-  if (typeof timestamp === 'string' && timestamp.includes('T')) {
-    const d = new Date(timestamp);
-    if (!isNaN(d.getTime())) {
-      timestamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-    }
-  }
-
-  const cleanEmail = String(
-    record.email ||
-    record.authorEmail ||
-    record.author_email ||
-    record.holderEmail ||
-    ''
-  ).trim().toLowerCase();
-
-  let rawName = String(
+  const finalId = (existingRow && String(existingRow[0] || '').trim()) || registrationId;
+  const authorName =
     record.userName ||
-    record.user_name ||
-    record.fullName ||
-    record.full_name ||
     record.authorName ||
-    record.author_name ||
-    record.displayName ||
-    ''
-  ).trim();
-
-  if (!rawName) {
-    const fn = String(record.firstName || record.first_name || '').trim();
-    const ln = String(record.lastName || record.last_name || '').trim();
-    rawName = [fn, ln].filter(Boolean).join(' ') || (cleanEmail ? cleanEmail.split('@')[0] : 'Pioneer Architect');
-  }
-  const userName = rawName;
-
-  const worldName = String(
+    record.fullName ||
+    record.name ||
+    (existingRow && existingRow[2]) ||
+    (normEmail ? normEmail.split('@')[0] : 'Pioneer Architect');
+  const planetName =
     record.worldName ||
-    record.world_name ||
     record.planetName ||
-    record.planet_name ||
-    record.claimed_sector ||
-    record.sectorName ||
-    record.sector_name ||
-    'Äkinoya Prime'
-  ).trim();
+    ha.planetName ||
+    (existingRow && existingRow[5]) ||
+    'Äkinoya Frontier';
 
-  // Sector ID normalization (e.g., AKN-01, AKN-02, SEC-05)
-  let rawSector = String(
-    record.sectorId ||
-    record.sector_id ||
-    record.coordinates ||
-    record.sectorCode ||
-    record.sector ||
-    ''
-  ).trim();
+  const customBiome = String(record.customBiome || ha.customBiome || '').trim();
+  const rawBiome = String(record.biome || ha.biome || (existingRow && existingRow[6]) || '').trim();
+  const primaryBiome =
+    rawBiome && customBiome && !rawBiome.includes(customBiome)
+      ? `${rawBiome}: ${customBiome}`
+      : rawBiome || (customBiome ? `✨ Choose Your Own: ${customBiome}` : '🍄 Bioluminescent Crystal Forest');
 
-  let sectorId = 'AKN-01';
-  if (rawSector) {
-    const aknMatch = rawSector.match(/(AKN|SEC|SECTOR)[\s_-]*([A-Z0-9]+)/i);
-    if (aknMatch) {
-      const prefix = aknMatch[1].toUpperCase() === 'SECTOR' ? 'AKN' : aknMatch[1].toUpperCase();
-      sectorId = `${prefix}-${aknMatch[2].toUpperCase()}`;
-    } else {
-      const armMatch = rawSector.match(/SECTOR\s+([A-Z]+)-?(\d+)?/i);
-      if (armMatch) {
-        sectorId = `${armMatch[1].toUpperCase()}-${armMatch[2] || '01'}`;
-      } else {
-        sectorId = rawSector.replace(/\s*\(.*\)$/, '').trim() || 'AKN-01';
-      }
-    }
-  }
+  const accessType =
+    record.comicOrderId ||
+    record.orderRef ||
+    (record.claimSource === 'verified_comic_purchase'
+      ? 'Verified Physical Comic'
+      : record.claimSource === 'qr_open_early_access'
+      ? 'Early Access (Pre-Jan 9, 2027)'
+      : record.accessType || (existingRow && existingRow[4]) || 'Early Access (Pre-Jan 9, 2027)');
 
-  const humanAnswers = record.humanAnswers || record.human_answers || record.answers || record.questionnaireResponses || {};
+  const gateLabel =
+    record.gate ||
+    record.status ||
+    (record.claimSource === 'verified_comic_purchase'
+      ? 'QR Synthesis Gate · Physical Comic'
+      : 'QR Synthesis Gate · Early Access');
 
-  const q1 = String(
+  const q1 =
     record.q1 ||
-    record.q1_origin_atmosphere ||
-    record.originAtmosphere ||
-    humanAnswers.naturalEnvironment ||
+    ha.naturalEnvironment ||
     record.naturalEnvironment ||
-    humanAnswers.atmosphere ||
     record.atmosphere ||
-    record.biome ||
-    'A dark, bioluminescent realm enveloped in violet nebulae and glowing flora.'
-  ).trim();
-
-  const q2 = String(
+    (existingRow && existingRow[8]) ||
+    '';
+  const q2 =
     record.q2 ||
-    record.q2_landscape_flora_fauna ||
-    record.landscapeFloraFauna ||
-    humanAnswers.creativeExpression ||
+    ha.creativeExpression ||
     record.creativeExpression ||
-    humanAnswers.flora ||
     record.flora ||
-    'Floating crystal pillars, shimmering spore mist, and towering ancient fungal canopy.'
-  ).trim();
-
-  const q3 = String(
+    (existingRow && existingRow[9]) ||
+    '';
+  const q3 =
     record.q3 ||
-    record.q3_cosmic_anomaly_core ||
-    record.cosmicAnomalyCore ||
-    humanAnswers.colorPalette ||
+    ha.colorPalette ||
     record.colorPalette ||
-    humanAnswers.landmark ||
     record.landmark ||
-    'The Pulse Core — a synchronized blue luminescent anomaly at the center.'
-  ).trim();
-
-  const q4 = String(
+    (existingRow && existingRow[10]) ||
+    '';
+  const q4 =
     record.q4 ||
-    record.q4_inhabitants_lore ||
-    record.inhabitantsLore ||
-    humanAnswers.admiredCreature ||
+    ha.admiredCreature ||
     record.admiredCreature ||
-    humanAnswers.fauna ||
     record.fauna ||
-    'Sillow & Mill guardians alongside wandering cosmic wanderers.'
-  ).trim();
-
-  const q5 = String(
+    (existingRow && existingRow[11]) ||
+    '';
+  const q5 =
     record.q5 ||
-    record.q5_vision_memory_anchor ||
-    record.visionMemoryAnchor ||
-    humanAnswers.futurePromise ||
+    ha.futurePromise ||
+    ha.lifePhilosophy ||
     record.futurePromise ||
-    humanAnswers.lifePhilosophy ||
     record.lifePhilosophy ||
-    humanAnswers.relaxation ||
-    record.relaxation ||
-    'A sanctuary to process lost memories and restore emotional balance.'
-  ).trim();
+    (existingRow && existingRow[12]) ||
+    '';
 
-  const status = record.status || (
-    record.isActivated || record.hasPaidMembership || record.role === 'ANNUAL_PASS'
-      ? 'Active on Galaxy Navigator (Monday Batch)'
-      : 'Queued for Monday Batch Deployment'
-  );
+  const existingGenStatus = existingRow ? String(existingRow[15] || '').trim() : '';
+  const generationStatus =
+    record.generationStatus ||
+    (existingGenStatus === 'Klaar' ? 'Klaar' : 'Wacht op generatie');
+  const existingFotos = existingRow ? String(existingRow[16] || '').trim() : '';
+  const existingVideo = existingRow ? String(existingRow[17] || '').trim() : '';
+  const existingNotif = existingRow ? String(existingRow[18] || '').trim() : '';
 
-  const rowValues = [
-    timestamp,
-    userName,
-    cleanEmail,
-    worldName,
-    sectorId,
-    q1,
-    q2,
-    q3,
-    q4,
-    q5,
-    status,
+  const fotoUrls = record.fotoUrls || existingFotos || '';
+  const videoUrl = record.videoUrl || existingVideo || '';
+  const notifMail = record.notificationMail || (existingNotif === 'JA' ? 'JA' : 'NEE');
+
+  const colsAtoM = [
+    safeCell(finalId),
+    (existingRow && String(existingRow[1] || '').trim()) || formatReadableTimestamp(record.createdAt || record.timestamp),
+    safeCell(authorName),
+    normEmail,
+    safeCell(accessType),
+    safeCell(planetName),
+    safeCell(primaryBiome),
+    safeCell(gateLabel),
+    safeCell(q1),
+    safeCell(q2),
+    safeCell(q3),
+    safeCell(q4),
+    safeCell(q5),
   ];
 
-  // 1. Fail-Safe: Durable Local JSON Storage (data/prelaunch_submissions.json)
-  const localFile = path.resolve(process.cwd(), 'data/prelaunch_submissions.json');
-  try {
-    const dir = path.dirname(localFile);
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    let existingList = [];
-    if (fs.existsSync(localFile)) {
-      try {
-        existingList = JSON.parse(fs.readFileSync(localFile, 'utf8'));
-      } catch {}
-    }
-    const storeEntry = {
-      timestamp,
-      userName,
-      email: cleanEmail,
-      worldName,
-      sectorId,
-      q1,
-      q2,
-      q3,
-      q4,
-      q5,
-      status,
-      rawRecord: record,
-    };
-    const filtered = existingList.filter((e) => !(e.email === cleanEmail && e.worldName === worldName));
-    filtered.push(storeEntry);
-    fs.writeFileSync(localFile, JSON.stringify(filtered, null, 2), 'utf8');
-    console.log(`[Pre-Launch Store] Recorded entry for ${cleanEmail} (${worldName}) in ${localFile}`);
-  } catch (storeErr) {
-    console.warn('[Pre-Launch Store Notice]:', storeErr);
+  const colsPtoS = [
+    safeCell(generationStatus),
+    safeCell(fotoUrls),
+    safeCell(videoUrl),
+    safeCell(notifMail),
+  ];
+
+  // CRITICAL: Batch-update ONLY A:M and P:S so formula columns N & O remain untouched!
+  const write = await sheetsBatchUpdateValues([
+    { range: `${MASTER_TABS.WORLDS}!A${targetRow}:M${targetRow}`, values: [colsAtoM] },
+    { range: `${MASTER_TABS.WORLDS}!P${targetRow}:S${targetRow}`, values: [colsPtoS] },
+  ]);
+
+  if (write.ok && normEmail) {
+    await upsertContactToMasterSheet({
+      name: authorName,
+      email: normEmail,
+      sourceType: CONTACT_SOURCES.WORLD,
+      productOrPlanet: planetName,
+      status: generationStatus,
+    }).catch((e) => console.warn('[MasterSheet] Contact sync warning (world):', e?.message));
   }
 
-  // 2. Append to Central Google Sheets Master Database
-  try {
-    const accessToken = await getAccessToken();
-    if (!accessToken) {
-      console.warn('[Pre-Launch Sheets] Access token pending, saved locally in fail-safe store.');
-      return {
-        success: true,
-        savedLocally: true,
-        message: 'The Galaxy Navigator is updated every Monday morning with new custom sector batches. Your world is safely stored in your Vault and queued for the upcoming Monday deployment.',
-      };
-    }
-
-    const spreadsheetId = PRELAUNCH_SPREADSHEET_ID;
-    let targetTab = 'Blad1';
-
-    try {
-      const metaRes = await fetch(
-        `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}?fields=sheets.properties.title`,
-        { headers: { Authorization: `Bearer ${accessToken}` } }
-      );
-      if (metaRes.ok) {
-        const meta = await metaRes.json();
-        const titles = (meta.sheets || []).map((s) => s.properties?.title);
-        if (titles.includes('Blad1')) targetTab = 'Blad1';
-        else if (titles[0]) targetTab = titles[0];
-      }
-    } catch {}
-
-    // Check if an existing row for this email has "Pending" world name to update instead of appending empty duplicate
-    let targetRowIndex = -1;
-    if (cleanEmail) {
-      try {
-        const checkRes = await fetch(
-          `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(`'${targetTab}'!A:D`)}`,
-          { headers: { Authorization: `Bearer ${accessToken}` } }
-        );
-        if (checkRes.ok) {
-          const checkData = await checkRes.json();
-          const rows = checkData.values || [];
-          for (let i = 1; i < rows.length; i++) {
-            const rowEmail = String(rows[i][2] || '').trim().toLowerCase();
-            const rowWorld = String(rows[i][3] || '').trim().toLowerCase();
-            if (rowEmail === cleanEmail && (rowWorld.includes('pending') || rowWorld === worldName.toLowerCase())) {
-              targetRowIndex = i + 1;
-              break;
-            }
-          }
-        }
-      } catch (checkErr) {
-        console.warn('[Pre-Launch Sheets] Check row notice:', checkErr);
-      }
-    }
-
-    if (targetRowIndex > 1) {
-      const updateRange = `'${targetTab}'!A${targetRowIndex}:K${targetRowIndex}`;
-      const updateRes = await fetch(
-        `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(updateRange)}?valueInputOption=USER_ENTERED`,
-        {
-          method: 'PUT',
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ values: [rowValues] }),
-        }
-      );
-      if (updateRes.ok) {
-        console.log(`[Pre-Launch Sheets] Updated row ${targetRowIndex} for ${cleanEmail}`);
-        return {
-          success: true,
-          action: 'updated',
-          row: targetRowIndex,
-          message: 'The Galaxy Navigator is updated every Monday morning with new custom sector batches. Your world is safely stored in your Vault and queued for the upcoming Monday deployment.',
-        };
-      }
-    }
-
-    // Append new row to master database
-    const appendRange = `'${targetTab}'!A:K`;
-    const appendRes = await fetch(
-      `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(appendRange)}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
-      {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ values: [rowValues] }),
-      }
-    );
-
-    if (!appendRes.ok) {
-      const errText = await appendRes.text();
-      console.warn('[Pre-Launch Sheets] Append failed:', appendRes.status, errText);
-      try {
-        const failQueueFile = path.resolve(process.cwd(), 'data/prelaunch_queue_failed.json');
-        let failedList = [];
-        if (fs.existsSync(failQueueFile)) {
-          failedList = JSON.parse(fs.readFileSync(failQueueFile, 'utf8'));
-        }
-        failedList.push({ timestamp: new Date().toISOString(), record, rowValues, error: errText });
-        fs.writeFileSync(failQueueFile, JSON.stringify(failedList, null, 2), 'utf8');
-      } catch {}
-
-      return {
-        success: true,
-        savedLocally: true,
-        message: 'The Galaxy Navigator is updated every Monday morning with new custom sector batches. Your world is safely stored in your Vault and queued for the upcoming Monday deployment.',
-      };
-    }
-
-    const appendData = await appendRes.json();
-    console.log(`[Pre-Launch Sheets] Appended row for ${cleanEmail} (${worldName}):`, appendData.updates?.updatedRange);
-
-    return {
-      success: true,
-      action: 'appended',
-      range: appendData.updates?.updatedRange,
-      message: 'The Galaxy Navigator is updated every Monday morning with new custom sector batches. Your world is safely stored in your Vault and queued for the upcoming Monday deployment.',
-    };
-  } catch (err) {
-    console.warn('[Pre-Launch Sheets] Exception during sheet append:', err);
-    return {
-      success: true,
-      savedLocally: true,
-      error: err.message,
-      message: 'The Galaxy Navigator is updated every Monday morning with new custom sector batches. Your world is safely stored in your Vault and queued for the upcoming Monday deployment.',
-    };
-  }
+  return {
+    success: write.ok,
+    spreadsheetId: getTargetSpreadsheetId(),
+    tab: MASTER_TABS.WORLDS,
+    rowNumber: targetRow,
+    registrationId: finalId,
+    planetName,
+    biome: primaryBiome,
+    generationStatus,
+    deduplicated: Boolean(existingRow),
+    error: write.error,
+  };
 }
 
 /**
- * Updates the Status column (Column K) in the Pre-launch spreadsheet
- * to mark worlds as live after a Monday morning batch deployment.
+ * Reads queued worlds (`Generatie_Status === "Wacht op generatie"`) from `01_Wereldregistraties`,
+ * including evaluated formula prompts in columns N & O.
  */
-export async function updateMondayBatchDeploymentInSheets(identifiers = [], batchLabel = '') {
-  try {
-    const accessToken = await getAccessToken();
-    if (!accessToken) return { success: false, reason: 'NO_TOKEN' };
+export async function readQueuedWorldsFromMasterSheet(limit = 5) {
+  const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:S1000`, 'FORMATTED_VALUE');
+  if (!read.ok) return { success: false, error: read.error, worlds: [] };
 
-    const spreadsheetId = PRELAUNCH_SPREADSHEET_ID;
-    let targetTab = 'Blad1';
+  const cap = Math.max(1, Math.min(Number(limit) || 5, 25));
+  const worlds = [];
 
-    const getRes = await fetch(
-      `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(`'${targetTab}'!A:K`)}`,
-      { headers: { Authorization: `Bearer ${accessToken}` } }
-    );
-    if (!getRes.ok) return { success: false, status: getRes.status };
+  for (let i = 0; i < read.values.length; i++) {
+    const row = read.values[i] || [];
+    const regId = String(row[0] || '').trim();
+    const email = normalizeEmail(row[3]);
+    const planetName = String(row[5] || '').trim();
+    const genStatus = String(row[15] || '').trim();
 
-    const data = await getRes.json();
-    const rows = data.values || [];
-    const normalizedIdentifiers = new Set(
-      identifiers.map((id) => String(id || '').trim().toLowerCase()).filter(Boolean)
-    );
+    if (!regId && !email) continue;
+    if (genStatus.toLowerCase() !== 'wacht op generatie') continue;
 
-    let updatedCount = 0;
-    const nowStr = batchLabel || new Date().toISOString().split('T')[0];
-    const liveStatusText = `Active on Galaxy Navigator (Monday Batch - ${nowStr})`;
-
-    for (let i = 1; i < rows.length; i++) {
-      const email = String(rows[i][2] || '').trim().toLowerCase();
-      const worldName = String(rows[i][3] || '').trim().toLowerCase();
-      const sectorId = String(rows[i][4] || '').trim().toLowerCase();
-
-      const matches =
-        normalizedIdentifiers.has(email) ||
-        normalizedIdentifiers.has(worldName) ||
-        normalizedIdentifiers.has(sectorId);
-
-      if (matches || identifiers.length === 0) {
-        const updateRange = `'${targetTab}'!K${i + 1}`;
-        await fetch(
-          `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(updateRange)}?valueInputOption=USER_ENTERED`,
-          {
-            method: 'PUT',
-            headers: {
-              Authorization: `Bearer ${accessToken}`,
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({ values: [[liveStatusText]] }),
-          }
-        );
-        updatedCount++;
-      }
-    }
-
-    return { success: true, updatedCount, batchLabel: liveStatusText };
-  } catch (err) {
-    console.warn('[Sheets Monday Batch Update Exception]:', err);
-    return { success: false, error: err.message };
-  }
-}
-
-/**
- * Appends a verified customer order and shipping record to the
- * "Orders & Shipping" tab in the Customer Orders & Membership Shipping Directory spreadsheet.
- * 
- * Column mapping matching row 7 headers:
- * [Order Date, Order ID / Reference, Customer Name, Email Address, Product Type, Quantity,
- *  Street Address, City, Postal Code, Country, Stripe Payment Status, Fulfillment / Shipping Status, Notes]
- */
-export async function appendOrderShippingToGoogleSheets(orderData = {}) {
-  try {
-    const accessToken = await getAccessToken();
-    if (!accessToken) {
-      console.warn('[Orders & Shipping Sheets] Aborted: No valid Google access token available.');
-      return { success: false, reason: 'NO_TOKEN' };
-    }
-
-    const spreadsheetId = ORDERS_SHIPPING_SPREADSHEET_ID;
-    const targetTab = 'Orders & Shipping';
-
-    const orderId = String(orderData.orderId || orderData.id || '').trim();
-    const orderDate = String(orderData.orderDate || new Date().toISOString().split('T')[0]).trim();
-    const customerName = String(orderData.customerName || orderData.name || 'Collector').trim();
-    const email = String(orderData.email || orderData.customerEmail || '').trim().toLowerCase();
-    const productType = String(orderData.productType || orderData.product || 'Comic Book').trim();
-    const quantity = String(orderData.quantity || '1').trim();
-    const streetAddress = String(orderData.streetAddress || orderData.shippingAddress || '-').trim();
-    const city = String(orderData.city || orderData.shippingCity || '-').trim();
-    const postalCode = String(orderData.postalCode || orderData.shippingPostal || '-').trim();
-    const country = String(orderData.country || '-').trim();
-    const paymentStatus = String(orderData.paymentStatus || 'Paid').trim();
-    const fulfillmentStatus = String(orderData.fulfillmentStatus || 'Unfulfilled').trim();
-    const notes = String(orderData.notes || '').trim();
-
-    // Idempotency: verify if orderId already exists in Column B (Order ID / Reference)
-    if (orderId) {
-      try {
-        const lookupUrl = `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(
-          `'${targetTab}'!B7:B2000`
-        )}`;
-        const checkRes = await fetch(lookupUrl, {
-          headers: { Authorization: `Bearer ${accessToken}` },
-        });
-
-        if (checkRes.ok) {
-          const checkData = await checkRes.json();
-          const existingIds = (checkData.values || []).map((row) => String(row[0] || '').trim().toLowerCase());
-          if (existingIds.includes(orderId.toLowerCase())) {
-            console.log(`[Orders & Shipping Sheets] Order ${orderId} already present in sheet. Skipping duplicate append.`);
-            return { success: true, alreadyExists: true, orderId };
-          }
-        }
-      } catch (checkErr) {
-        console.warn('[Orders & Shipping Sheets] Warning during duplicate check:', checkErr);
-      }
-    }
-
-    const rowValues = [
-      orderDate,
-      orderId,
-      customerName,
+    worlds.push({
+      rowNumber: 2 + i,
+      registrationId: regId,
+      createdAt: String(row[1] || ''),
+      authorName: String(row[2] || 'Pioneer Architect'),
       email,
-      productType,
-      quantity,
-      streetAddress,
-      city,
-      postalCode,
-      country,
-      paymentStatus,
-      fulfillmentStatus,
-      notes,
-    ];
-
-    const appendUrl = `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(
-      `'${targetTab}'!A:M`
-    )}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`;
-
-    const appendRes = await fetch(appendUrl, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        values: [rowValues],
-      }),
+      orderRef: String(row[4] || ''),
+      planetName: planetName || 'Äkinoya Frontier',
+      biome: String(row[6] || '🍄 Bioluminescent Crystal Forest'),
+      gate: String(row[7] || ''),
+      q1: String(row[8] || ''),
+      q2: String(row[9] || ''),
+      q3: String(row[10] || ''),
+      q4: String(row[11] || ''),
+      q5: String(row[12] || ''),
+      sheetPhotoPrompt: String(row[13] || ''),
+      sheetVideoPrompt: String(row[14] || ''),
+      generationStatus: genStatus,
+      fotoUrls: String(row[16] || ''),
+      videoUrl: String(row[17] || ''),
+      notificationMail: String(row[18] || 'NEE'),
     });
 
-    if (!appendRes.ok) {
-      const errText = await appendRes.text();
-      console.warn('[Orders & Shipping Sheets] Append failed:', appendRes.status, errText);
-      return { success: false, status: appendRes.status, error: errText };
-    }
-
-    const appendData = await appendRes.json();
-    console.log(`[Orders & Shipping Sheets] Appended order ${orderId} (${customerName}):`, appendData.updates?.updatedRange);
-
-    return {
-      success: true,
-      action: 'appended',
-      range: appendData.updates?.updatedRange,
-      orderId,
-    };
-  } catch (err) {
-    console.warn('[Orders & Shipping Sheets] Exception during sheet append:', err);
-    return { success: false, error: err.message };
+    if (worlds.length >= cap) break;
   }
+
+  return { success: true, worlds };
 }
 
+/**
+ * Updates ONLY P{r}:S{r} after generation completes (preserving N & O formulas).
+ * @param {number} rowNumber
+ * @param {{ status?: string; fotoUrls?: string | string[]; videoUrl?: string; notificationSent?: boolean; email?: string; authorName?: string; planetName?: string }} [opts]
+ */
+export async function updateWorldGenerationResultInMasterSheet(
+  rowNumber,
+  { status = 'Klaar', fotoUrls = '', videoUrl = '', notificationSent = false, email = '', authorName = '', planetName = '' } = {}
+) {
+  if (!rowNumber || rowNumber < 2) {
+    return { success: false, error: 'INVALID_ROW_NUMBER' };
+  }
+  const serializedUrls = Array.isArray(fotoUrls) ? fotoUrls.filter(Boolean).join('\n') : String(fotoUrls || '');
+  const write = await sheetsBatchUpdateValues([
+    {
+      range: `${MASTER_TABS.WORLDS}!P${rowNumber}:S${rowNumber}`,
+      values: [[safeCell(status), safeCell(serializedUrls), safeCell(videoUrl), notificationSent ? 'JA' : 'NEE']],
+    },
+  ]);
 
+  if (write.ok && email) {
+    await upsertContactToMasterSheet({
+      name: authorName,
+      email,
+      sourceType: CONTACT_SOURCES.WORLD,
+      productOrPlanet: planetName,
+      status,
+    }).catch(() => {});
+  }
 
+  return { success: write.ok, rowNumber, status, error: write.error };
+}
 
+// =============================================================================
+// 2. WALLPAPER PACKS TAB (`02_Wallpaper_Packs`, Header Row 1, Data Row 2+)
+// =============================================================================
+
+/**
+ * @param {{ requestId?: string; timestamp?: string; customerName?: string; email?: string; requestType?: string; packName?: string; resolutionFormat?: string; dispatchStatus?: string; mailerIntegration?: string; downloadOpened?: string; downloadCount?: number; expiryDate?: string; campaignRef?: string }} [params]
+ */
+export async function upsertWallpaperPackToMasterSheet({
+  requestId,
+  timestamp,
+  customerName,
+  email,
+  requestType = 'Gratis Signup',
+  packName = 'Äkinoya Official Wallpaper Pack (Mobile, Tablet & Desktop)',
+  resolutionFormat = 'Mobile 1290x2796 · Tablet 2048x1536 · Desktop 3840x2160 (4K)',
+  dispatchStatus = 'Te versturen',
+  mailerIntegration = 'Resend API',
+  downloadOpened = 'NEE',
+  downloadCount = 0,
+  expiryDate = 'Geen vervaldatum (Vault)',
+  campaignRef = 'Free Wallpaper Pack Modal',
+} = {}) {
+  const normEmail = normalizeEmail(email);
+  if (!normEmail) return { success: false, error: 'MISSING_EMAIL' };
+
+  const read = await sheetsGetValues(`${MASTER_TABS.WALLPAPERS}!A2:M2000`);
+  if (!read.ok) return { success: false, error: read.error };
+
+  const rows = read.values;
+  let targetRow = -1;
+  let existingRow = null;
+
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i] || [];
+    const rId = String(row[0] || '').trim();
+    const rEmail = normalizeEmail(row[3]);
+    const rPack = String(row[5] || '').trim();
+    if (
+      (requestId && rId === requestId) ||
+      (rEmail === normEmail && (!rPack || rPack.toLowerCase() === String(packName).toLowerCase()))
+    ) {
+      targetRow = 2 + i;
+      existingRow = row;
+      break;
+    }
+  }
+
+  if (targetRow === -1) {
+    let firstEmptyIdx = rows.length;
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i] || [];
+      if (!String(row[0] || '').trim() && !String(row[3] || '').trim()) {
+        firstEmptyIdx = i;
+        break;
+      }
+    }
+    targetRow = 2 + firstEmptyIdx;
+  }
+
+  const existingStatus = existingRow ? String(existingRow[7] || '').trim() : '';
+  const alreadySent = existingStatus.toLowerCase().startsWith('verzonden');
+  const finalId = (existingRow && String(existingRow[0] || '').trim()) || requestId || `WP-${Date.now().toString(36).toUpperCase()}`;
+  const finalStatus = alreadySent ? existingStatus : dispatchStatus;
+  const finalName = customerName || (existingRow && existingRow[2]) || normEmail.split('@')[0];
+
+  const rowValues = [
+    safeCell(finalId),
+    (existingRow && String(existingRow[1] || '').trim()) || formatReadableTimestamp(timestamp),
+    safeCell(finalName),
+    normEmail,
+    safeCell(requestType),
+    safeCell(packName),
+    safeCell(resolutionFormat),
+    safeCell(finalStatus),
+    safeCell(mailerIntegration),
+    safeCell((existingRow && existingRow[9]) || downloadOpened),
+    Number((existingRow && existingRow[10]) || downloadCount) || 0,
+    safeCell((existingRow && existingRow[11]) || expiryDate),
+    safeCell(campaignRef),
+  ];
+
+  const write = await sheetsBatchUpdateValues([
+    { range: `${MASTER_TABS.WALLPAPERS}!A${targetRow}:M${targetRow}`, values: [rowValues] },
+  ]);
+
+  if (write.ok) {
+    await upsertContactToMasterSheet({
+      name: finalName,
+      email: normEmail,
+      sourceType: CONTACT_SOURCES.WALLPAPER,
+      productOrPlanet: packName,
+      status: finalStatus,
+    }).catch((e) => console.warn('[MasterSheet] Contact sync warning (wallpaper):', e?.message));
+  }
+
+  return {
+    success: write.ok,
+    spreadsheetId: getTargetSpreadsheetId(),
+    tab: MASTER_TABS.WALLPAPERS,
+    rowNumber: targetRow,
+    requestId: finalId,
+    alreadySent,
+    status: finalStatus,
+    error: write.error,
+  };
+}
+
+/**
+ * @param {number} rowNumber
+ * @param {{ status?: string; mailerIntegration?: string; email?: string; customerName?: string; packName?: string }} [params]
+ */
+export async function updateWallpaperDispatchStatusInMasterSheet(
+  rowNumber,
+  { status, mailerIntegration = 'Resend API', email = '', customerName = '', packName = '' } = {}
+) {
+  if (!rowNumber || rowNumber < 2) return { success: false, error: 'INVALID_ROW_NUMBER' };
+  const write = await sheetsBatchUpdateValues([
+    {
+      range: `${MASTER_TABS.WALLPAPERS}!H${rowNumber}:I${rowNumber}`,
+      values: [[safeCell(status), safeCell(mailerIntegration)]],
+    },
+  ]);
+
+  if (write.ok && email) {
+    await upsertContactToMasterSheet({
+      name: customerName,
+      email,
+      sourceType: CONTACT_SOURCES.WALLPAPER,
+      productOrPlanet: packName || 'Äkinoya Official Wallpaper Pack',
+      status,
+    }).catch(() => {});
+  }
+
+  return { success: write.ok, rowNumber, status, error: write.error };
+}
+
+export async function listPendingWallpapersFromMasterSheet(limit = 50) {
+  const read = await sheetsGetValues(`${MASTER_TABS.WALLPAPERS}!A2:M2000`);
+  if (!read.ok) return { success: false, error: read.error, items: [] };
+
+  const items = [];
+  for (let i = 0; i < read.values.length; i++) {
+    const row = read.values[i] || [];
+    const email = normalizeEmail(row[3]);
+    const status = String(row[7] || '').trim();
+    if (!email) continue;
+    if (status.toLowerCase() !== 'te versturen') continue;
+
+    items.push({
+      rowNumber: 2 + i,
+      requestId: String(row[0] || ''),
+      timestamp: String(row[1] || ''),
+      customerName: String(row[2] || email.split('@')[0]),
+      email,
+      requestType: String(row[4] || 'Gratis Signup'),
+      packName: String(row[5] || 'Äkinoya Official Wallpaper Pack (Mobile, Tablet & Desktop)'),
+      resolutionFormat: String(row[6] || 'Mobile 1290x2796 · Tablet 2048x1536 · Desktop 3840x2160 (4K)'),
+      status,
+      campaignRef: String(row[12] || ''),
+    });
+    if (items.length >= limit) break;
+  }
+
+  return { success: true, items };
+}
+
+// =============================================================================
+// 3. ACCOUNTING / SALES TAB (`03_Boekhouding_Verkopen`, Rows 2..500, Formulas L,M,P,Q,R, Totals Row 501!)
+// =============================================================================
+
+export async function upsertAccountingSaleToMasterSheet(sale = {}) {
+  const orderId = String(sale.orderId || sale.id || `ORD-${Date.now().toString(36).toUpperCase()}`).trim();
+  const paymentIntentRef = String(sale.paymentIntentId || sale.invoiceRef || '').trim();
+  const normEmail = normalizeEmail(sale.email || sale.customerEmail || '');
+
+  // Read ONLY Rows 2..500 so Row 501 (TOTAAL OVERZICHT) is NEVER touched!
+  const read = await sheetsGetValues(`${MASTER_TABS.ACCOUNTING}!A2:V500`);
+  if (!read.ok) return { success: false, error: read.error };
+
+  const rows = read.values;
+  let targetRow = -1;
+  let existingRow = null;
+
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i] || [];
+    const rOrderId = String(row[0] || '').trim();
+    const rPi = String(row[19] || '').trim();
+    if ((orderId && rOrderId === orderId) || (paymentIntentRef && rPi === paymentIntentRef && !orderId.startsWith('REFUND-'))) {
+      targetRow = 2 + i;
+      existingRow = row;
+      break;
+    }
+  }
+
+  if (targetRow === -1) {
+    let firstEmptyIdx = -1;
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i] || [];
+      if (!String(row[0] || '').trim() && !String(row[3] || '').trim()) {
+        firstEmptyIdx = i;
+        break;
+      }
+    }
+    targetRow = firstEmptyIdx >= 0 ? 2 + firstEmptyIdx : 2 + rows.length;
+  }
+
+  // Hard guardrail: NEVER overwrite Row 501 totals!
+  if (targetRow >= 501) {
+    console.error('[MasterSheet] 03_Boekhouding_Verkopen reached Row 500 capacity; refusing to touch Row 501 totals.');
+    return { success: false, error: 'ACCOUNTING_TAB_CAPACITY_REACHED' };
+  }
+
+  const customerName = sale.customerName || sale.name || (normEmail ? normEmail.split('@')[0] : 'Customer');
+  const country = String(sale.country || 'BE').trim().toUpperCase();
+  const productDesc = String(sale.productTitle || sale.productDescription || sale.productType || 'Sillow Mill Product').trim();
+  const rawSku = String(sale.sku || sale.product || '').trim().toLowerCase();
+
+  const isBook =
+    sale.isBook === true ||
+    rawSku.includes('comic') ||
+    rawSku.includes('book') ||
+    rawSku.includes('bingaa') ||
+    productDesc.toLowerCase().includes('comic') ||
+    productDesc.toLowerCase().includes('graphic novel') ||
+    productDesc.toLowerCase().includes('boek');
+
+  const isMembership =
+    rawSku.includes('membership') ||
+    rawSku.includes('annual') ||
+    productDesc.toLowerCase().includes('membership') ||
+    productDesc.toLowerCase().includes('annual');
+
+  const category =
+    sale.category ||
+    (isBook ? 'Boek / Fysiek' : isMembership ? 'Membership' : 'Digitaal');
+
+  const sku =
+    sale.skuCode ||
+    (isBook ? 'SM-BINGAA-COMIC' : isMembership ? 'SM-ANNUAL-PASS' : 'SM-DIGITAL-ASSET');
+
+  const quantity = Number(sale.quantity ?? 1) || 1;
+  const grossAmountEur = Number(Number(sale.grossAmountEur ?? sale.amount ?? 0).toFixed(2));
+  // Sheet formula L2 = ROUND(J2-(J2/(1+K2)), 2) expects decimal rate: 0.09 (books) or 0.21 (digital/membership)
+  const vatRate =
+    typeof sale.vatRate === 'number'
+      ? sale.vatRate
+      : isBook
+      ? 0.09
+      : 0.21;
+
+  const stripeFeeEur =
+    typeof sale.stripeFeeEur === 'number'
+      ? Number(sale.stripeFeeEur.toFixed(2))
+      : grossAmountEur > 0
+      ? Number((grossAmountEur * 0.015 + 0.25).toFixed(2))
+      : 0;
+
+  const podCostEur =
+    typeof sale.podCostEur === 'number'
+      ? Number(sale.podCostEur.toFixed(2))
+      : isBook && grossAmountEur > 0
+      ? Number((Number(process.env.GELATO_DEFAULT_UNIT_COST_EUR) || 6.5).toFixed(2))
+      : 0;
+
+  const paymentMethod = String(sale.paymentMethod || 'Stripe').trim();
+  const fulfillmentStatus = String(
+    sale.fulfillmentStatus || (isBook ? 'Betaald / Gelato Verzonden' : 'Betaald / Digitaal')
+  ).trim();
+  const qrActivation = String(
+    sale.qrActivation || (isBook && grossAmountEur > 0 ? 'JA — Comic QR Unlocked' : 'NEE')
+  ).trim();
+
+  const colsAtoK = [
+    safeCell(orderId),
+    (existingRow && String(existingRow[1] || '').trim()) || formatReadableTimestamp(sale.date || sale.timestamp),
+    safeCell(customerName),
+    normEmail,
+    safeCell(country),
+    safeCell(sku),
+    safeCell(productDesc),
+    safeCell(category),
+    quantity,
+    grossAmountEur,
+    vatRate,
+  ];
+  const colsNtoO = [stripeFeeEur, podCostEur];
+  const colsStoV = [
+    safeCell(paymentMethod),
+    safeCell(paymentIntentRef || orderId),
+    safeCell(fulfillmentStatus),
+    safeCell(qrActivation),
+  ];
+
+  // CRITICAL: Batch-update ONLY A:K, N:O, S:V so formula columns L, M, P, Q, R and Row 501 remain intact!
+  const write = await sheetsBatchUpdateValues([
+    { range: `${MASTER_TABS.ACCOUNTING}!A${targetRow}:K${targetRow}`, values: [colsAtoK] },
+    { range: `${MASTER_TABS.ACCOUNTING}!N${targetRow}:O${targetRow}`, values: [colsNtoO] },
+    { range: `${MASTER_TABS.ACCOUNTING}!S${targetRow}:V${targetRow}`, values: [colsStoV] },
+  ]);
+
+  if (write.ok && normEmail) {
+    await upsertContactToMasterSheet({
+      name: customerName,
+      email: normEmail,
+      sourceType: CONTACT_SOURCES.SALE,
+      productOrPlanet: productDesc,
+      status: fulfillmentStatus,
+    }).catch((e) => console.warn('[MasterSheet] Contact sync warning (sale):', e?.message));
+  }
+
+  return {
+    success: write.ok,
+    spreadsheetId: getTargetSpreadsheetId(),
+    tab: MASTER_TABS.ACCOUNTING,
+    rowNumber: targetRow,
+    orderId,
+    grossAmountEur,
+    vatRate,
+    stripeFeeEur,
+    podCostEur,
+    deduplicated: Boolean(existingRow),
+    error: write.error,
+  };
+}
+
+// =============================================================================
+// TEST-ROW CLEANUP HELPER (Preserves ALL pre-filled formulas!)
+// =============================================================================
+
+/**
+ * Safely removes test rows matching `markerSubstring` (e.g. an E2E test email/prefix)
+ * across all 4 data tabs WITHOUT touching any formula columns or Row 501 totals.
+ */
+export async function cleanupMasterSheetTestRows(markerSubstring) {
+  const marker = String(markerSubstring || '').trim().toLowerCase();
+  if (!marker || marker.length < 4) {
+    return { success: false, error: 'REFUSING_BROAD_CLEANUP' };
+  }
+
+  const updates = [];
+  const summary = { worlds: 0, wallpapers: 0, accounting: 0, contacts: 0 };
+
+  // 1. 01_Wereldregistraties (clear A:M and P:S ONLY — keep N & O formulas!)
+  const wRead = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:S1000`);
+  if (wRead.ok) {
+    for (let i = 0; i < wRead.values.length; i++) {
+      const row = wRead.values[i] || [];
+      const hay = `${row[0] || ''} ${row[2] || ''} ${row[3] || ''} ${row[5] || ''}`.toLowerCase();
+      if (hay.includes(marker)) {
+        const r = 2 + i;
+        updates.push({ range: `${MASTER_TABS.WORLDS}!A${r}:M${r}`, values: [Array(13).fill('')] });
+        updates.push({ range: `${MASTER_TABS.WORLDS}!P${r}:S${r}`, values: [Array(4).fill('')] });
+        summary.worlds++;
+      }
+    }
+  }
+
+  // 2. 02_Wallpaper_Packs (clear A:M)
+  const wpRead = await sheetsGetValues(`${MASTER_TABS.WALLPAPERS}!A2:M2000`);
+  if (wpRead.ok) {
+    for (let i = 0; i < wpRead.values.length; i++) {
+      const row = wpRead.values[i] || [];
+      const hay = `${row[0] || ''} ${row[2] || ''} ${row[3] || ''} ${row[12] || ''}`.toLowerCase();
+      if (hay.includes(marker)) {
+        const r = 2 + i;
+        updates.push({ range: `${MASTER_TABS.WALLPAPERS}!A${r}:M${r}`, values: [Array(13).fill('')] });
+        summary.wallpapers++;
+      }
+    }
+  }
+
+  // 3. 03_Boekhouding_Verkopen (clear A:K, N:O, S:V ONLY — keep L, M, P, Q, R formulas & Row 501!)
+  const aRead = await sheetsGetValues(`${MASTER_TABS.ACCOUNTING}!A2:V500`);
+  if (aRead.ok) {
+    for (let i = 0; i < aRead.values.length; i++) {
+      const row = aRead.values[i] || [];
+      const hay = `${row[0] || ''} ${row[2] || ''} ${row[3] || ''} ${row[19] || ''}`.toLowerCase();
+      if (hay.includes(marker)) {
+        const r = 2 + i;
+        updates.push({ range: `${MASTER_TABS.ACCOUNTING}!A${r}:K${r}`, values: [Array(11).fill('')] });
+        updates.push({ range: `${MASTER_TABS.ACCOUNTING}!N${r}:O${r}`, values: [Array(2).fill('')] });
+        updates.push({ range: `${MASTER_TABS.ACCOUNTING}!S${r}:V${r}`, values: [Array(4).fill('')] });
+        summary.accounting++;
+      }
+    }
+  }
+
+  // 4. 05_Alle_Contacten_Master (clear A:G from Row 9+)
+  const cRead = await sheetsGetValues(`${MASTER_TABS.CONTACTS}!A9:G5000`);
+  if (cRead.ok) {
+    for (let i = 0; i < cRead.values.length; i++) {
+      const row = cRead.values[i] || [];
+      const hay = `${row[0] || ''} ${row[2] || ''} ${row[3] || ''} ${row[5] || ''}`.toLowerCase();
+      if (hay.includes(marker)) {
+        const r = 9 + i;
+        updates.push({ range: `${MASTER_TABS.CONTACTS}!A${r}:G${r}`, values: [Array(7).fill('')] });
+        summary.contacts++;
+      }
+    }
+  }
+
+  if (updates.length === 0) {
+    return { success: true, cleaned: summary };
+  }
+
+  const write = await sheetsBatchUpdateValues(updates, 'RAW');
+  return { success: write.ok, cleaned: summary, error: write.error };
+}
+
+// =============================================================================
+// BACKWARD-COMPATIBLE ADAPTER EXPORTS (ALL ROUTED EXCLUSIVELY TO CENTRALE MASTER SHEET)
+// =============================================================================
+
+export async function appendPrelaunchWorldSubmissionToGoogleSheets(record = {}) {
+  return upsertWorldRegistrationToMasterSheet(record);
+}
+
+export async function appendWaitlistSubmissionToGoogleSheets(record = {}) {
+  return upsertWorldRegistrationToMasterSheet({
+    ...record,
+    userName: `${record.firstName || ''} ${record.lastInitial || ''}`.trim() || record.email,
+    humanAnswers: record.questionnaireResponses || record.answers || {},
+    gate: 'Waitlist World Submission',
+  });
+}
+
+export async function appendWhitelistEmailToGoogleSheets({
+  email,
+  name,
+  source = 'Free Wallpaper Pack Modal',
+  chapter = '',
+  notes = '',
+  timestamp,
+} = {}) {
+  return upsertWallpaperPackToMasterSheet({
+    timestamp,
+    customerName: name || (email ? String(email).split('@')[0] : 'Explorer'),
+    email,
+    requestType: String(source).toLowerCase().includes('purchase') ? 'Aankoop' : 'Gratis Signup',
+    packName: chapter || 'Äkinoya Official Wallpaper Pack (Mobile, Tablet & Desktop)',
+    campaignRef: `${source}${notes ? ` · ${notes}` : ''}`,
+    dispatchStatus: 'Te versturen',
+  });
+}
+
+export async function appendOrderShippingToGoogleSheets(orderData = {}) {
+  return upsertAccountingSaleToMasterSheet({
+    orderId: orderData.orderId || orderData.stripePaymentIntentId,
+    date: orderData.orderDate,
+    customerName: orderData.customerName,
+    email: orderData.email,
+    country: orderData.country || 'BE',
+    productTitle: orderData.productType || orderData.productTitle,
+    sku: orderData.product || orderData.sku || orderData.productType,
+    quantity: orderData.quantity || 1,
+    grossAmountEur: orderData.amountEur ?? orderData.amount ?? 0,
+    vatRate: orderData.vatRate,
+    stripeFeeEur: orderData.stripeFeeEur,
+    podCostEur: orderData.podCostEur,
+    paymentMethod: orderData.paymentMethod || 'Stripe',
+    paymentIntentId: orderData.stripePaymentIntentId || orderData.invoiceRef || orderData.orderId,
+    fulfillmentStatus: orderData.fulfillmentStatus || orderData.status || 'Betaald',
+    qrActivation: orderData.qrActivation,
+  });
+}
+
+export async function updateMondayBatchDeploymentInSheets(identifiers = [], batchLabel = '') {
+  // Routes status updates to 01_Wereldregistraties without ever touching legacy spreadsheets
+  const idSet = new Set((identifiers || []).map((v) => String(v || '').trim().toLowerCase()).filter(Boolean));
+  if (idSet.size === 0) return { success: true, updated: 0 };
+
+  const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:S1000`);
+  if (!read.ok) return { success: false, error: read.error };
+
+  const updates = [];
+  for (let i = 0; i < read.values.length; i++) {
+    const row = read.values[i] || [];
+    const rId = String(row[0] || '').trim().toLowerCase();
+    const rEmail = normalizeEmail(row[3]);
+    const rPlanet = String(row[5] || '').trim().toLowerCase();
+    if (idSet.has(rId) || idSet.has(rEmail) || idSet.has(rPlanet)) {
+      const r = 2 + i;
+      updates.push({
+        range: `${MASTER_TABS.WORLDS}!P${r}:P${r}`,
+        values: [[batchLabel || 'Klaar']],
+      });
+    }
+  }
+  if (updates.length === 0) return { success: true, updated: 0 };
+  const write = await sheetsBatchUpdateValues(updates);
+  return { success: write.ok, updated: updates.length, error: write.error };
+}
+
+export async function syncPassClaimToGoogleSheets(passId, holderName, holderEmail = '') {
+  if (!holderEmail) return { success: true, skipped: true };
+  return upsertContactToMasterSheet({
+    contactId: passId,
+    name: holderName,
+    email: holderEmail,
+    sourceType: CONTACT_SOURCES.WORLD,
+    productOrPlanet: `Pass ${passId}`,
+    status: 'Pass Gekoppeld',
+  });
+}
+
+export async function resetPassInGoogleSheets(_passId) {
+  // Legacy test-sheet reset intentionally disabled so no old test sheet is ever touched
+  return { success: true, skipped: true, reason: 'EXCLUSIVE_CENTRALE_MASTER_SHEET_ACTIVE' };
+}
+
+export async function appendVipGuestRecordToSheets({ fullName, email, worldName } = {}) {
+  if (!email) return { success: true, skipped: true };
+  return upsertContactToMasterSheet({
+    name: fullName,
+    email,
+    sourceType: CONTACT_SOURCES.WORLD,
+    productOrPlanet: worldName || 'VIP Guest',
+    status: 'VIP Geregistreerd',
+  });
+}
+
+export async function syncSubscriberRowToGoogleSheets({ email, fullName, worldName } = {}) {
+  if (!email) return { success: true, skipped: true };
+  return upsertContactToMasterSheet({
+    name: fullName,
+    email,
+    sourceType: CONTACT_SOURCES.WORLD,
+    productOrPlanet: worldName || 'Subscriber',
+    status: 'Actief',
+  });
+}

@@ -220,11 +220,79 @@ export function resetTestAccountData(email = 'hanna.meers@gmail.com'): void {
 }
 
 // ─── Submissions Operations ───────────────────────────────────────────────────
-export function saveSubmissionRecord(sub: any): { success: boolean; submission: any } {
+export function findExistingSubmissionByAccount(userId?: string | null, email?: string | null): any | null {
+  const normUid = String(userId || '').trim();
+  const normEmail = String(email || '').trim().toLowerCase();
+  if (!normUid && !normEmail) return null;
+
+  _submissionsStore = loadSubmissionsStore();
+  for (const sub of Object.values(_submissionsStore.submissions || {})) {
+    const s = sub as any;
+    const subUid = String(s?.userId || s?.user_id || '').trim();
+    const subEmail = String(s?.authorEmail || s?.author_email || s?.humanAnswers?.email || '')
+      .trim()
+      .toLowerCase();
+    if ((normUid && subUid && subUid === normUid) || (normEmail && subEmail && subEmail === normEmail)) {
+      return s;
+    }
+  }
+  return null;
+}
+
+export function purgeTestRecordsByMarker(marker: string): { usersRemoved: number; submissionsRemoved: number } {
+  const m = String(marker || '').trim().toLowerCase();
+  if (!m || m.length < 4) return { usersRemoved: 0, submissionsRemoved: 0 };
+
+  let usersRemoved = 0;
+  let submissionsRemoved = 0;
+
+  _userStore = loadUsersStore();
+  for (const key of Object.keys(_userStore.users || {})) {
+    if (key.toLowerCase().includes(m)) {
+      delete _userStore.users[key];
+      usersRemoved++;
+    }
+  }
+  if (usersRemoved > 0) saveUsersStore(_userStore);
+
+  _submissionsStore = loadSubmissionsStore();
+  for (const [key, sub] of Object.entries(_submissionsStore.submissions || {})) {
+    const s = sub as any;
+    const hay = `${key} ${s?.authorEmail || ''} ${s?.planetName || ''}`.toLowerCase();
+    if (hay.includes(m)) {
+      delete _submissionsStore.submissions[key];
+      submissionsRemoved++;
+    }
+  }
+  if (submissionsRemoved > 0) saveSubmissionsStore(_submissionsStore);
+
+  return { usersRemoved, submissionsRemoved };
+}
+
+export function saveSubmissionRecord(sub: any): { success: boolean; conflict?: boolean; error?: string; existing?: any; submission: any } {
   if (!sub || !sub.id) {
     return { success: false, submission: sub };
   }
   _submissionsStore = loadSubmissionsStore();
+
+  // Enforce strict 1 world per account (userId AND normalized email) unless updating same submission id
+  const subUid = String(sub.userId || sub.user_id || '').trim();
+  const subEmail = String(sub.authorEmail || sub.author_email || sub.humanAnswers?.email || '')
+    .trim()
+    .toLowerCase();
+  if (!sub.adminPreview && !sub.isPioneer) {
+    const existing = findExistingSubmissionByAccount(subUid, subEmail);
+    if (existing && existing.id !== sub.id) {
+      return {
+        success: false,
+        conflict: true,
+        error: 'You have already created a world with this account. Only one world per account is allowed.',
+        existing,
+        submission: sub,
+      };
+    }
+  }
+
   _submissionsStore.submissions[sub.id] = sub;
   saveSubmissionsStore(_submissionsStore);
 

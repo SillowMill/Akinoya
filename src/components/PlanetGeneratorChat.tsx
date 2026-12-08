@@ -21,12 +21,14 @@ import { WizardAnswers, ChatMessage } from '../types/contest';
 import { soundManager } from '../utils/audio';
 import { formatAkinoyaPlanetName, derivePlanetAttributesFromHumanAnswers } from '../data/contest';
 import { getStoredSectorClaim, saveSectorClaim, isVipAccount } from '../utils/pioneer';
-import { validatePlanetName } from '../utils/profanityFilter';
+import { validatePlanetName, validateUserText } from '../utils/profanityFilter';
+import { PRELAUNCH_MESSAGE } from '../config/prelaunch';
 import { useAuth } from '../context/AuthContext';
 
 interface PlanetGeneratorChatProps {
   userDisplayName: string;
   isLocked?: boolean;
+  skipAutoPrelaunchSync?: boolean;
   onComplete: (answers: WizardAnswers) => void;
   onClose: () => void;
 }
@@ -70,7 +72,7 @@ export function parsePlanetNameAndVision(input: string): { planetName: string; v
 /**
  * Retrieves handover data from the "Create Your Free World" widget if available.
  */
-export function getHandoverData(): { planetName: string; biome: string; email?: string } | null {
+export function getHandoverData(): { planetName: string; biome: string; customBiome?: string; email?: string } | null {
   if (typeof window === 'undefined') return null;
   try {
     const raw =
@@ -78,10 +80,13 @@ export function getHandoverData(): { planetName: string; biome: string; email?: 
       sessionStorage.getItem('akinoya_worldbuild_handover');
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed?.planetName && parsed.planetName.trim().length > 1) {
+      const hasName = Boolean(parsed?.planetName && String(parsed.planetName).trim().length > 1);
+      const hasBiome = Boolean(parsed?.biome && String(parsed.biome).trim().length > 0);
+      if (hasName || hasBiome) {
         return {
-          planetName: formatAkinoyaPlanetName(parsed.planetName, false),
-          biome: parsed.biome || 'Bioluminescent Canopy',
+          planetName: hasName ? formatAkinoyaPlanetName(parsed.planetName, false) : '',
+          biome: parsed.biome || '🍄 Bioluminescent Crystal Forest',
+          customBiome: parsed.customBiome || '',
           email: parsed.email || '',
         };
       }
@@ -91,7 +96,8 @@ export function getHandoverData(): { planetName: string; biome: string; email?: 
   if (claim?.sectorName && claim.sectorName.trim().length > 1 && claim.sectorName.toLowerCase() !== 'd') {
     return {
       planetName: formatAkinoyaPlanetName(claim.sectorName, false),
-      biome: claim.biome || 'Bioluminescent Canopy',
+      biome: claim.biome || '🍄 Bioluminescent Crystal Forest',
+      customBiome: '',
       email: claim.holderEmail || '',
     };
   }
@@ -164,6 +170,7 @@ export const WIZARD_STEPS: StepConfig[] = [
 export const PlanetGeneratorChat: React.FC<PlanetGeneratorChatProps> = ({
   userDisplayName,
   isLocked,
+  skipAutoPrelaunchSync = false,
   onComplete,
   onClose,
 }) => {
@@ -182,7 +189,8 @@ export const PlanetGeneratorChat: React.FC<PlanetGeneratorChatProps> = ({
   // Form-to-Mill Handover detection (from "Create Your Free World" widget)
   const handover = useMemo(() => getHandoverData(), []);
   const initialPlanetName = handover?.planetName || (initialClaim?.sectorName && initialClaim.sectorName.length > 1 && initialClaim.sectorName.toLowerCase() !== 'd' ? formatAkinoyaPlanetName(initialClaim.sectorName, false) : '');
-  const initialBiome = handover?.biome || initialClaim?.biome || 'Bioluminescent Canopy';
+  const initialBiome = handover?.biome || initialClaim?.biome || '🍄 Bioluminescent Crystal Forest';
+  const initialCustomBiome = handover?.customBiome || '';
   const hasHandover = Boolean(initialPlanetName && initialPlanetName.trim().length > 1);
 
   // If planetName and biome were already provided in the Claim widget, skip Question 1 and advance directly to Question 2 (Elemental Drive)
@@ -198,7 +206,7 @@ export const PlanetGeneratorChat: React.FC<PlanetGeneratorChatProps> = ({
       resilienceStory: '',
       futurePromise: '',
       planetName: initialPlanetName || '',
-      atmosphere: '',
+      atmosphere: initialCustomBiome || '',
       flora: '',
       fauna: '',
       sonicVibe: '',
@@ -206,6 +214,7 @@ export const PlanetGeneratorChat: React.FC<PlanetGeneratorChatProps> = ({
       landmark: '',
       additionalNotes: '',
       biome: initialBiome,
+      customBiome: initialCustomBiome,
       sectorName: initialPlanetName || '',
     };
   });
@@ -306,8 +315,13 @@ export const PlanetGeneratorChat: React.FC<PlanetGeneratorChatProps> = ({
     if (currentStepIndex === 0) {
       const { planetName: candidateName, vision } = parsePlanetNameAndVision(trimmed);
       const validation = validatePlanetName(candidateName);
+      const visionValidation = validateUserText(vision || trimmed, 'your planetary vision', {
+        required: true,
+        minLength: 2,
+        maxLength: 600,
+      });
 
-      if (!validation.isValid) {
+      if (!validation.isValid || !visionValidation.isValid) {
         soundManager.playTone(340, 0.12);
         const userMsg: ChatMessage = {
           id: `usr-${Date.now()}`,
@@ -324,7 +338,7 @@ export const PlanetGeneratorChat: React.FC<PlanetGeneratorChatProps> = ({
           const errorMsg: ChatMessage = {
             id: `mill-val-err-${Date.now()}`,
             sender: 'mill',
-            text: `⚠️ ${validation.error || 'Please provide a valid planet designation (e.g. "Aethelgard: A quiet, misty star-desert...").'}\n\nQuestion 01 of 05 (${WIZARD_STEPS[0].title}):\n${WIZARD_STEPS[0].prompt}`,
+            text: `⚠️ ${(!validation.isValid ? validation.error : visionValidation.error) || 'Please provide a valid, respectful planet designation (e.g. "Aethelgard: A quiet, misty star-desert...").'}\n\nQuestion 01 of 05 (${WIZARD_STEPS[0].title}):\n${WIZARD_STEPS[0].prompt}`,
             step: 1,
             exampleToCopy: WIZARD_STEPS[0].helperExample,
             timestamp: 'Just now',
@@ -339,7 +353,7 @@ export const PlanetGeneratorChat: React.FC<PlanetGeneratorChatProps> = ({
       const claim = getStoredSectorClaim();
       saveSectorClaim({
         sectorName: formattedName,
-        biome: claim?.biome || 'Bioluminescent Canopy',
+        biome: answers.biome || initialBiome || claim?.biome || '🍄 Bioluminescent Crystal Forest',
         coordinates: claim?.coordinates || 'SECTOR AKN-01',
         claimedAt: new Date().toISOString(),
         pioneerBadge: claim?.pioneerBadge || (isUserVip ? 'VIP PIONEER' : 'FOUNDING PIONEER'),
@@ -356,6 +370,8 @@ export const PlanetGeneratorChat: React.FC<PlanetGeneratorChatProps> = ({
         ...answers,
         planetName: formattedName,
         sectorName: formattedName,
+        biome: answers.biome || initialBiome,
+        customBiome: answers.customBiome || initialCustomBiome,
         naturalEnvironment: vision || trimmed,
       };
       setAnswers(nextAnswers);
@@ -385,7 +401,39 @@ export const PlanetGeneratorChat: React.FC<PlanetGeneratorChatProps> = ({
       return;
     }
 
-    // 2. QUESTIONS 2 through 5:
+    // 2. QUESTIONS 2 through 5 — strict profanity & content check before saving:
+    const answerValidation = validateUserText(trimmed, currentStep.title, {
+      required: true,
+      minLength: 2,
+      maxLength: 800,
+    });
+    if (!answerValidation.isValid) {
+      soundManager.playTone(340, 0.12);
+      const userMsg: ChatMessage = {
+        id: `usr-${Date.now()}`,
+        sender: 'user',
+        text: trimmed,
+        timestamp: 'Just now',
+      };
+      setInputVal('');
+      setMessages((prev) => [...prev, userMsg]);
+      setIsMillTyping(true);
+
+      setTimeout(() => {
+        setIsMillTyping(false);
+        const errorMsg: ChatMessage = {
+          id: `mill-val-err-${Date.now()}`,
+          sender: 'mill',
+          text: `⚠️ ${answerValidation.error || 'Please keep your planetary answers respectful and creative.'}\n\nQuestion 0${currentStep.step} of 05 (${currentStep.title}):\n${currentStep.prompt}`,
+          step: currentStep.step,
+          exampleToCopy: currentStep.helperExample,
+          timestamp: 'Just now',
+        };
+        setMessages((prev) => [...prev, errorMsg]);
+      }, 800);
+      return;
+    }
+
     const userMsg: ChatMessage = {
       id: `usr-${Date.now()}`,
       sender: 'user',
@@ -429,7 +477,8 @@ export const PlanetGeneratorChat: React.FC<PlanetGeneratorChatProps> = ({
       const claim = getStoredSectorClaim();
       const completeAnswers = derivePlanetAttributesFromHumanAnswers({
         ...nextAnswers,
-        biome: nextAnswers.biome || claim?.biome || '',
+        biome: nextAnswers.biome || initialBiome || claim?.biome || '',
+        customBiome: nextAnswers.customBiome || initialCustomBiome || '',
         sectorName: nextAnswers.sectorName || nextAnswers.planetName || designatedPlanetName,
       });
       setAnswers(completeAnswers);
@@ -439,35 +488,40 @@ export const PlanetGeneratorChat: React.FC<PlanetGeneratorChatProps> = ({
         setIsSynthesizing(true);
         soundManager.playUnlockChime();
 
-        // Automated Pre-Launch Google Sheets Master Database Submission
-        try {
-          const userEmail = (user?.email || profile?.email || '').trim().toLowerCase();
-          const pName = completeAnswers.planetName || designatedPlanetName;
-          fetch('/api/prelaunch/submission', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              userName: userDisplayName || 'Pioneer Architect',
-              email: userEmail,
-              worldName: pName,
-              sectorId: (completeAnswers as any).sectorId || claim?.coordinates || 'AKN-01',
-              q1: completeAnswers.naturalEnvironment || completeAnswers.atmosphere,
-              q2: completeAnswers.creativeExpression || completeAnswers.flora,
-              q3: completeAnswers.colorPalette || completeAnswers.landmark,
-              q4: completeAnswers.admiredCreature || completeAnswers.fauna,
-              q5: completeAnswers.futurePromise || completeAnswers.lifePhilosophy,
-              humanAnswers: completeAnswers,
-              answers: completeAnswers,
-            }),
-          }).catch((err) => console.warn('[PlanetGeneratorChat] Pre-launch sheets sync notice:', err));
-        } catch (syncErr) {
-          console.warn('[PlanetGeneratorChat] Dispatch notice:', syncErr);
+        // Automated Pre-Launch Centrale Master Sheet Submission (skipped when parent /qr-synthesis-gate/claim owns authoritative submit)
+        if (!skipAutoPrelaunchSync) {
+          try {
+            const userEmail = (user?.email || profile?.email || '').trim().toLowerCase();
+            const pName = completeAnswers.planetName || designatedPlanetName;
+            fetch('/api/prelaunch/submission', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                userId: user?.id || profile?.id || '',
+                userName: userDisplayName || 'Pioneer Architect',
+                email: userEmail,
+                worldName: pName,
+                biome: completeAnswers.biome || initialBiome,
+                customBiome: completeAnswers.customBiome || initialCustomBiome,
+                sectorId: (completeAnswers as any).sectorId || claim?.coordinates || 'AKN-01',
+                q1: completeAnswers.naturalEnvironment || completeAnswers.atmosphere,
+                q2: completeAnswers.creativeExpression || completeAnswers.flora,
+                q3: completeAnswers.colorPalette || completeAnswers.landmark,
+                q4: completeAnswers.admiredCreature || completeAnswers.fauna,
+                q5: completeAnswers.futurePromise || completeAnswers.lifePhilosophy,
+                humanAnswers: completeAnswers,
+                answers: completeAnswers,
+              }),
+            }).catch((err) => console.warn('[PlanetGeneratorChat] Pre-launch sheets sync notice:', err));
+          } catch (syncErr) {
+            console.warn('[PlanetGeneratorChat] Dispatch notice:', syncErr);
+          }
         }
 
         const finalMsg: ChatMessage = {
           id: `mill-done-${Date.now()}`,
           sender: 'mill',
-          text: `Your world is synthesized! All 5 Worldbuilding Protocol answers recorded for ${completeAnswers.planetName}.\n\nYour planetary specs are being bound to your Sillow Mill account and queued for the Galaxy Navigator.\n\nSynthesizing your planetary lore dossier and registered archive...`,
+          text: `Your world is synthesized! All 5 Worldbuilding Protocol answers recorded for ${completeAnswers.planetName}.\n\n${PRELAUNCH_MESSAGE}\n\nSynthesizing your planetary lore dossier and registered archive...`,
           timestamp: 'Just now',
         };
         setMessages((prev) => [...prev, finalMsg]);

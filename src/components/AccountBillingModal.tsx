@@ -290,9 +290,9 @@ export const AccountBillingModal: React.FC<AccountBillingModalProps> = ({ isOpen
             <div className="flex items-center justify-between gap-2">
               <span className="text-white/60 font-mono text-[11px] flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                <span>Galaxy Navigator Deployment:</span>
+                <span>World Delivery:</span>
               </span>
-              <span className="font-semibold text-amber-300">Batches Updated Every Monday Morning</span>
+              <span className="font-semibold text-amber-300">Email Notification (After Jan 9, 2027)</span>
             </div>
 
             <div className="pt-2 border-t border-white/10 flex items-center justify-between">

@@ -40,6 +40,7 @@ export interface WizardAnswers {
   landmark: string;
   additionalNotes: string;
   biome?: string;
+  customBiome?: string;
   sectorName?: string;
 }
 
@@ -59,6 +60,7 @@ export interface PlanetSubmission {
   landmark: string;
   additionalNotes: string;
   biome?: string;
+  customBiome?: string;
   sectorName?: string;
   humanAnswers?: WizardAnswers;
   futurePromise?: string;

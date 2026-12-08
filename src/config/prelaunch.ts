@@ -12,4 +12,10 @@
 export const PRELAUNCH_GENERATION_LOCKED =
   String((import.meta as any).env?.VITE_FAL_GENERATION_ENABLED || '').trim().toLowerCase() !== 'true';
 
-export const PRELAUNCH_MESSAGE = 'Your world is synthesized and bound to your account! Your planetary specs are safely stored in your Vault and queued for the upcoming Monday morning Galaxy Navigator cluster update.';
+export const PRELAUNCH_MESSAGE =
+  'Your world is safely stored in your Vault. We will notify you by email as soon as your world is ready.';
+
+export const ONE_WORLD_PER_ACCOUNT_MESSAGE =
+  'You have already created a world with this account. Only one world per account is allowed.';
+
+export const OFFICIAL_RELEASE_DATE_LABEL = 'January 9, 2027';

@@ -262,18 +262,32 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
       const savedTab = sessionStorage.getItem('akinoya_portal_active_tab') as any;
       const savedSubview = sessionStorage.getItem('akinoya_portal_pass_subview');
 
+      const explicitTab = params.get('tab') || hash;
+      if (explicitTab === 'assets') {
+        sessionStorage.removeItem('akinoya_portal_pass_subview');
+        return 'assets';
+      }
+      if (explicitTab === 'my-world') {
+        sessionStorage.removeItem('akinoya_portal_pass_subview');
+        return 'my-world';
+      }
+      if (explicitTab === 'edition' || explicitTab === 'comic') {
+        sessionStorage.removeItem('akinoya_portal_pass_subview');
+        return 'edition';
+      }
+
       if (
         params.get('subview') === 'hub' ||
         params.get('tab') === 'visualizers' ||
         params.get('tab') === 'visualizer-hub' ||
         hash === 'visualizer-hub' ||
         hash === 'visualizers' ||
-        savedSubview === 'hub'
+        (savedSubview === 'hub' && (!savedTab || savedTab === 'pass'))
       ) {
         return 'pass';
       }
 
-      const candidate = params.get('tab') || hash || savedTab;
+      const candidate = explicitTab || savedTab;
       if (candidate === 'pass' || candidate === 'pass-perks') return 'pass';
       if (candidate === 'assets') return 'assets';
       if (candidate === 'edition' || candidate === 'comic') return 'edition';
@@ -286,14 +300,24 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const hash = window.location.hash.toLowerCase().replace('#', '');
+      const savedTab = sessionStorage.getItem('akinoya_portal_active_tab');
       const savedSubview = sessionStorage.getItem('akinoya_portal_pass_subview');
+      const explicitTab = params.get('tab') || hash;
+      if (
+        explicitTab === 'assets' ||
+        explicitTab === 'my-world' ||
+        explicitTab === 'edition' ||
+        explicitTab === 'comic'
+      ) {
+        return 'overview';
+      }
       if (
         params.get('subview') === 'hub' ||
         params.get('tab') === 'visualizers' ||
         params.get('tab') === 'visualizer-hub' ||
         hash === 'visualizer-hub' ||
         hash === 'visualizers' ||
-        savedSubview === 'hub'
+        (savedSubview === 'hub' && (!savedTab || savedTab === 'pass'))
       ) {
         return 'hub';
       }

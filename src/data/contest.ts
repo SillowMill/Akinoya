@@ -936,12 +936,12 @@ export const CURATED_GALAXY_WORLD_NAMES = new Set([
   'seppion',
 ]);
 
-export const WORLD_RELEASE_DATE_LABEL = 'MONDAY MORNING BATCH';
-export const WORLD_QUEUE_STATUS_LABEL = 'QUEUED FOR MONDAY BATCH';
+export const WORLD_RELEASE_DATE_LABEL = 'OFFICIAL RELEASE · JAN 9, 2027';
+export const WORLD_QUEUE_STATUS_LABEL = 'STORED IN VAULT · EMAIL NOTIFICATION';
 export const MONDAY_BATCH_SCHEDULE_MESSAGE =
-  'The Galaxy Navigator is updated every Monday morning with new custom sector batches.';
+  'Your world is safely stored in your Vault. We will notify you by email as soon as your world is ready.';
 export const MONDAY_BATCH_REASSURANCE_MESSAGE =
-  'As part of our curated co-creation process with Mill, every custom sector undergoes astronomical calibration and high-resolution rendering before joining the live 3D constellation. Your world is safely stored in your personal Vault and queued for the upcoming Monday deployment.';
+  'World generation and email notifications begin after the official release on January 9, 2027.';
 export const WORLD_QUEUE_OFFICIAL_MESSAGE =
   `${MONDAY_BATCH_SCHEDULE_MESSAGE} ${MONDAY_BATCH_REASSURANCE_MESSAGE}`;
 

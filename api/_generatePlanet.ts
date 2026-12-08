@@ -2883,3 +2883,362 @@ export default async function handler(req: any, res: any) {
     );
   }
 }
+
+// =============================================================================
+// POST-LAUNCH 16:9 PHOTO-TO-VIDEO PIPELINE
+// Models: `google/nano-banana-2.1` (5 cohesive 16:9 stills)
+//       + `bytedance/seedance-2.5/us/reference-to-video` (16:9 1920x1080 FPV drone film)
+//         with automatic `bytedance/seedance-2.5/us/image-to-video` fallback.
+// STRICTLY GATED BY `FAL_GENERATION_ENABLED=true` (zero API costs while false).
+// =============================================================================
+
+export const NANO_BANANA_MODEL_ENDPOINT = 'google/nano-banana-2.1';
+export const SEEDANCE_REF_TO_VIDEO_ENDPOINT = 'bytedance/seedance-2.5/us/reference-to-video';
+export const SEEDANCE_IMG_TO_VIDEO_FALLBACK_ENDPOINT = 'bytedance/seedance-2.5/us/image-to-video';
+
+export interface FiveWorldLayerPromptSet {
+  '01_main': string;
+  '02_flora': string;
+  '03_fauna': string;
+  '04_atmosphere': string;
+  '05_lore': string;
+  videoFpvPrompt: string;
+}
+
+/**
+ * Builds 5 cohesive cinematic 16:9 image prompts + 1 continuous 16:9 FPV drone prompt
+ * directly anchored to `Primary_Planetary_Biome` (including custom `✨ Choose Your Own` text)
+ * and all 5 Mill questionnaire answers. Strictly enforces zero humans and zero cockpits.
+ */
+export function buildFiveWorldLayerPrompts(world: {
+  planetName: string;
+  biome?: string;
+  q1?: string;
+  q2?: string;
+  q3?: string;
+  q4?: string;
+  q5?: string;
+  sheetPhotoPrompt?: string;
+  sheetVideoPrompt?: string;
+}): FiveWorldLayerPromptSet {
+  const planet = String(world.planetName || 'Äkinoya Frontier').trim();
+  const biome = String(world.biome || '🍄 Bioluminescent Crystal Forest').trim();
+  const q1 = String(world.q1 || biome).trim();
+  const q2 = String(world.q2 || 'elemental cosmic currents and towering geological structures').trim();
+  const q3 = String(world.q3 || 'deep ionized indigo, luminous cyan, and warm copper light').trim();
+  const q4 = String(world.q4 || 'graceful indigenous bioluminescent alien wildlife').trim();
+  const q5 = String(world.q5 || 'quiet wonder across the infinite horizon').trim();
+
+  const cohesionAnchor =
+    `World "${planet}", primary planetary biome: ${biome}. Color palette & light: ${q3}. ` +
+    `Photorealistic 8K cinematic sci-fi photography, 16:9 widescreen composition, volumetric atmosphere, natural physical lighting, unified geological and biological world-building across all shots. ` +
+    `Strictly NO humans, NO people, NO astronauts, NO pilots, NO faces, NO spaceship cockpits, NO dashboards, NO text overlays, NO UI elements.`;
+
+  return {
+    '01_main':
+      `[01_main — Hero Establishing Vista] Sweeping ultra-wide 16:9 aerial establishing landscape of ${planet} (${biome}): ${q1}, shaped by ${q2}. Dramatic horizon, colossal scale, atmospheric depth. ${cohesionAnchor}`,
+    '02_flora':
+      `[02_flora — Flora & Organic Structure] Immersive ground-level 16:9 shot inside the botanical ecosystem of ${planet} (${biome}), highlighting intricate exotic flora, sculptural organic formations, and textures shaped by ${q2} in ${q3}. ${cohesionAnchor}`,
+    '03_fauna':
+      `[03_fauna — Fauna & Natural Motion] Cinematic wildlife 16:9 photograph on ${planet} (${biome}) capturing native xenobiological creatures (${q4}) moving naturally through ${q1}, framed with tele-cinema depth of field and crisp natural motion. ${cohesionAnchor}`,
+    '04_atmosphere':
+      `[04_atmosphere — Light, Sky & Weather] Breathtaking high-altitude 16:9 atmospheric study of ${planet} (${biome}), golden-hour & ionized twilight cloud strata, volumetric god-rays, shimmering sky phenomena driven by ${q2} and bathed in ${q3}. ${cohesionAnchor}`,
+    '05_lore':
+      `[05_lore — Deep Lore & Sacred Landmark] Awe-inspiring 16:9 detail shot of an ancient, mysterious natural-geological monument embodying "${q5}" deep inside ${biome} on ${planet}, weathered stone and crystal resonance glowing subtly under ${q3}. ${cohesionAnchor}`,
+    videoFpvPrompt:
+      (world.sheetVideoPrompt && world.sheetVideoPrompt.length > 40 ? `${world.sheetVideoPrompt} ` : '') +
+      `Single continuous 16:9 widescreen cinematic FPV drone shot over ${planet} (${biome}), no cuts. ` +
+      `Camera glides low across ${q1}, weaves smoothly through exotic flora shaped by ${q2}, banks past ${q4} moving naturally across the terrain, climbs through glowing skies bathed in ${q3}, and reveals the iconic monument of "${q5}". ` +
+      `Smooth 24fps cinema drone physics, natural motion blur, rich parallax, 1920x1080 16:9 horizontal framing. Strictly no humans, no pilots, no cockpits, no UI overlays.`,
+  };
+}
+
+async function callFalSyncEndpoint(endpoint: string, payload: Record<string, any>): Promise<any> {
+  if (isFalGenerationBlocked()) {
+    throw new Error('FAL_GENERATION_BLOCKED: FAL_GENERATION_ENABLED is not true.');
+  }
+  const falKey = String(process.env.FAL_KEY || process.env.FAL_API_KEY || '').trim();
+  if (!falKey) {
+    throw new Error('FAL_KEY_MISSING: Set FAL_KEY in environment before running generation.');
+  }
+  const res = await fetch(`https://fal.run/${endpoint}`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Key ${falKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`fal.ai ${endpoint} HTTP ${res.status}: ${errText.slice(0, 300)}`);
+  }
+  return res.json();
+}
+
+function extractImageUrlFromFalResponse(data: any): string {
+  if (!data) return '';
+  if (typeof data.image?.url === 'string') return data.image.url;
+  if (Array.isArray(data.images) && typeof data.images[0]?.url === 'string') return data.images[0].url;
+  if (typeof data.url === 'string') return data.url;
+  return '';
+}
+
+function extractVideoUrlFromFalResponse(data: any): string {
+  if (!data) return '';
+  if (typeof data.video?.url === 'string') return data.video.url;
+  if (typeof data.video_url === 'string') return data.video_url;
+  if (Array.isArray(data.videos) && typeof data.videos[0]?.url === 'string') return data.videos[0].url;
+  return '';
+}
+
+/**
+ * Batch-generates queued worlds (`Generatie_Status === "Wacht op generatie"`) from
+ * `01_Wereldregistraties` in the Centrale Master Sheet:
+ * 1. Builds 5 cohesive 16:9 prompts (no humans/cockpits)
+ * 2. Generates 5 images via `google/nano-banana-2.1`
+ * 3. Generates 16:9 (1920x1080) FPV drone film via `bytedance/seedance-2.5/us/reference-to-video`
+ *    (with automatic `bytedance/seedance-2.5/us/image-to-video` fallback)
+ * 4. Persists URLs in Master Sheet (`Q`, `R`), updates `Generatie_Status = "Klaar"`,
+ *    syncs My Assets (local + Supabase), and sends Resend notification (`Notificatie_Mail = "JA"`).
+ */
+export async function generateQueuedWorldsBatch(options?: {
+  maxWorlds?: number;
+  dryRun?: boolean;
+}): Promise<{
+  success: boolean;
+  prelaunchBlocked?: boolean;
+  dryRun?: boolean;
+  processed: number;
+  results: Array<Record<string, any>>;
+  message: string;
+}> {
+  const maxWorlds = Math.max(1, Math.min(Number(options?.maxWorlds) || 3, 5));
+  const dryRun = Boolean(options?.dryRun);
+
+  if (!dryRun && isFalGenerationBlocked()) {
+    return {
+      success: false,
+      prelaunchBlocked: true,
+      processed: 0,
+      results: [],
+      message:
+        'FAL_GENERATION_ENABLED is false. Paid Nano Banana 2.1 + Seedance 2.5 generation is locked until January 9, 2027 (zero API costs incurred).',
+    };
+  }
+
+  const {
+    readQueuedWorldsFromMasterSheet,
+    updateWorldGenerationResultInMasterSheet,
+  } = await import('./nfc/_googleSheetsSync.js');
+  const { sendWorldReadyNotificationEmail } = await import('../src/server/resendEmailService');
+  const { saveSubmissionRecord, findExistingSubmissionByAccount } = await import('../src/server/authVoteService');
+
+  const queueRes = await readQueuedWorldsFromMasterSheet(maxWorlds);
+  if (!queueRes.success) {
+    return {
+      success: false,
+      processed: 0,
+      results: [],
+      message: `Unable to read 01_Wereldregistraties: ${queueRes.error || 'Unknown error'}`,
+    };
+  }
+
+  if (queueRes.worlds.length === 0) {
+    return {
+      success: true,
+      dryRun,
+      processed: 0,
+      results: [],
+      message: 'No queued worlds with status "Wacht op generatie" found in 01_Wereldregistraties.',
+    };
+  }
+
+  const results: Array<Record<string, any>> = [];
+
+  for (const world of queueRes.worlds) {
+    const prompts = buildFiveWorldLayerPrompts(world);
+
+    if (dryRun) {
+      results.push({
+        rowNumber: world.rowNumber,
+        registrationId: world.registrationId,
+        planetName: world.planetName,
+        biome: world.biome,
+        email: world.email,
+        models: {
+          images: NANO_BANANA_MODEL_ENDPOINT,
+          videoPrimary: SEEDANCE_REF_TO_VIDEO_ENDPOINT,
+          videoFallback: SEEDANCE_IMG_TO_VIDEO_FALLBACK_ENDPOINT,
+          aspectRatio: '16:9',
+          resolution: '1920x1080',
+        },
+        prompts,
+      });
+      continue;
+    }
+
+    try {
+      // Mark row as in-progress to prevent duplicate concurrent runs
+      await updateWorldGenerationResultInMasterSheet(world.rowNumber, {
+        status: 'Bezig met genereren',
+        email: world.email,
+        authorName: world.authorName,
+        planetName: world.planetName,
+      });
+
+      const slotOrder: Array<'01_main' | '02_flora' | '03_fauna' | '04_atmosphere' | '05_lore'> = [
+        '01_main',
+        '02_flora',
+        '03_fauna',
+        '04_atmosphere',
+        '05_lore',
+      ];
+      const generatedRenders: Record<string, string> = {};
+      const photoUrls: string[] = [];
+
+      for (const slotKey of slotOrder) {
+        const imgRes = await callFalSyncEndpoint(NANO_BANANA_MODEL_ENDPOINT, {
+          prompt: prompts[slotKey],
+          negative_prompt: STRICT_NON_HUMAN_NEGATIVE_PROMPT,
+          aspect_ratio: '16:9',
+          num_images: 1,
+          output_format: 'png',
+        });
+        const imgUrl = extractImageUrlFromFalResponse(imgRes);
+        if (!imgUrl) {
+          throw new Error(`No image URL returned for ${slotKey} on ${world.planetName}`);
+        }
+        generatedRenders[slotKey] = imgUrl;
+        photoUrls.push(imgUrl);
+      }
+
+      // Generate 16:9 (1920x1080) FPV Drone Video via Seedance 2.5 reference-to-video (fallback image-to-video)
+      let videoUrl = '';
+      let videoModelUsed = SEEDANCE_REF_TO_VIDEO_ENDPOINT;
+      try {
+        const refRes = await callFalSyncEndpoint(SEEDANCE_REF_TO_VIDEO_ENDPOINT, {
+          prompt: prompts.videoFpvPrompt,
+          reference_image_urls: photoUrls,
+          image_url: photoUrls[0],
+          aspect_ratio: '16:9',
+          resolution: '1080p',
+          duration: '5',
+        });
+        videoUrl = extractVideoUrlFromFalResponse(refRes);
+      } catch (refErr: any) {
+        console.warn(`[GenerateQueuedWorlds] Seedance reference-to-video fallback for ${world.planetName}:`, refErr?.message);
+        videoModelUsed = SEEDANCE_IMG_TO_VIDEO_FALLBACK_ENDPOINT;
+        const i2vRes = await callFalSyncEndpoint(SEEDANCE_IMG_TO_VIDEO_FALLBACK_ENDPOINT, {
+          prompt: prompts.videoFpvPrompt,
+          image_url: photoUrls[0],
+          aspect_ratio: '16:9',
+          resolution: '1080p',
+          duration: '5',
+        });
+        videoUrl = extractVideoUrlFromFalResponse(i2vRes);
+      }
+
+      // Persist URLs in user's My Assets (local submissions store + Supabase if configured)
+      const rendersPayload = {
+        hero: generatedRenders['01_main'] || '',
+        flora: generatedRenders['02_flora'] || '',
+        fauna: generatedRenders['03_fauna'] || '',
+        atmosphere: generatedRenders['04_atmosphere'] || '',
+        landmark: generatedRenders['05_lore'] || '',
+        ecosystem: generatedRenders['02_flora'] || '',
+        '01_main': generatedRenders['01_main'] || '',
+        '02_flora': generatedRenders['02_flora'] || '',
+        '03_fauna': generatedRenders['03_fauna'] || '',
+        '04_atmo': generatedRenders['04_atmosphere'] || '',
+        '05_lore': generatedRenders['05_lore'] || '',
+        videoUrl,
+        video_url: videoUrl,
+        videoStatus: videoUrl ? 'READY' : 'QUEUED_PENDING',
+      };
+
+      const existingSub = findExistingSubmissionByAccount(null, world.email);
+      if (existingSub) {
+        saveSubmissionRecord({
+          ...existingSub,
+          renders: { ...(existingSub.renders || {}), ...rendersPayload },
+          videoUrl,
+          videoStatus: videoUrl ? 'READY' : 'QUEUED_PENDING',
+          status: 'PUBLISHED',
+        });
+      }
+
+      const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
+      const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY;
+      if (supabaseUrl && supabaseKey && world.email) {
+        try {
+          const sb = createClient(supabaseUrl, supabaseKey);
+          await sb
+            .from('user_dossiers')
+            .update({
+              renders: rendersPayload,
+              video_url: videoUrl,
+              status: 'PUBLISHED',
+            })
+            .ilike('author_email', world.email);
+        } catch {}
+      }
+
+      // Send Resend "Your World is Ready" notification email
+      const emailRes = await sendWorldReadyNotificationEmail({
+        email: world.email,
+        authorName: world.authorName,
+        planetName: world.planetName,
+        biome: world.biome,
+        heroImageUrl: generatedRenders['01_main'],
+        videoUrl,
+      });
+
+      await updateWorldGenerationResultInMasterSheet(world.rowNumber, {
+        status: 'Klaar',
+        fotoUrls: photoUrls,
+        videoUrl,
+        notificationSent: emailRes.sent,
+        email: world.email,
+        authorName: world.authorName,
+        planetName: world.planetName,
+      });
+
+      results.push({
+        rowNumber: world.rowNumber,
+        registrationId: world.registrationId,
+        planetName: world.planetName,
+        status: 'Klaar',
+        photosGenerated: photoUrls.length,
+        videoUrl,
+        videoModelUsed,
+        notificationSent: emailRes.sent,
+      });
+    } catch (worldErr: any) {
+      await updateWorldGenerationResultInMasterSheet(world.rowNumber, {
+        status: `Fout: ${String(worldErr?.message || 'Generation error').slice(0, 80)}`,
+        email: world.email,
+        authorName: world.authorName,
+        planetName: world.planetName,
+      }).catch(() => {});
+
+      results.push({
+        rowNumber: world.rowNumber,
+        registrationId: world.registrationId,
+        planetName: world.planetName,
+        status: 'Fout',
+        error: worldErr?.message || 'Generation failed',
+      });
+    }
+  }
+
+  return {
+    success: true,
+    dryRun,
+    processed: results.length,
+    results,
+    message: dryRun
+      ? `Dry-run validated ${results.length} queued world(s) without calling fal.ai.`
+      : `Processed ${results.length} queued world(s) via Nano Banana 2.1 + Seedance 2.5 (16:9).`,
+  };
+}

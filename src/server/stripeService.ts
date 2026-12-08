@@ -9,7 +9,11 @@ import {
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { dispatchGelatoOrder } from './gelatoService';
 // @ts-ignore
-import { appendOrderShippingToGoogleSheets } from '../../api/nfc/_googleSheetsSync.js';
+import {
+  appendOrderShippingToGoogleSheets,
+  upsertAccountingSaleToMasterSheet,
+  upsertWallpaperPackToMasterSheet,
+} from '../../api/nfc/_googleSheetsSync.js';
 
 dotenv.config();
 
@@ -293,6 +297,9 @@ export async function createStripeCheckoutSession(params: {
     mode: isSubscription ? 'subscription' : 'payment',
     line_items: lineItems,
     customer_email: sanitizedEmail,
+    automatic_tax: { enabled: true },
+    tax_id_collection: { enabled: true },
+    ...(!isSubscription ? { invoice_creation: { enabled: true } } : {}),
     metadata: {
       wave: 'Wave 2',
       product: productId,
@@ -334,6 +341,7 @@ export async function createStripeCheckoutSession(params: {
       });
       if (existingCustomers.data && existingCustomers.data.length > 0) {
         sessionConfig.customer = existingCustomers.data[0].id;
+        sessionConfig.customer_update = { address: 'auto', name: 'auto' };
         delete sessionConfig.customer_email;
       }
     } catch (custErr) {
@@ -419,30 +427,12 @@ export async function processCompletedCheckout(session: Stripe.Checkout.Session)
     const fullStreet = [line1, line2].filter(Boolean).join(', ') || '-';
     const city = shipDetails?.address?.city || custDetails?.address?.city || session.metadata?.shipping_city || '-';
     const postalCode = shipDetails?.address?.postal_code || custDetails?.address?.postal_code || session.metadata?.shipping_postal || '-';
-    const country = shipDetails?.address?.country || custDetails?.address?.country || '-';
+    const country = shipDetails?.address?.country || custDetails?.address?.country || 'BE';
     const piRef = typeof session.payment_intent === 'string' ? session.payment_intent : (session.payment_intent as any)?.id || session.id;
-
-    const orderRowData = {
-      orderDate: new Date().toISOString().split('T')[0],
-      orderId: piRef || session.id,
-      customerName: name || 'Collector',
-      email,
-      productType: productTypeLabel,
-      quantity: '1',
-      streetAddress: fullStreet,
-      city,
-      postalCode,
-      country,
-      paymentStatus: 'Paid',
-      fulfillmentStatus: 'Unfulfilled',
-      notes: `Stripe Ref: ${session.id}`,
-    };
-
-    appendOrderShippingToGoogleSheets(orderRowData).catch((sheetErr: any) => {
-      console.warn('[StripeService] Shipping sheet sync background warning:', sheetErr);
-    });
-
-    // Direct Gelato POD Dispatch for physical items (Comic Books or physical Membership bundles)
+    const invoiceRef = typeof (session as any).invoice === 'string' ? (session as any).invoice : (session as any).invoice?.id || '';
+    const isPhysicalComic = isPhysicalComicOrderProduct(productId, newOrder.productTitle);
+    const isBook = isPhysicalComic || rawProdId === 'comic' || rawProdId === 'comic-physical';
+    const isWallpaperPurchase = rawProdId.includes('wallpaper') || String(newOrder.productTitle || '').toLowerCase().includes('wallpaper');
     const isPhysicalItem =
       rawProdId === 'comic' ||
       rawProdId === 'comic-physical' ||
@@ -450,25 +440,94 @@ export async function processCompletedCheckout(session: Stripe.Checkout.Session)
       Boolean((session as any).shipping_details) ||
       Boolean((session as any).shipping_cost);
 
+    // Fetch exact Stripe processing fee if PaymentIntent is live in Stripe
+    let actualStripeFeeEur: number | undefined;
+    if (piRef && piRef.startsWith('pi_') && process.env.STRIPE_SECRET_KEY) {
+      try {
+        const stripe = getStripe();
+        const pi = await stripe.paymentIntents.retrieve(piRef, {
+          expand: ['latest_charge.balance_transaction'],
+        });
+        const bt = (pi.latest_charge as any)?.balance_transaction;
+        if (bt && typeof bt.fee === 'number') {
+          actualStripeFeeEur = Number((bt.fee / 100).toFixed(2));
+        }
+      } catch {
+        // Fallback to EU standard estimate inside upsertAccountingSaleToMasterSheet
+      }
+    }
+
+    // Direct Gelato POD Dispatch for physical items (Comic Books or physical Membership bundles)
+    let gelatoDispatched = false;
     if (isPhysicalItem) {
-      dispatchGelatoOrder({
-        orderReferenceId: piRef || session.id,
-        email,
-        customerName: name || 'Collector',
-        addressLine1: line1 || '-',
-        addressLine2: line2 || '',
-        city,
-        postalCode,
-        country,
-        phone: custDetails?.phone || '',
-        productType: productTypeLabel,
-        quantity: 1,
-      }).catch((gelatoErr: any) => {
+      try {
+        const gRes = await dispatchGelatoOrder({
+          orderReferenceId: piRef || session.id,
+          email,
+          customerName: name || 'Collector',
+          addressLine1: line1 || '-',
+          addressLine2: line2 || '',
+          city,
+          postalCode,
+          country,
+          phone: custDetails?.phone || '',
+          productType: productTypeLabel,
+          quantity: 1,
+        });
+        gelatoDispatched = Boolean(gRes?.success);
+      } catch (gelatoErr: any) {
         console.warn('[StripeService] Gelato POD dispatch notice:', gelatoErr);
-      });
+      }
+    }
+
+    // Sync exclusively to Centrale Master Sheet -> 03_Boekhouding_Verkopen (+ 05_Alle_Contacten_Master)
+    const vatRate = isBook ? 0.09 : 0.21;
+    const podCostEur = isPhysicalItem
+      ? Number(Number(process.env.GELATO_DEFAULT_UNIT_COST_EUR || 6.5).toFixed(2))
+      : 0;
+    const refCombined = invoiceRef ? `${piRef} / ${invoiceRef}` : piRef || session.id;
+
+    await upsertAccountingSaleToMasterSheet({
+      orderId: session.id,
+      date: newOrder.date,
+      customerName: name || 'Collector',
+      email,
+      country,
+      sku: rawProdId,
+      productTitle: newOrder.productTitle || productTypeLabel,
+      isBook,
+      quantity: 1,
+      grossAmountEur: newOrder.amount,
+      vatRate,
+      stripeFeeEur: actualStripeFeeEur,
+      podCostEur,
+      paymentMethod: newOrder.paymentMethod || 'Stripe',
+      paymentIntentId: refCombined,
+      fulfillmentStatus: isPhysicalItem
+        ? gelatoDispatched
+          ? 'Betaald / Gelato Verzonden'
+          : 'Betaald / Fysiek In Behandeling'
+        : 'Betaald / Digitaal',
+      qrActivation: isPhysicalComic ? 'JA — Comic QR Unlocked' : 'NEE',
+    }).catch((sheetErr: any) => {
+      console.warn('[StripeService] Master Sheet bookkeeping sync warning:', sheetErr);
+    });
+
+    // If a paid Wallpaper Pack was purchased, log in 02_Wallpaper_Packs for automatic Resend dispatch
+    if (isWallpaperPurchase) {
+      await upsertWallpaperPackToMasterSheet({
+        requestId: `WP-${session.id.slice(-8).toUpperCase()}`,
+        timestamp: newOrder.date,
+        customerName: name || 'Collector',
+        email,
+        requestType: 'Aankoop',
+        packName: newOrder.productTitle || 'Äkinoya Official Wallpaper Pack',
+        dispatchStatus: 'Te versturen',
+        campaignRef: `Stripe Order ${session.id}`,
+      }).catch(() => {});
     }
   } catch (sheetSyncErr) {
-    console.warn('[StripeService] Error constructing shipping sheet payload:', sheetSyncErr);
+    console.warn('[StripeService] Error constructing bookkeeping sheet payload:', sheetSyncErr);
   }
 
   // Record verified physical Bingäa comic purchase for exclusive QR Synthesis Gate unlock
@@ -589,5 +648,93 @@ export async function processSubscriptionInvoice(invoice: Stripe.Invoice): Promi
     console.warn('[StripeService] Invoice renewal profile update notice:', uErr);
   }
 
+  // Sync invoice payment to Centrale Master Sheet -> 03_Boekhouding_Verkopen (21% BTW for Membership)
+  try {
+    const invoiceNum = (invoice as any).number || invoiceId;
+    const piId =
+      typeof (invoice as any).payment_intent === 'string'
+        ? (invoice as any).payment_intent
+        : (invoice as any).payment_intent?.id || invoiceNum;
+    const country = invoice.customer_address?.country || 'BE';
+    await upsertAccountingSaleToMasterSheet({
+      orderId: invoiceId,
+      date: renewalOrder.date,
+      customerName: name,
+      email,
+      country,
+      sku: 'membership',
+      productTitle: renewalOrder.productTitle,
+      isBook: false,
+      category: 'Membership',
+      quantity: 1,
+      grossAmountEur: renewalOrder.amount,
+      vatRate: 0.21,
+      podCostEur: 0,
+      paymentMethod: 'Stripe Subscription / SEPA',
+      paymentIntentId: `${piId} / ${invoiceNum}`,
+      fulfillmentStatus: 'Betaald / Verlengd',
+      qrActivation: 'NEE',
+    });
+  } catch (sheetErr) {
+    console.warn('[StripeService] Invoice bookkeeping sync warning:', sheetErr);
+  }
+
   return renewalOrder;
+}
+
+/**
+ * Handles `charge.refunded` Stripe webhook events and records negative refund rows
+ * in `03_Boekhouding_Verkopen` so Row 501 financial totals remain accurate.
+ */
+export async function processChargeRefund(charge: Stripe.Charge): Promise<{
+  refundId: string;
+  amountRefundedEur: number;
+  sheetSynced: boolean;
+}> {
+  const chargeId = charge.id || `ch_${Date.now()}`;
+  const refundOrderId = `REFUND-${chargeId}`;
+  const amountRefundedEur = Number(((charge.amount_refunded || charge.amount || 0) / 100).toFixed(2));
+  const email =
+    charge.billing_details?.email ||
+    (charge as any).receipt_email ||
+    charge.metadata?.customer_email ||
+    'unknown@sillowmill.com';
+  const name = charge.billing_details?.name || charge.metadata?.customer_name || 'Customer';
+  const country = charge.billing_details?.address?.country || 'BE';
+  const prod = String(charge.metadata?.product || charge.description || '').toLowerCase();
+  const isBook = prod.includes('comic') || prod.includes('bingaa') || prod.includes('book');
+  const piId =
+    typeof charge.payment_intent === 'string'
+      ? charge.payment_intent
+      : (charge.payment_intent as any)?.id || chargeId;
+
+  const syncRes = await upsertAccountingSaleToMasterSheet({
+    orderId: refundOrderId,
+    date: new Date().toISOString(),
+    customerName: name,
+    email,
+    country,
+    sku: isBook ? 'SM-BINGAA-REFUND' : 'SM-DIGITAL-REFUND',
+    productTitle: `Terugbetaling — ${charge.description || charge.metadata?.product_title || 'Sillow Mill Order'}`,
+    isBook,
+    category: 'Terugbetaling',
+    quantity: -1,
+    grossAmountEur: -Math.abs(amountRefundedEur),
+    vatRate: isBook ? 0.09 : 0.21,
+    stripeFeeEur: 0,
+    podCostEur: 0,
+    paymentMethod: charge.payment_method_details?.type || 'Stripe Refund',
+    paymentIntentId: piId,
+    fulfillmentStatus: 'Terugbetaald',
+    qrActivation: 'NEE',
+  }).catch((err: any) => {
+    console.warn('[StripeService] Refund bookkeeping sync warning:', err);
+    return { success: false };
+  });
+
+  return {
+    refundId: refundOrderId,
+    amountRefundedEur,
+    sheetSynced: Boolean(syncRes?.success),
+  };
 }

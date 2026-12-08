@@ -834,17 +834,17 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                     <span>✓ WORLD VERIFIED &amp; QUEUED</span>
                   </span>
                   <span className="text-[10px] font-mono text-cyan-300">
-                    UPDATED EVERY MONDAY MORNING
+                    OFFICIAL RELEASE · JAN 9, 2027
                   </span>
                   <span className="text-[10px] font-mono text-emerald-300">
-                    VISUALIZER CO-CREATION LOCKED
+                    VAULT SECURED · EMAIL NOTIFICATION
                   </span>
                 </div>
                 <h4 className="text-base sm:text-lg font-display font-black text-white">
-                  World Verified &amp; Queued for Deployment
+                  World Safely Stored in Your Vault
                 </h4>
                 <p className="text-xs sm:text-sm text-amber-100/90 font-sans leading-relaxed font-medium max-w-2xl">
-                  Your planetary specs and visualizer feature slot are locked. Your world will be processed and deployed to the live Galaxy Navigator during the upcoming Monday morning cluster update.
+                  Your world is safely stored in your Vault. We will notify you by email as soon as your world is ready. Generation begins after the official release on January 9, 2027.
                 </p>
               </div>
             </div>

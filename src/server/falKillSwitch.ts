@@ -16,7 +16,11 @@
  * Read-only CDN asset hosts (e.g. `*.fal.media`, already-generated files) are NOT blocked.
  */
 
-export const PRELAUNCH_MESSAGE = 'Your world is synthesized and bound to your account! Your planetary specs are safely stored in your Vault and queued for the upcoming Monday morning Galaxy Navigator cluster update.';
+export const PRELAUNCH_MESSAGE =
+  'Your world is safely stored in your Vault. We will notify you by email as soon as your world is ready.';
+
+export const ONE_WORLD_PER_ACCOUNT_MESSAGE =
+  'You have already created a world with this account. Only one world per account is allowed.';
 
 export const isFalGenerationBlocked = (): boolean => {
   const flag = String(process.env.FAL_GENERATION_ENABLED || '').trim().toLowerCase();

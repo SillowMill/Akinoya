@@ -58,7 +58,7 @@ export const WorldReleaseStatusBanner: React.FC<WorldReleaseStatusBannerProps> =
               </span>
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-cyan-950/80 border border-cyan-400/50 text-[10px] sm:text-[10.5px] font-mono font-bold tracking-wider uppercase text-cyan-200">
                 <Calendar className="w-3 h-3 text-cyan-400" />
-                <span>UPDATED EVERY MONDAY MORNING</span>
+                <span>RELEASE · JAN 9, 2027</span>
               </span>
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-950/80 border border-emerald-400/40 text-[10px] sm:text-[10.5px] font-mono font-bold tracking-wider uppercase text-emerald-300">
                 <ShieldCheck className="w-3 h-3 text-emerald-400" />
@@ -68,14 +68,14 @@ export const WorldReleaseStatusBanner: React.FC<WorldReleaseStatusBannerProps> =
 
             <h3 className="text-sm sm:text-base font-display font-black text-white tracking-wide">
               {hasPass
-                ? 'World Verified & Queued for Deployment'
+                ? 'World Stored in Your Vault'
                 : 'Catch your comic to create your world'}
             </h3>
 
             <p className="text-[11.5px] sm:text-xs text-amber-100/90 font-sans leading-relaxed max-w-2xl font-medium">
               {hasPass
-                ? 'Your planetary specs are locked and bound to your account. Your world will be processed and deployed to the live Galaxy Navigator during the upcoming Monday morning cluster update.'
-                : 'Planet creation is exclusively unlocked with the physical Bingäa comic — not sold separately. Get access to your world via the QR code on the last page of your physical comic once delivered.'}
+                ? 'Your world is safely stored in your Vault. We will notify you by email as soon as your world is ready. World generation and email notifications begin after the official release on January 9, 2027.'
+                : 'Planet creation is unlocked via Early Access (until January 9, 2027) or with the physical Bingäa comic. Your world is safely stored in your Vault. We will notify you by email as soon as your world is ready.'}
             </p>
           </div>
         </div>
@@ -84,7 +84,7 @@ export const WorldReleaseStatusBanner: React.FC<WorldReleaseStatusBannerProps> =
           {hasPass ? (
             <div className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-950/80 border border-emerald-400/60 text-emerald-300 font-mono text-xs font-bold shadow-[0_0_15px_rgba(16,185,129,0.3)]">
               <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-              <span>Queued for Monday Batch ✓</span>
+              <span>Stored in Vault · Email Ready ✓</span>
             </div>
           ) : (
             <a

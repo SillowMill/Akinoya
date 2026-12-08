@@ -33,9 +33,14 @@ import {
   savePlanetSubmission,
   formatAkinoyaPlanetName,
 } from '../data/contest';
-import { validatePlanetName } from '../utils/profanityFilter';
+import { validatePlanetName, validateUserText } from '../utils/profanityFilter';
 import { PlanetSubmission, WizardAnswers } from '../types/contest';
-import { PRELAUNCH_GENERATION_LOCKED, PRELAUNCH_MESSAGE } from '../config/prelaunch';
+import {
+  PRELAUNCH_GENERATION_LOCKED,
+  PRELAUNCH_MESSAGE,
+  ONE_WORLD_PER_ACCOUNT_MESSAGE,
+  OFFICIAL_RELEASE_DATE_LABEL,
+} from '../config/prelaunch';
 import {
   isQrOpenEarlyAccessActive,
   QR_EARLY_ACCESS_CUTOFF_LABEL,
@@ -66,12 +71,25 @@ interface GateVerificationResult {
   } | null;
 }
 
+const CUSTOM_BIOME_ID = 'choose-your-own';
+
 const BIOME_PRESETS = [
-  { id: 'bioluminescent-forest', label: 'Bioluminescent Crystal Forest', vibe: 'Luminous emerald & cyan flora under ionized nebulae' },
-  { id: 'obsidian-archipelago', label: 'Obsidian Tidal Archipelago', vibe: 'Reflective volcanic glass islands and cobalt tides' },
-  { id: 'floating-sanctuary', label: 'Inverted Gravity Sky Sanctuary', vibe: 'Drifting quartz plateaus suspended in auroral mist' },
-  { id: 'amber-dunes', label: 'Amber Singularity Desert', vibe: 'Incandescent dune seas & harmonic obsidian monoliths' },
+  { id: 'bioluminescent-forest', label: '🍄 Bioluminescent Crystal Forest', vibe: 'Luminous emerald & cyan flora under ionized nebulae' },
+  { id: 'obsidian-archipelago', label: '🌊 Obsidian Tidal Archipelago', vibe: 'Reflective volcanic glass islands and cobalt tides' },
+  { id: 'floating-sanctuary', label: '🪐 Inverted Gravity Sky Sanctuary', vibe: 'Drifting quartz plateaus suspended in auroral mist' },
+  { id: 'amber-dunes', label: '🏜️ Amber Singularity Desert', vibe: 'Incandescent dune seas & harmonic obsidian monoliths' },
+  { id: CUSTOM_BIOME_ID, label: '✨ Choose Your Own', vibe: 'Describe your own planetary biome or atmosphere in your own words' },
 ];
+
+function navigateDirectlyToMyAssets(): void {
+  try {
+    localStorage.setItem('akinoya_public_unlocked', 'true');
+    sessionStorage.setItem('akinoya_public_unlocked', 'true');
+    sessionStorage.removeItem('akinoya_portal_pass_subview');
+    sessionStorage.setItem('akinoya_portal_active_tab', 'assets');
+  } catch {}
+  window.location.href = '/#assets';
+}
 
 function computeSectorCoords(seed: string): string {
   const s = (seed || 'AKINOYA').trim().toUpperCase();
@@ -296,6 +314,7 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
   // Planet Creator state (State A — Unlocked)
   const [planetNameDraft, setPlanetNameDraft] = useState('');
   const [selectedBiomeId, setSelectedBiomeId] = useState(BIOME_PRESETS[0].id);
+  const [customBiomeDraft, setCustomBiomeDraft] = useState('');
   const [creatorError, setCreatorError] = useState<string | null>(null);
   const [isMillChatOpen, setIsMillChatOpen] = useState(false);
   const [isBindingPlanet, setIsBindingPlanet] = useState(false);
@@ -515,6 +534,13 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
     if (e) e.preventDefault();
     setCreatorError(null);
 
+    const isPreviewMode = isAdminAccount && adminOverride === 'verified';
+    if (!isPreviewMode && verification?.planet_claimed) {
+      setCreatorError(ONE_WORLD_PER_ACCOUNT_MESSAGE);
+      soundManager.playError();
+      return;
+    }
+
     const trimmedName = planetNameDraft.trim();
     if (trimmedName) {
       const validation = validatePlanetName(trimmedName);
@@ -523,25 +549,42 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
         soundManager.playError();
         return;
       }
-      try {
-        const handoverPayload = JSON.stringify({
-          planetName: trimmedName,
-          biome: selectedBiome.label,
-          coordinates: computeSectorCoords(trimmedName),
-          email: activeEmail || '',
-        });
-        sessionStorage.setItem('akinoya_mill_handover', handoverPayload);
-        sessionStorage.setItem('akinoya_worldbuild_handover', handoverPayload);
-      } catch {
-        // Safe fallback
+    }
+
+    const isCustomBiome = selectedBiomeId === CUSTOM_BIOME_ID;
+    const trimmedCustomBiome = customBiomeDraft.trim();
+    if (isCustomBiome) {
+      const customBiomeValidation = validateUserText(
+        trimmedCustomBiome,
+        'your custom planetary biome',
+        { required: true, minLength: 3, maxLength: 160 }
+      );
+      if (!customBiomeValidation.isValid) {
+        setCreatorError(
+          customBiomeValidation.error ||
+            'Please describe your own planetary biome or atmosphere respectfully.'
+        );
+        soundManager.playError();
+        return;
       }
-    } else {
-      try {
-        sessionStorage.removeItem('akinoya_mill_handover');
-        sessionStorage.removeItem('akinoya_worldbuild_handover');
-      } catch {
-        // Safe fallback
-      }
+    }
+
+    const effectiveBiomeLabel = isCustomBiome
+      ? `${selectedBiome.label}: ${trimmedCustomBiome}`
+      : selectedBiome.label;
+
+    try {
+      const handoverPayload = JSON.stringify({
+        planetName: trimmedName,
+        biome: effectiveBiomeLabel,
+        customBiome: isCustomBiome ? trimmedCustomBiome : '',
+        coordinates: computeSectorCoords(trimmedName || activeEmail || 'AKINOYA'),
+        email: activeEmail || '',
+      });
+      sessionStorage.setItem('akinoya_mill_handover', handoverPayload);
+      sessionStorage.setItem('akinoya_worldbuild_handover', handoverPayload);
+    } catch {
+      // Safe fallback
     }
 
     soundManager.playTone(660, 0.08);
@@ -554,6 +597,15 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
     setIsBindingPlanet(true);
     setCreatorError(null);
 
+    const isCustomBiome = selectedBiomeId === CUSTOM_BIOME_ID;
+    const trimmedCustomBiome = (answers.customBiome || customBiomeDraft || '').trim();
+    const effectiveBiomeLabel =
+      answers.biome && answers.biome.trim()
+        ? answers.biome.trim()
+        : isCustomBiome && trimmedCustomBiome
+        ? `${selectedBiome.label}: ${trimmedCustomBiome}`
+        : selectedBiome.label;
+
     const formattedName =
       formatAkinoyaPlanetName(answers.planetName || planetNameDraft, false) ||
       answers.planetName ||
@@ -562,7 +614,8 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
     const normalizedAnswers: WizardAnswers = {
       ...answers,
       planetName: formattedName,
-      biome: answers.biome || selectedBiome.label,
+      biome: effectiveBiomeLabel,
+      customBiome: trimmedCustomBiome || undefined,
     };
 
     const lore = generatePlanetLore(normalizedAnswers, userDisplayName);
@@ -576,9 +629,14 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
       authorEmail: activeEmail || undefined,
       authorAvatarGradient: 'from-cyan-400 via-blue-500 to-indigo-600',
       planetName: formattedName,
+      biome: effectiveBiomeLabel,
+      customBiome: trimmedCustomBiome || undefined,
       sectorId: computeSectorCoords(formattedName),
-      atmosphere: normalizedAnswers.atmosphere || normalizedAnswers.naturalEnvironment || selectedBiome.vibe,
-      flora: normalizedAnswers.flora || normalizedAnswers.creativeExpression || selectedBiome.label,
+      atmosphere:
+        normalizedAnswers.atmosphere ||
+        normalizedAnswers.naturalEnvironment ||
+        (isCustomBiome && trimmedCustomBiome ? trimmedCustomBiome : selectedBiome.vibe),
+      flora: normalizedAnswers.flora || normalizedAnswers.creativeExpression || effectiveBiomeLabel,
       fauna: normalizedAnswers.fauna || normalizedAnswers.admiredCreature || 'Bioluminescent Celestial Fauna',
       sonicVibe: normalizedAnswers.sonicVibe || '432Hz Deep Space Harmonic Resonance',
       visualAesthetic: normalizedAnswers.visualAesthetic || 'Äkinoya 8K Master Photorealistic',
@@ -623,7 +681,7 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
             newDossier.renders.hero = genJson.imageUrl;
           }
         } catch {
-          // Safe fallback: dossier queued for Monday batch rendering
+          // Safe fallback: dossier queued for post-launch generation & email notification
         }
       }
 
@@ -655,7 +713,23 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
       const claimJson = await claimRes.json().catch(() => null);
 
       if (!claimRes.ok && !isPreviewMode) {
-        setCreatorError(claimJson?.error || 'Unable to verify and bind planet slot.');
+        const errMessage =
+          claimRes.status === 409
+            ? claimJson?.error || ONE_WORLD_PER_ACCOUNT_MESSAGE
+            : claimJson?.error || 'Unable to verify and bind planet slot.';
+        setCreatorError(errMessage);
+        if (claimRes.status === 409) {
+          setVerification((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  planet_claimed: true,
+                  can_create_planet: false,
+                  existing_planet: claimJson?.existing_planet || prev.existing_planet,
+                }
+              : prev
+          );
+        }
         soundManager.playError();
         setIsBindingPlanet(false);
         return;
@@ -1397,36 +1471,31 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                   Your Planet Is Bound to Your Account
                 </h1>
                 <p className="text-sm sm:text-base text-white/75 font-sans leading-relaxed max-w-lg mx-auto">
-                  {verification?.has_verified_comic_purchase ? (
-                    <>Your physical <em>Bingäa</em> comic planet slot has already been claimed</>
-                  ) : (
-                    <>Your free Early-Access planet slot has already been claimed</>
-                  )}
+                  {ONE_WORLD_PER_ACCOUNT_MESSAGE}
                   {verification?.existing_planet?.planetName ? (
                     <>
-                      {' '}for <strong className="text-cyan-300">{verification.existing_planet.planetName}</strong>
+                      {' '}Your registered world is{' '}
+                      <strong className="text-cyan-300">{verification.existing_planet.planetName}</strong>.
                     </>
-                  ) : null}
-                  . Your planetary archive and dossier are permanently linked to your Sillow Mill profile.
+                  ) : null}{' '}
+                  {PRELAUNCH_MESSAGE}
+                </p>
+                <p className="text-xs font-mono text-amber-200/80 max-w-lg mx-auto">
+                  World generation and email notifications begin after the official release on {OFFICIAL_RELEASE_DATE_LABEL}.
                 </p>
               </div>
 
               <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
                 <a
-                  href="/#my-world"
+                  href="/#assets"
                   onClick={(e) => {
                     e.preventDefault();
-                    try {
-                      localStorage.setItem('akinoya_public_unlocked', 'true');
-                      sessionStorage.setItem('akinoya_public_unlocked', 'true');
-                      sessionStorage.setItem('akinoya_portal_active_tab', 'my-world');
-                    } catch {}
-                    window.location.href = '/#my-world';
+                    navigateDirectlyToMyAssets();
                   }}
                   className="w-full sm:w-auto min-h-[48px] px-6 py-3 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-black font-mono font-extrabold text-xs sm:text-sm uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-transform duration-150 active:scale-[0.98]"
                 >
                   <Globe2 className="w-4 h-4 shrink-0" />
-                  <span>View My World &amp; Assets</span>
+                  <span>Open My World &amp; Vault</span>
                   <ArrowRight className="w-4 h-4 shrink-0" />
                 </a>
               </div>
@@ -1477,8 +1546,13 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                       {mintedDossier.planetName}
                     </h1>
                     <p className="text-xs sm:text-sm font-mono text-white/60">
-                      Architect: {mintedDossier.authorName} · Queued for Monday Morning Galaxy Navigator Update
+                      Architect: {mintedDossier.authorName} · Generation &amp; email notification after {OFFICIAL_RELEASE_DATE_LABEL}
                     </p>
+                    {mintedDossier.biome && (
+                      <p className="text-xs font-mono text-cyan-300/90">
+                        Primary Biome: {mintedDossier.biome}
+                      </p>
+                    )}
                   </div>
 
                   <div className="p-4 sm:p-5 rounded-2xl bg-black/50 border border-white/10 space-y-2 text-left">
@@ -1492,15 +1566,10 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
 
                   <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
                     <a
-                      href="/#my-world"
+                      href="/#assets"
                       onClick={(e) => {
                         e.preventDefault();
-                        try {
-                          localStorage.setItem('akinoya_public_unlocked', 'true');
-                          sessionStorage.setItem('akinoya_public_unlocked', 'true');
-                          sessionStorage.setItem('akinoya_portal_active_tab', 'my-world');
-                        } catch {}
-                        window.location.href = '/#my-world';
+                        navigateDirectlyToMyAssets();
                       }}
                       className="flex-1 min-h-[48px] px-6 py-3 rounded-xl bg-gradient-to-r from-cyan-400 to-sky-400 hover:from-cyan-300 hover:to-sky-300 text-black font-mono font-extrabold text-xs sm:text-sm uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-transform duration-150 active:scale-[0.98]"
                     >
@@ -1601,7 +1670,7 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                         />
                       </div>
 
-                      <div className="space-y-1.5">
+                      <div className="space-y-2">
                         <label
                           htmlFor="qr-planet-biome"
                           className="text-xs font-mono uppercase tracking-wider text-white/75 block"
@@ -1611,7 +1680,10 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                         <select
                           id="qr-planet-biome"
                           value={selectedBiomeId}
-                          onChange={(e) => setSelectedBiomeId(e.target.value)}
+                          onChange={(e) => {
+                            setSelectedBiomeId(e.target.value);
+                            if (creatorError) setCreatorError(null);
+                          }}
                           className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-black/60 border border-white/15 focus:border-cyan-400 text-white text-base font-sans focus:outline-none cursor-pointer"
                         >
                           {BIOME_PRESETS.map((b) => (
@@ -1621,6 +1693,29 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                           ))}
                         </select>
                         <p className="text-xs text-white/55 font-sans">{selectedBiome.vibe}</p>
+
+                        {selectedBiomeId === CUSTOM_BIOME_ID && (
+                          <div className="pt-1 space-y-1.5">
+                            <label
+                              htmlFor="qr-custom-biome"
+                              className="text-[11px] font-mono uppercase tracking-wider text-cyan-300/90 block"
+                            >
+                              Describe your own planetary biome or atmosphere
+                            </label>
+                            <input
+                              id="qr-custom-biome"
+                              type="text"
+                              value={customBiomeDraft}
+                              onChange={(e) => {
+                                setCustomBiomeDraft(e.target.value);
+                                if (creatorError) setCreatorError(null);
+                              }}
+                              maxLength={160}
+                              placeholder="Describe your own planetary biome or atmosphere (e.g. Crystalline aurora glaciers over singing magma canyons...)"
+                              className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-cyan-950/35 border border-cyan-400/45 focus:border-cyan-300 text-white text-sm sm:text-base font-sans placeholder:text-white/40 focus:outline-none shadow-[0_0_20px_rgba(34,211,238,0.12)]"
+                            />
+                          </div>
+                        )}
                       </div>
 
                       <div className="p-3.5 rounded-xl bg-black/45 border border-white/10 flex items-center justify-between gap-2 text-xs font-mono">
@@ -1659,9 +1754,11 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                         )}
                       </button>
 
-                      <p className="text-[11px] font-mono text-white/50 text-center">
+                      <p className="text-[11px] font-mono text-white/55 text-center leading-relaxed">
                         Your synthesized planet will be bound permanently to{' '}
-                        <span className="text-cyan-300">{activeEmail || 'your account'}</span>.
+                        <span className="text-cyan-300">{activeEmail || 'your account'}</span> (1 world per account).
+                        Actual generation &amp; email notification begin after the official release on{' '}
+                        <span className="text-amber-300">{OFFICIAL_RELEASE_DATE_LABEL}</span>.
                       </p>
                     </form>
                   </div>
@@ -1677,6 +1774,7 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
         <PlanetGeneratorChat
           userDisplayName={userDisplayName}
           isLocked={false}
+          skipAutoPrelaunchSync={true}
           onComplete={handleCreatorComplete}
           onClose={() => setIsMillChatOpen(false)}
         />
@@ -1754,6 +1852,9 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                 <p className="text-xs sm:text-sm text-white/80 font-sans leading-relaxed">
                   {PRELAUNCH_MESSAGE}
                 </p>
+                <p className="text-[11px] font-mono text-amber-200/80">
+                  World generation and email notification begin after the official release on {OFFICIAL_RELEASE_DATE_LABEL}.
+                </p>
 
                 <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
                   <button
@@ -1765,20 +1866,15 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                     <span>View My Planet Dossier</span>
                   </button>
                   <a
-                    href="/#my-world"
+                    href="/#assets"
                     onClick={(e) => {
                       e.preventDefault();
-                      try {
-                        localStorage.setItem('akinoya_public_unlocked', 'true');
-                        sessionStorage.setItem('akinoya_public_unlocked', 'true');
-                        sessionStorage.setItem('akinoya_portal_active_tab', 'my-world');
-                      } catch {}
-                      window.location.href = '/#my-world';
+                      navigateDirectlyToMyAssets();
                     }}
                     className="min-h-[48px] px-5 py-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-white font-mono font-bold text-xs uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-colors"
                   >
                     <Globe2 className="w-4 h-4 shrink-0" />
-                    <span>My World</span>
+                    <span>Open My World &amp; Vault</span>
                   </a>
                 </div>
               </div>

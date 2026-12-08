@@ -4,6 +4,7 @@ import {
   isFalGenerationBlocked,
   buildPrelaunchBlockedResponse,
   PRELAUNCH_MESSAGE,
+  ONE_WORLD_PER_ACCOUNT_MESSAGE,
 } from './falKillSwitch';
 import {
   isQrOpenEarlyAccessActive,
@@ -14,6 +15,7 @@ import {
   createComicCheckoutSession,
   processCompletedCheckout,
   processSubscriptionInvoice,
+  processChargeRefund,
   getInventoryStatus,
   loadOrders,
   verifyPhysicalComicPurchaseViaStripe,
@@ -36,6 +38,12 @@ import {
   appendWaitlistSubmissionToGoogleSheets,
   appendPrelaunchWorldSubmissionToGoogleSheets,
   updateMondayBatchDeploymentInSheets,
+  upsertWorldRegistrationToMasterSheet,
+  findWorldRegistrationByEmailInMasterSheet,
+  upsertWallpaperPackToMasterSheet,
+  updateWallpaperDispatchStatusInMasterSheet,
+  listPendingWallpapersFromMasterSheet,
+  CENTRALE_MASTER_SPREADSHEET_ID,
   WHITELIST_SPREADSHEET_ID,
 } from '../../api/nfc/_googleSheetsSync.js';
 import {
@@ -51,6 +59,7 @@ import {
   isValAiKeyConfigured,
   verifyFalApiConnection,
   loadFalLedger,
+  generateQueuedWorldsBatch,
 } from '../../api/_generatePlanet';
 import { checkVipTokenStatus, claimVipTokenForUser, resetAllVipTokens, isFounderEmail } from '../lib/vipTokens';
 import {
@@ -64,6 +73,7 @@ import {
   castSubmissionVote,
   getVotesSummary,
   saveSubmissionRecord,
+  findExistingSubmissionByAccount,
   getAllSubmissionRecords,
   deployMondayBatchRecords,
   resetTestAccountData,
@@ -71,7 +81,51 @@ import {
   isOwnerAdminEmail,
   markUserPlanetClaimed,
 } from './authVoteService';
+import { sendWallpaperPackEmail } from './resendEmailService';
+import { validatePlanetName, validateUserText } from '../utils/profanityFilter';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+
+function validateWorldPayloadProfanity(payload: any): { isValid: boolean; error?: string } {
+  const ha = payload?.humanAnswers || payload?.answers || {};
+  const planetName = String(payload?.planetName || payload?.worldName || ha?.planetName || '').trim();
+  if (planetName) {
+    const nameCheck = validatePlanetName(planetName);
+    if (!nameCheck.isValid) return nameCheck;
+  }
+
+  const fieldsToCheck: Array<[string, any]> = [
+    ['your planetary biome', payload?.customBiome || ha?.customBiome || payload?.biome || ha?.biome],
+    ['Question 1 (Inner Landscape)', payload?.q1 || ha?.naturalEnvironment || payload?.naturalEnvironment || payload?.atmosphere],
+    ['Question 2 (Elemental Drive)', payload?.q2 || ha?.creativeExpression || payload?.creativeExpression || payload?.flora],
+    ['Question 3 (Color Palette)', payload?.q3 || ha?.colorPalette || payload?.colorPalette || payload?.landmark],
+    ['Question 4 (Life & Fauna)', payload?.q4 || ha?.admiredCreature || payload?.admiredCreature || payload?.fauna],
+    ['Question 5 (Life Motto)', payload?.q5 || ha?.futurePromise || ha?.lifePhilosophy || payload?.futurePromise || payload?.lifePhilosophy],
+  ];
+
+  for (const [label, val] of fieldsToCheck) {
+    const str = String(val || '').trim();
+    if (!str) continue;
+    const res = validateUserText(str, label, { required: false, minLength: 0, maxLength: 1000 });
+    if (!res.isValid) return res;
+  }
+
+  return { isValid: true };
+}
+
+function isProtectedAdminRequest(req: Request): boolean {
+  const email = String(req.body?.email || req.query?.email || req.headers['x-admin-email'] || '').trim().toLowerCase();
+  const providedKey = String(
+    req.headers['x-admin-key'] ||
+      req.headers['x-cron-secret'] ||
+      req.body?.adminKey ||
+      req.query?.adminKey ||
+      ''
+  ).trim();
+  const configuredKey = String(process.env.ADMIN_KEY || process.env.CRON_SECRET || '').trim();
+  if (configuredKey && providedKey && providedKey === configuredKey) return true;
+  if (email && (isFounderEmail(email) || isOwnerAdminEmail(email))) return true;
+  return false;
+}
 
 export const apiApp = express();
 export const apiRouter = express.Router();
@@ -149,6 +203,24 @@ apiApp.post(
       } catch (err: any) {
         console.error('[API Webhook] Error processing subscription invoice payment:', err);
         res.status(500).json({ error: 'Failed to process invoice payment' });
+        return;
+      }
+    }
+
+    // ── Charge Refunded (Sync negative refund row to 03_Boekhouding_Verkopen) ──
+    if (event.type === 'charge.refunded') {
+      const charge = event.data.object;
+      try {
+        const refundRes = await processChargeRefund(charge);
+        res.status(200).json({
+          received: true,
+          type: 'charge.refunded',
+          ...refundRes,
+        });
+        return;
+      } catch (err: any) {
+        console.error('[API Webhook] Error processing charge refund:', err);
+        res.status(500).json({ error: 'Failed to process charge refund' });
         return;
       }
     }
@@ -602,8 +674,8 @@ apiRouter.all('/nfc/reset-all-passes', async (req: Request, res: Response): Prom
   }
 });
 
-// ─── 7. Whitelist Subscription (Automated Google Sheets Capture) ─────────────
-apiRouter.post('/whitelist/subscribe', async (req: Request, res: Response): Promise<void> => {
+// ─── 7. Wallpaper Pack & Whitelist Subscription (Centrale Master Sheet + Idempotent Resend) ──
+apiRouter.post(['/whitelist/subscribe', '/wallpaper/register'], async (req: Request, res: Response): Promise<void> => {
   const rawEmail = ((req.body?.email as string) || '').trim().toLowerCase();
   const isValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(rawEmail);
 
@@ -612,28 +684,114 @@ apiRouter.post('/whitelist/subscribe', async (req: Request, res: Response): Prom
     return;
   }
 
-  const source = ((req.body?.source as string) || 'Comic Preview Gate (Page 3 Lock)').trim();
-  const chapter = ((req.body?.chapter as string) || 'Bingäa Issue #1 — Chapter 2 Preview Gate').trim();
-  const notes = ((req.body?.notes as string) || 'Wave 2 Priority Notification & Early Access').trim();
+  const customerName = String(req.body?.name || req.body?.customerName || rawEmail.split('@')[0]).trim();
+  const source = ((req.body?.source as string) || 'Free Äkinoya Wallpaper Pack Early Access').trim();
+  const chapter = ((req.body?.chapter as string) || 'Äkinoya Official Wallpaper Pack (Mobile, Tablet & Desktop)').trim();
+  const notes = ((req.body?.notes as string) || 'Mobile 1290x2796 · Tablet 2048x1536 · Desktop 3840x2160 (4K)').trim();
+  const skipEmail = Boolean(req.body?.skipEmail);
 
-  console.log(`[WHITELIST] Subscribed: ${rawEmail} (${source})`);
-  const sheetSync = await appendWhitelistEmailToGoogleSheets({
-    email: rawEmail,
-    source,
-    chapter,
-    notes,
+  console.log(`[WALLPAPER/WHITELIST] Subscribed: ${rawEmail} (${source})`);
+  const sheetSync: any = await upsertWallpaperPackToMasterSheet({
     timestamp: new Date().toISOString(),
+    customerName,
+    email: rawEmail,
+    requestType: String(source).toLowerCase().includes('purchase') ? 'Aankoop' : 'Gratis Signup',
+    packName: chapter,
+    campaignRef: `${source}${notes ? ` · ${notes}` : ''}`,
+    dispatchStatus: 'Te versturen',
   }).catch((err: any) => ({ success: false, error: err?.message }));
+
+  // Idempotent Resend dispatch: never email the same row twice if already "Verzonden (...)"
+  let emailDispatch: any = { sent: false, skipped: false };
+  if (sheetSync?.alreadySent) {
+    emailDispatch = { sent: false, skipped: true, reason: 'ALREADY_SENT', status: sheetSync.status };
+  } else if (!skipEmail) {
+    const mailRes = await sendWallpaperPackEmail({
+      email: rawEmail,
+      customerName,
+      packName: chapter,
+      requestId: sheetSync?.requestId,
+    });
+    emailDispatch = mailRes;
+    if (sheetSync?.rowNumber) {
+      await updateWallpaperDispatchStatusInMasterSheet(sheetSync.rowNumber, {
+        status: mailRes.statusLabel,
+        mailerIntegration: mailRes.sent ? `Resend API (${mailRes.id || 'OK'})` : 'Resend API (Fout)',
+        email: rawEmail,
+        customerName,
+        packName: chapter,
+      }).catch(() => {});
+    }
+  }
 
   res.status(200).json({
     success: true,
     email: rawEmail,
     source,
     chapter,
-    spreadsheetId: WHITELIST_SPREADSHEET_ID,
+    spreadsheetId: CENTRALE_MASTER_SPREADSHEET_ID,
     sheetSync,
-    message: "You've been added to the Äkinoya Whitelist! You will receive priority notification for the next drop.",
+    emailDispatch,
+    message: emailDispatch?.sent
+      ? 'Your Wallpaper Pack registration is confirmed! Check your inbox for formats, resolutions, and Vault access.'
+      : "You've been added to the Äkinoya Wallpaper Pack list! Your access is stored in our Master Archive.",
   });
+});
+
+// ─── 7.5. Protected Admin/Cron Idempotent Wallpaper Pack Dispatcher ───────────
+apiRouter.post(['/admin/dispatch-wallpapers', '/cron/dispatch-wallpapers'], async (req: Request, res: Response): Promise<void> => {
+  try {
+    if (!isProtectedAdminRequest(req)) {
+      res.status(403).json({
+        success: false,
+        error: 'UNAUTHORIZED',
+        message: 'Admin key or founder credentials required to run wallpaper dispatch.',
+      });
+      return;
+    }
+
+    const limit = Math.max(1, Math.min(Number(req.body?.limit || req.query?.limit) || 25, 100));
+    const pending = await listPendingWallpapersFromMasterSheet(limit);
+    if (!pending.success) {
+      res.status(500).json({ success: false, error: pending.error || 'Failed to read 02_Wallpaper_Packs' });
+      return;
+    }
+
+    const dispatched: Array<Record<string, any>> = [];
+    for (const item of pending.items) {
+      const mailRes = await sendWallpaperPackEmail({
+        email: item.email,
+        customerName: item.customerName,
+        packName: item.packName,
+        requestId: item.requestId,
+      });
+
+      await updateWallpaperDispatchStatusInMasterSheet(item.rowNumber, {
+        status: mailRes.statusLabel,
+        mailerIntegration: mailRes.sent ? `Resend API (${mailRes.id || 'OK'})` : 'Resend API (Fout)',
+        email: item.email,
+        customerName: item.customerName,
+        packName: item.packName,
+      });
+
+      dispatched.push({
+        rowNumber: item.rowNumber,
+        requestId: item.requestId,
+        email: item.email,
+        sent: mailRes.sent,
+        status: mailRes.statusLabel,
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      spreadsheetId: CENTRALE_MASTER_SPREADSHEET_ID,
+      processed: dispatched.length,
+      dispatched,
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err?.message || 'Wallpaper batch dispatch failed' });
+  }
 });
 
 // ─── 8. Waitlist Planet Submission (Capture, Google Sheet Sync & January 9 Queue) ──
@@ -1346,19 +1504,65 @@ apiRouter.get(['/dossier/votes', '/votes'], async (req: Request, res: Response):
   }
 });
 
-// ─── 15. Server-Side Custom Dossier Submissions Persistence ──────────────────
+// ─── 15. Server-Side Custom Dossier Submissions Persistence (Strict 1-World + Profanity Guard) ──
 apiRouter.post(['/dossier/submission', '/submission'], async (req: Request, res: Response): Promise<void> => {
   try {
-    const sub = req.body;
-    const result = saveSubmissionRecord(sub);
+    const sub = req.body || {};
+    const profanityCheck = validateWorldPayloadProfanity(sub);
+    if (!profanityCheck.isValid) {
+      res.status(400).json({ success: false, code: 'PROFANITY_BLOCKED', error: profanityCheck.error });
+      return;
+    }
 
-    // Automated Pre-Launch Google Sheets Master Database Sync
-    appendPrelaunchWorldSubmissionToGoogleSheets(sub).catch((sheetErr) => {
-      console.warn('[API Dossier] Prelaunch sheet sync warning:', sheetErr);
+    const email = String(sub.authorEmail || sub.email || sub.humanAnswers?.email || '').trim().toLowerCase();
+    const userId = String(sub.userId || sub.user_id || '').trim();
+    const isAdminPreview = Boolean(sub.adminPreview && isOwnerAdminEmail(email));
+
+    if (!isAdminPreview && !sub.isPioneer) {
+      const existingLocal = findExistingSubmissionByAccount(userId, email);
+      if (existingLocal && existingLocal.id !== sub.id) {
+        res.status(409).json({
+          success: false,
+          code: 'PLANET_ALREADY_CLAIMED',
+          error: ONE_WORLD_PER_ACCOUNT_MESSAGE,
+          existing_planet: { id: existingLocal.id, planetName: existingLocal.planetName },
+        });
+        return;
+      }
+      if (email) {
+        const existingSheet = await findWorldRegistrationByEmailInMasterSheet(email).catch(() => null);
+        if (existingSheet && existingSheet.id !== sub.id) {
+          res.status(409).json({
+            success: false,
+            code: 'PLANET_ALREADY_CLAIMED',
+            error: ONE_WORLD_PER_ACCOUNT_MESSAGE,
+            existing_planet: existingSheet,
+          });
+          return;
+        }
+      }
+    }
+
+    const result = saveSubmissionRecord(sub);
+    if (result.conflict) {
+      res.status(409).json({
+        success: false,
+        code: 'PLANET_ALREADY_CLAIMED',
+        error: ONE_WORLD_PER_ACCOUNT_MESSAGE,
+        existing_planet: result.existing,
+      });
+      return;
+    }
+
+    // Exclusive Centrale Master Sheet Sync (01_Wereldregistraties + 05_Alle_Contacten_Master)
+    const sheetSync = await upsertWorldRegistrationToMasterSheet(sub).catch((sheetErr) => {
+      console.warn('[API Dossier] Master Sheet sync warning:', sheetErr);
+      return { success: false, error: sheetErr?.message };
     });
 
     res.status(result.success ? 200 : 400).json({
       ...result,
+      sheetSync,
       message: PRELAUNCH_MESSAGE,
     });
   } catch (err: any) {
@@ -1366,23 +1570,91 @@ apiRouter.post(['/dossier/submission', '/submission'], async (req: Request, res:
   }
 });
 
-// Dedicated Pre-Launch Worldbuilding Protocol & Lead Submissions endpoint
+// Dedicated Pre-Launch Worldbuilding Protocol & Lead Submissions endpoint (Strict 1-World + Profanity Guard)
 apiRouter.post(['/prelaunch/submission', '/worldbuilding/submission'], async (req: Request, res: Response): Promise<void> => {
   try {
     const record = req.body || {};
-    const result = await appendPrelaunchWorldSubmissionToGoogleSheets(record);
+    const profanityCheck = validateWorldPayloadProfanity(record);
+    if (!profanityCheck.isValid) {
+      res.status(400).json({ success: false, code: 'PROFANITY_BLOCKED', error: profanityCheck.error });
+      return;
+    }
+
+    const email = String(record.email || record.authorEmail || record.humanAnswers?.email || '').trim().toLowerCase();
+    const userId = String(record.userId || record.user_id || '').trim();
+    const candidateName = String(record.worldName || record.planetName || '').trim().toLowerCase();
+    const isAdminPreview = Boolean(record.adminPreview && isOwnerAdminEmail(email));
+
+    if (!isAdminPreview && (userId || email)) {
+      const existingLocal = findExistingSubmissionByAccount(userId, email);
+      if (
+        existingLocal &&
+        existingLocal.id !== record.id &&
+        String(existingLocal.planetName || '').trim().toLowerCase() !== candidateName
+      ) {
+        res.status(409).json({
+          success: false,
+          code: 'PLANET_ALREADY_CLAIMED',
+          error: ONE_WORLD_PER_ACCOUNT_MESSAGE,
+          existing_planet: { id: existingLocal.id, planetName: existingLocal.planetName },
+        });
+        return;
+      }
+      if (email) {
+        const existingSheet = await findWorldRegistrationByEmailInMasterSheet(email).catch(() => null);
+        if (
+          existingSheet &&
+          existingSheet.id !== record.id &&
+          String(existingSheet.planetName || '').trim().toLowerCase() !== candidateName
+        ) {
+          res.status(409).json({
+            success: false,
+            code: 'PLANET_ALREADY_CLAIMED',
+            error: ONE_WORLD_PER_ACCOUNT_MESSAGE,
+            existing_planet: existingSheet,
+          });
+          return;
+        }
+      }
+    }
+
+    const result = await upsertWorldRegistrationToMasterSheet(record);
     res.status(200).json({
       ...result,
       message: PRELAUNCH_MESSAGE,
     });
   } catch (err: any) {
     console.warn('[API Prelaunch Submission] Error:', err);
-    res.status(200).json({
-      success: true,
-      savedLocally: true,
+    res.status(500).json({
+      success: false,
       message: PRELAUNCH_MESSAGE,
       error: err?.message,
     });
+  }
+});
+
+// ─── 15.6. Protected Post-Launch 16:9 World Generation Batch Endpoint ─────────
+apiRouter.post('/admin/generate-queued-worlds', async (req: Request, res: Response): Promise<void> => {
+  try {
+    if (!isProtectedAdminRequest(req)) {
+      res.status(403).json({
+        success: false,
+        error: 'UNAUTHORIZED',
+        message: 'Admin key or founder credentials required to trigger queued world generation.',
+      });
+      return;
+    }
+
+    const maxWorlds = Math.max(1, Math.min(Number(req.body?.maxWorlds || req.query?.maxWorlds) || 3, 5));
+    const dryRun = Boolean(req.body?.dryRun || req.query?.dryRun === 'true');
+    const batchRes = await generateQueuedWorldsBatch({ maxWorlds, dryRun });
+    res.status(batchRes.prelaunchBlocked ? 200 : batchRes.success ? 200 : 500).json({
+      ...batchRes,
+      falGenerationEnabled: !isFalGenerationBlocked(),
+      maxWorldsCap: maxWorlds,
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err?.message || 'Queued world generation failed' });
   }
 });
 
@@ -1747,6 +2019,25 @@ async function resolveQrGateVerification(req: Request): Promise<{
     }
   }
 
+  // 5. Authoritative serverless-safe check against Centrale Master Sheet `01_Wereldregistraties`
+  if (!existingPlanet && email) {
+    try {
+      const sheetWorld = await findWorldRegistrationByEmailInMasterSheet(email);
+      if (sheetWorld) {
+        planetClaimed = true;
+        existingPlanet = {
+          id: sheetWorld.id,
+          planetName: sheetWorld.planetName || 'Your World',
+          createdAt: sheetWorld.createdAt,
+          status: sheetWorld.status || 'Wacht op generatie',
+        };
+        sources.push('centrale_master_sheet');
+      }
+    } catch {
+      // Safe fallback
+    }
+  }
+
   const isAdmin = Boolean(isOwnerAdminEmail(email) || roleFromProfile === 'CREATOR');
   const earlyAccessGranted = openEarlyAccessActive;
   const hasEntitlement = Boolean(hasVerifiedComicPurchase || earlyAccessGranted);
@@ -1824,9 +2115,7 @@ apiRouter.post('/qr-synthesis-gate/claim', async (req: Request, res: Response): 
         res.status(409).json({
           success: false,
           code: 'PLANET_ALREADY_CLAIMED',
-          error: isEarlyAccessClaim
-            ? 'Your free Early-Access planet slot has already been claimed and bound to your account.'
-            : 'Your physical comic planet slot has already been claimed and bound to your account.',
+          error: ONE_WORLD_PER_ACCOUNT_MESSAGE,
           existing_planet: status.existing_planet,
         });
         return;
@@ -1842,14 +2131,36 @@ apiRouter.post('/qr-synthesis-gate/claim', async (req: Request, res: Response): 
       return;
     }
 
+    // Backend profanity & content guard across planet name, custom biome, and all 5 Mill answers
+    const profanityCheck = validateWorldPayloadProfanity(submission);
+    if (!profanityCheck.isValid) {
+      res.status(400).json({
+        success: false,
+        code: 'PROFANITY_BLOCKED',
+        error: profanityCheck.error,
+      });
+      return;
+    }
+
     const saveRes = saveSubmissionRecord({
       ...submission,
+      adminPreview: isAdminPreview,
       userId: status.user_id || submission.userId,
       authorEmail: status.email || submission.authorEmail,
       isVerifiedQueued: true,
       comicOrderId: status.comic_order_id || undefined,
       claimSource: isEarlyAccessClaim ? 'qr_open_early_access' : 'verified_comic_purchase',
     });
+
+    if (saveRes.conflict && !isAdminPreview) {
+      res.status(409).json({
+        success: false,
+        code: 'PLANET_ALREADY_CLAIMED',
+        error: ONE_WORLD_PER_ACCOUNT_MESSAGE,
+        existing_planet: saveRes.existing,
+      });
+      return;
+    }
 
     if (!isAdminPreview && status.email) {
       markUserPlanetClaimed(status.email, submission.planetName, status.has_verified_comic_purchase);
@@ -1871,17 +2182,21 @@ apiRouter.post('/qr-synthesis-gate/claim', async (req: Request, res: Response): 
       }
     }
 
-    appendPrelaunchWorldSubmissionToGoogleSheets({
+    // Await Centrale Master Sheet sync so Vercel serverless completes the write reliably
+    const sheetSync = await upsertWorldRegistrationToMasterSheet({
       ...submission,
       email: status.email || submission.authorEmail,
       worldName: submission.planetName,
-      status: isAdminPreview
+      claimSource: isEarlyAccessClaim ? 'qr_open_early_access' : 'verified_comic_purchase',
+      comicOrderId: status.comic_order_id || undefined,
+      gate: isAdminPreview
         ? 'Admin Self-Test Preview · QR Gate'
         : isEarlyAccessClaim
-          ? 'QR Early-Access Free Claim (Pre-Jan 9, 2027) · QR Gate'
-          : 'Verified Physical Comic Owner · QR Gate',
+          ? 'QR Synthesis Gate · Early Access (Pre-Jan 9, 2027)'
+          : 'QR Synthesis Gate · Verified Physical Comic',
     }).catch((sheetErr) => {
-      console.warn('[API QR Gate Claim] Sheet sync notice:', sheetErr);
+      console.warn('[API QR Gate Claim] Master Sheet sync notice:', sheetErr);
+      return { success: false, error: sheetErr?.message };
     });
 
     res.status(200).json({
@@ -1890,7 +2205,8 @@ apiRouter.post('/qr-synthesis-gate/claim', async (req: Request, res: Response): 
       early_access_claim: isEarlyAccessClaim,
       admin_preview: isAdminPreview,
       submission: saveRes.submission || submission,
-      message: 'Your Planet will be generated soon. Your specs are bound to your account and queued for the Galaxy Navigator.',
+      sheetSync,
+      message: PRELAUNCH_MESSAGE,
     });
   } catch (err: any) {
     console.error('[API QR Gate Claim] Error:', err);

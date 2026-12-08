@@ -755,7 +755,7 @@ export const ContestLaunchpad: React.FC<ContestLaunchpadProps> = ({
 
     setGenerationProgress(100);
     setGenerationStageName('SYNTHESIS SEQUENCE COMPLETE');
-    setGenerationStageDetails('The Galaxy Navigator is updated every Monday morning with new custom sector batches. As part of our curated co-creation process with Mill, your world is safely stored in your Vault and queued for the upcoming Monday deployment.');
+    setGenerationStageDetails('Your world is safely stored in your Vault. We will notify you by email as soon as your world is ready.');
     setIsGeneratingRenders(false);
     soundManager.playUnlockChime();
   };
@@ -928,7 +928,7 @@ export const ContestLaunchpad: React.FC<ContestLaunchpadProps> = ({
 
       // 6. Update local state
       setActiveSubmission(previewDossier);
-      setSubmissionConfirmationNotice('The Galaxy Navigator is updated every Monday morning with new custom sector batches. As part of our curated co-creation process with Mill, your world is safely stored in your Vault and queued for the upcoming Monday deployment.');
+      setSubmissionConfirmationNotice('Your world is safely stored in your Vault. We will notify you by email as soon as your world is ready.');
       setPreviewDossier(null);
       setPendingAnswers(null);
       setAllSubmissions((prev) => [previewDossier, ...prev.filter((p) => p.id !== previewDossier.id)]);
@@ -1153,7 +1153,7 @@ export const ContestLaunchpad: React.FC<ContestLaunchpadProps> = ({
                       {activeSubmission?.planetName || 'Territory Synthesized'}
                     </div>
                     <p className="text-[11px] text-amber-200/90 font-sans leading-relaxed font-medium">
-                      The Galaxy Navigator is updated every Monday morning with new custom sector batches. As part of our curated co-creation process with Mill, your world is safely stored in your Vault and queued for the upcoming Monday deployment.
+                      Your world is safely stored in your Vault. We will notify you by email as soon as your world is ready. Generation begins after the official release on January 9, 2027.
                     </p>
                   </div>
 
@@ -1164,10 +1164,10 @@ export const ContestLaunchpad: React.FC<ContestLaunchpadProps> = ({
                         <div className="p-3.5 rounded-xl bg-[#1c1404]/90 border border-amber-400/60 space-y-1.5 shadow-[0_0_15px_rgba(245,158,11,0.25)]">
                           <div className="flex items-center gap-1.5 text-xs font-mono font-extrabold text-amber-300">
                             <CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0" />
-                            <span>✓ WORLD VERIFIED &amp; QUEUED</span>
+                            <span>✓ WORLD VERIFIED &amp; STORED IN VAULT</span>
                           </div>
                           <p className="text-[11px] text-amber-100/90 font-sans leading-relaxed">
-                            Your planetary specs and visualizer feature slot are locked. Your world will be processed and deployed to the live Galaxy Navigator during the upcoming Monday morning cluster update.
+                            Your world is safely stored in your Vault. We will notify you by email as soon as your world is ready.
                           </p>
                         </div>
                       );
