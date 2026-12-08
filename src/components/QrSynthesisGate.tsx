@@ -618,7 +618,27 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
       customBiome: trimmedCustomBiome || undefined,
     };
 
-    const lore = generatePlanetLore(normalizedAnswers, userDisplayName);
+    const q1Answer =
+      normalizedAnswers.naturalEnvironment &&
+      !/^calibrated to /i.test(normalizedAnswers.naturalEnvironment.trim())
+        ? normalizedAnswers.naturalEnvironment.trim()
+        : `${formattedName} — ${effectiveBiomeLabel}`;
+    const q2Answer = (normalizedAnswers.creativeExpression || '').trim();
+    const q3Answer = (normalizedAnswers.colorPalette || '').trim();
+    const q4Answer = (normalizedAnswers.admiredCreature || '').trim();
+    const q5Answer = (normalizedAnswers.futurePromise || normalizedAnswers.lifePhilosophy || '').trim();
+
+    const enrichedHumanAnswers: WizardAnswers = {
+      ...normalizedAnswers,
+      naturalEnvironment: q1Answer,
+      creativeExpression: q2Answer,
+      colorPalette: q3Answer,
+      admiredCreature: q4Answer,
+      futurePromise: q5Answer,
+      lifePhilosophy: q5Answer || normalizedAnswers.lifePhilosophy || '',
+    };
+
+    const lore = generatePlanetLore(enrichedHumanAnswers, userDisplayName);
     const submissionId = `PLN-2027-${Date.now().toString(36).toUpperCase()}`;
 
     const newDossier: PlanetSubmission = {
@@ -633,17 +653,17 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
       customBiome: trimmedCustomBiome || undefined,
       sectorId: computeSectorCoords(formattedName),
       atmosphere:
-        normalizedAnswers.atmosphere ||
-        normalizedAnswers.naturalEnvironment ||
+        enrichedHumanAnswers.atmosphere ||
+        q1Answer ||
         (isCustomBiome && trimmedCustomBiome ? trimmedCustomBiome : selectedBiome.vibe),
-      flora: normalizedAnswers.flora || normalizedAnswers.creativeExpression || effectiveBiomeLabel,
-      fauna: normalizedAnswers.fauna || normalizedAnswers.admiredCreature || 'Bioluminescent Celestial Fauna',
-      sonicVibe: normalizedAnswers.sonicVibe || '432Hz Deep Space Harmonic Resonance',
-      visualAesthetic: normalizedAnswers.visualAesthetic || 'Äkinoya 8K Master Photorealistic',
-      landmark: normalizedAnswers.landmark || normalizedAnswers.colorPalette || 'Obsidian Meridian Spire',
-      additionalNotes: normalizedAnswers.additionalNotes || '',
-      futurePromise: normalizedAnswers.futurePromise || normalizedAnswers.lifePhilosophy || '',
-      humanAnswers: normalizedAnswers,
+      flora: enrichedHumanAnswers.flora || q2Answer || effectiveBiomeLabel,
+      fauna: enrichedHumanAnswers.fauna || q4Answer || 'Bioluminescent Celestial Fauna',
+      sonicVibe: enrichedHumanAnswers.sonicVibe || '432Hz Deep Space Harmonic Resonance',
+      visualAesthetic: enrichedHumanAnswers.visualAesthetic || 'Äkinoya 8K Master Photorealistic',
+      landmark: enrichedHumanAnswers.landmark || q3Answer || 'Obsidian Meridian Spire',
+      additionalNotes: enrichedHumanAnswers.additionalNotes || '',
+      futurePromise: q5Answer,
+      humanAnswers: enrichedHumanAnswers,
       generatedLore: lore,
       renders: {
         hero: '',
@@ -706,6 +726,12 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
         body: JSON.stringify({
           user_id: user?.id || profile?.id || null,
           email: activeEmail || null,
+          q1: q1Answer,
+          q2: q2Answer,
+          q3: q3Answer,
+          q4: q4Answer,
+          q5: q5Answer,
+          answers: enrichedHumanAnswers,
           submission: newDossier,
           adminPreview: isPreviewMode,
         }),

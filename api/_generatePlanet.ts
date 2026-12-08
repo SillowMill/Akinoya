@@ -2897,18 +2897,29 @@ export const SEEDANCE_REF_TO_VIDEO_ENDPOINT = 'bytedance/seedance-2.5/us/referen
 export const SEEDANCE_IMG_TO_VIDEO_FALLBACK_ENDPOINT = 'bytedance/seedance-2.5/us/image-to-video';
 
 export interface FiveWorldLayerPromptSet {
+  compositePhotoPrompt: string;
   '01_main': string;
   '02_flora': string;
   '03_fauna': string;
   '04_atmosphere': string;
   '05_lore': string;
   videoFpvPrompt: string;
+  sheetPrompts: {
+    Samengestelde_Foto_Prompt: string;
+    Prompt_01_Main_Planet_View: string;
+    Prompt_02_Elemental_Core: string;
+    Prompt_03_Atmospheric_Palette: string;
+    Prompt_04_Fauna_Flora_Sanctuary: string;
+    Prompt_05_Lore_Creed_Monument: string;
+    Prompt_Video_16x9_Drone_Flight: string;
+  };
 }
 
 /**
- * Builds 5 cohesive cinematic 16:9 image prompts + 1 continuous 16:9 FPV drone prompt
- * directly anchored to `Primary_Planetary_Biome` (including custom `✨ Choose Your Own` text)
- * and all 5 Mill questionnaire answers. Strictly enforces zero humans and zero cockpits.
+ * Builds 5 cohesive cinematic 16:9 image prompts + 1 continuous 16:9 1080p orbital-to-FPV drone prompt
+ * directly anchored to Columns N..T of `01_Wereldregistraties`, `Primary_Planetary_Biome`
+ * (including custom `✨ Choose Your Own` text), and all 5 Mill questionnaire answers.
+ * Strictly enforces Sillow Mill High-Resolution Cinematic Sci-Fi aesthetic with zero humans/cockpits.
  */
 export function buildFiveWorldLayerPrompts(world: {
   planetName: string;
@@ -2919,37 +2930,78 @@ export function buildFiveWorldLayerPrompts(world: {
   q4?: string;
   q5?: string;
   sheetPhotoPrompt?: string;
+  prompt01MainPlanetView?: string;
+  prompt02ElementalCore?: string;
+  prompt03AtmosphericPalette?: string;
+  prompt04FaunaFloraSanctuary?: string;
+  prompt05LoreCreedMonument?: string;
   sheetVideoPrompt?: string;
 }): FiveWorldLayerPromptSet {
   const planet = String(world.planetName || 'Äkinoya Frontier').trim();
   const biome = String(world.biome || '🍄 Bioluminescent Crystal Forest').trim();
-  const q1 = String(world.q1 || biome).trim();
+  const q1 = String(world.q1 || `${planet} — ${biome}`).trim();
   const q2 = String(world.q2 || 'elemental cosmic currents and towering geological structures').trim();
   const q3 = String(world.q3 || 'deep ionized indigo, luminous cyan, and warm copper light').trim();
-  const q4 = String(world.q4 || 'graceful indigenous bioluminescent alien wildlife').trim();
+  const q4 = String(world.q4 || 'graceful indigenous bioluminescent alien wildlife and luminous flora').trim();
   const q5 = String(world.q5 || 'quiet wonder across the infinite horizon').trim();
 
-  const cohesionAnchor =
-    `World "${planet}", primary planetary biome: ${biome}. Color palette & light: ${q3}. ` +
-    `Photorealistic 8K cinematic sci-fi photography, 16:9 widescreen composition, volumetric atmosphere, natural physical lighting, unified geological and biological world-building across all shots. ` +
-    `Strictly NO humans, NO people, NO astronauts, NO pilots, NO faces, NO spaceship cockpits, NO dashboards, NO text overlays, NO UI elements.`;
+  const aestheticAnchor =
+    `Sillow Mill High-Resolution Cinematic Sci-Fi aesthetic, photorealistic 4K 16:9 widescreen film still, ` +
+    `natural physical atmospheric scattering, rich volumetric depth, unified planetary geology and palette (${q3}). ` +
+    `Strictly NO humans, NO people, NO silhouettes, NO astronauts, NO pilots, NO spaceship cockpits, NO dashboards, NO text overlays, NO UI elements.`;
+
+  const compositePhotoPrompt =
+    (world.sheetPhotoPrompt && world.sheetPhotoPrompt.trim().length > 40
+      ? world.sheetPhotoPrompt.trim()
+      : `[Master World Bible — ${planet}] Primary Planetary Biome: ${biome} | Q1 Landscape: ${q1} | Q2 Elemental Force: ${q2} | Q3 Light & Spectra: ${q3} | Q4 Sanctuary & Wildlife: ${q4} | Q5 Planetary Creed: "${q5}" | ${aestheticAnchor} --ar 16:9`);
+
+  const p01 =
+    (world.prompt01MainPlanetView && world.prompt01MainPlanetView.trim().length > 40
+      ? world.prompt01MainPlanetView.trim()
+      : `[01_Main_Planet_View] Hero orbital and sweeping planetary horizon establishing shot of Planet ${planet} (${biome}). High-altitude celestial curvature revealing ${q1}, luminous atmospheric limb glowing in ${q3}, monumental planetary scale. ${aestheticAnchor} --ar 16:9`);
+
+  const p02 =
+    (world.prompt02ElementalCore && world.prompt02ElementalCore.trim().length > 40
+      ? world.prompt02ElementalCore.trim()
+      : `[02_Elemental_Core] Cinematic wide-to-close environmental shot on Planet ${planet} (${biome}) capturing its raw elemental force: ${q2}. Dynamic natural motion, intricate crystalline and geological textures illuminated by ${q3}. ${aestheticAnchor} --ar 16:9`);
+
+  const p03 =
+    (world.prompt03AtmosphericPalette && world.prompt03AtmosphericPalette.trim().length > 40
+      ? world.prompt03AtmosphericPalette.trim()
+      : `[03_Atmospheric_Palette] High-altitude atmospheric lighting and color-spectrum study over Planet ${planet} (${biome}). Sweeping volumetric god rays, layered twilight cloud strata and atmospheric luminescence defined by ${q3} across ${q1}. ${aestheticAnchor} --ar 16:9`);
+
+  const p04 =
+    (world.prompt04FaunaFloraSanctuary && world.prompt04FaunaFloraSanctuary.trim().length > 40
+      ? world.prompt04FaunaFloraSanctuary.trim()
+      : `[04_Fauna_Flora_Sanctuary] Intimate-to-wide environmental wildlife and botanical sanctuary shot on Planet ${planet} (${biome}). Living alien ecosystem featuring ${q4}, interwoven with luminous flora shaped by ${q2} under ${q3}. ${aestheticAnchor} --ar 16:9`);
+
+  const p05 =
+    (world.prompt05LoreCreedMonument && world.prompt05LoreCreedMonument.trim().length > 40
+      ? world.prompt05LoreCreedMonument.trim()
+      : `[05_Lore_Creed_Monument] Awe-inspiring architectural and geological landmark shot deep inside ${biome} on Planet ${planet}: an ancient weathered cosmic monolith and sacred shrine visually embodying "${q5}", subtle abstract mineral resonance under ${q3}. ${aestheticAnchor} --ar 16:9`);
+
+  const videoPrompt =
+    (world.sheetVideoPrompt && world.sheetVideoPrompt.trim().length > 40
+      ? world.sheetVideoPrompt.trim()
+      : `[16:9 1080p Cinematic Drone Sequence — ${planet}] Seamless single-take 16:9 1080p Sillow Mill trailer film anchored to the 5 planetary stills of ${planet} (${biome}): Opens with a majestic full orbital planet view from deep space, followed by a smooth continuous zoom piercing through atmospheric cloud strata (${q3}) to surface level, transitioning seamlessly into a low-altitude cinematic FPV drone flight sweeping across ${q1}, diving through ${q2}, gliding past ${q4}, and rising toward the ancient monument of "${q5}". Fluid 24fps cinema drone physics, 1920x1080 16:9 horizontal framing. Strictly NO humans, NO pilots, NO spaceship cockpits, NO HUD frames, NO cuts, NO text overlays --ar 16:9`);
 
   return {
-    '01_main':
-      `[01_main — Hero Establishing Vista] Sweeping ultra-wide 16:9 aerial establishing landscape of ${planet} (${biome}): ${q1}, shaped by ${q2}. Dramatic horizon, colossal scale, atmospheric depth. ${cohesionAnchor}`,
-    '02_flora':
-      `[02_flora — Flora & Organic Structure] Immersive ground-level 16:9 shot inside the botanical ecosystem of ${planet} (${biome}), highlighting intricate exotic flora, sculptural organic formations, and textures shaped by ${q2} in ${q3}. ${cohesionAnchor}`,
-    '03_fauna':
-      `[03_fauna — Fauna & Natural Motion] Cinematic wildlife 16:9 photograph on ${planet} (${biome}) capturing native xenobiological creatures (${q4}) moving naturally through ${q1}, framed with tele-cinema depth of field and crisp natural motion. ${cohesionAnchor}`,
-    '04_atmosphere':
-      `[04_atmosphere — Light, Sky & Weather] Breathtaking high-altitude 16:9 atmospheric study of ${planet} (${biome}), golden-hour & ionized twilight cloud strata, volumetric god-rays, shimmering sky phenomena driven by ${q2} and bathed in ${q3}. ${cohesionAnchor}`,
-    '05_lore':
-      `[05_lore — Deep Lore & Sacred Landmark] Awe-inspiring 16:9 detail shot of an ancient, mysterious natural-geological monument embodying "${q5}" deep inside ${biome} on ${planet}, weathered stone and crystal resonance glowing subtly under ${q3}. ${cohesionAnchor}`,
-    videoFpvPrompt:
-      (world.sheetVideoPrompt && world.sheetVideoPrompt.length > 40 ? `${world.sheetVideoPrompt} ` : '') +
-      `Single continuous 16:9 widescreen cinematic FPV drone shot over ${planet} (${biome}), no cuts. ` +
-      `Camera glides low across ${q1}, weaves smoothly through exotic flora shaped by ${q2}, banks past ${q4} moving naturally across the terrain, climbs through glowing skies bathed in ${q3}, and reveals the iconic monument of "${q5}". ` +
-      `Smooth 24fps cinema drone physics, natural motion blur, rich parallax, 1920x1080 16:9 horizontal framing. Strictly no humans, no pilots, no cockpits, no UI overlays.`,
+    compositePhotoPrompt,
+    '01_main': p01,
+    '02_flora': p02,
+    '03_fauna': p04,
+    '04_atmosphere': p03,
+    '05_lore': p05,
+    videoFpvPrompt: videoPrompt,
+    sheetPrompts: {
+      Samengestelde_Foto_Prompt: compositePhotoPrompt,
+      Prompt_01_Main_Planet_View: p01,
+      Prompt_02_Elemental_Core: p02,
+      Prompt_03_Atmospheric_Palette: p03,
+      Prompt_04_Fauna_Flora_Sanctuary: p04,
+      Prompt_05_Lore_Creed_Monument: p05,
+      Prompt_Video_16x9_Drone_Flight: videoPrompt,
+    },
   };
 }
 

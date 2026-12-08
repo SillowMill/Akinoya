@@ -199,7 +199,9 @@ export const PlanetGeneratorChat: React.FC<PlanetGeneratorChatProps> = ({
     return {
       relaxation: '',
       creativeExpression: '',
-      naturalEnvironment: hasHandover ? `Calibrated to ${initialBiome}.` : '',
+      naturalEnvironment: hasHandover
+        ? `${initialPlanetName} — ${initialBiome}${initialCustomBiome && !initialBiome.includes(initialCustomBiome) ? `: ${initialCustomBiome}` : ''}`
+        : '',
       lifePhilosophy: '',
       admiredCreature: '',
       colorPalette: '',
@@ -552,7 +554,7 @@ export const PlanetGeneratorChat: React.FC<PlanetGeneratorChatProps> = ({
       setAnswers({
         relaxation: '',
         creativeExpression: '',
-        naturalEnvironment: `Calibrated to ${bName}.`,
+        naturalEnvironment: `${pName} — ${bName}`,
         lifePhilosophy: '',
         admiredCreature: '',
         colorPalette: '',

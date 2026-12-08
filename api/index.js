@@ -1446,8 +1446,10 @@ __export(googleSheetsSync_exports, {
   appendVipGuestRecordToSheets: () => appendVipGuestRecordToSheets,
   appendWaitlistSubmissionToGoogleSheets: () => appendWaitlistSubmissionToGoogleSheets,
   appendWhitelistEmailToGoogleSheets: () => appendWhitelistEmailToGoogleSheets,
+  buildWorldPromptsForSheet: () => buildWorldPromptsForSheet,
   cleanupMasterSheetTestRows: () => cleanupMasterSheetTestRows,
   computeSegmentType: () => computeSegmentType,
+  extractFiveWorldAnswers: () => extractFiveWorldAnswers,
   findSingleWorldRowInMasterSheet: () => findSingleWorldRowInMasterSheet,
   findWorldRegistrationByEmailInMasterSheet: () => findWorldRegistrationByEmailInMasterSheet,
   getAccessToken: () => getAccessToken,
@@ -1742,17 +1744,103 @@ async function upsertContactToMasterSheet({
     error: write.error
   };
 }
+function getBiomeFallbackProfile(primaryBiome, customBiome = "") {
+  const hay = `${primaryBiome || ""} ${customBiome || ""}`.toLowerCase();
+  for (const profile of BIOME_FALLBACK_PROFILES) {
+    if (profile.match.some((kw) => hay.includes(kw))) {
+      return profile;
+    }
+  }
+  const customLabel = String(customBiome || primaryBiome || "Alien Frontier Biome").replace(/^✨\s*Choose Your Own:?\s*/i, "").trim();
+  return {
+    q1Landscape: `Sweeping extraterrestrial vistas shaped by ${customLabel}, featuring monumental geological formations and expansive atmospheric horizons`,
+    q2Element: `Elemental planetary currents, resonant cosmic mineral flows, and dynamic atmospheric forces native to ${customLabel}`,
+    q3Palette: `Deep ionized steel-blue, luminous celestial cyan, warm burnished copper highlights, and rich cinematic twilight gradients`,
+    q4Fauna: `Living extraterrestrial ecosystem of elusive bioluminescent wildlife, sculptural alien flora, and serene natural sanctuaries thriving across ${customLabel} (zero humans)`,
+    q5Creed: "Always chasing the horizon in the silence of the cosmos."
+  };
+}
+function isPlaceholderAnswer(val) {
+  const s = String(val || "").trim();
+  if (!s || s.length < 3) return true;
+  if (/^calibrated to /i.test(s)) return true;
+  if (/^pending/i.test(s)) return true;
+  return false;
+}
+function extractFiveWorldAnswers(record = {}, existingRow = null) {
+  const ha = record.humanAnswers || record.answers || {};
+  const planetName = String(
+    record.worldName || record.planetName || ha.planetName || existingRow && existingRow[5] || "\xC4kinoya Frontier"
+  ).trim();
+  const customBiome = String(record.customBiome || ha.customBiome || "").trim();
+  const rawBiome = String(
+    record.biome || ha.biome || existingRow && existingRow[6] || ""
+  ).trim();
+  const primaryBiome = rawBiome && customBiome && !rawBiome.includes(customBiome) ? `${rawBiome}: ${customBiome}` : rawBiome || (customBiome ? `\u2728 Choose Your Own: ${customBiome}` : "\u{1F344} Bioluminescent Crystal Forest");
+  const fallback = getBiomeFallbackProfile(primaryBiome, customBiome);
+  const rawQ1 = record.q1 || ha.q1 || ha.naturalEnvironment || record.naturalEnvironment || existingRow && existingRow[8] || "";
+  const cleanRawQ1 = String(rawQ1 || "").trim();
+  let q1;
+  if (!isPlaceholderAnswer(cleanRawQ1)) {
+    const hasPlanet = cleanRawQ1.toLowerCase().includes(planetName.toLowerCase());
+    const biomeCore = primaryBiome.replace(/^[^\w]+/, "").trim().toLowerCase();
+    const hasBiome = biomeCore && cleanRawQ1.toLowerCase().includes(biomeCore);
+    q1 = hasPlanet && hasBiome ? cleanRawQ1 : hasPlanet ? `${cleanRawQ1} (${primaryBiome})` : `${planetName} \u2014 ${primaryBiome}: ${cleanRawQ1}`;
+  } else {
+    q1 = `${planetName} \u2014 ${primaryBiome}: ${fallback.q1Landscape}`;
+  }
+  const rawQ2 = record.q2 || ha.q2 || ha.creativeExpression || record.creativeExpression || existingRow && existingRow[9] || "";
+  const q2 = !isPlaceholderAnswer(rawQ2) ? String(rawQ2).trim() : fallback.q2Element;
+  const rawQ3 = record.q3 || ha.q3 || ha.colorPalette || record.colorPalette || existingRow && existingRow[10] || "";
+  const q3 = !isPlaceholderAnswer(rawQ3) ? String(rawQ3).trim() : fallback.q3Palette;
+  const rawQ4 = record.q4 || ha.q4 || ha.admiredCreature || record.admiredCreature || existingRow && existingRow[11] || "";
+  const q4 = !isPlaceholderAnswer(rawQ4) ? String(rawQ4).trim() : fallback.q4Fauna;
+  const rawQ5 = record.q5 || ha.q5 || ha.futurePromise || ha.lifePhilosophy || record.futurePromise || record.lifePhilosophy || existingRow && existingRow[12] || "";
+  const q5 = !isPlaceholderAnswer(rawQ5) ? String(rawQ5).trim() : fallback.q5Creed;
+  return { planetName, primaryBiome, customBiome, q1, q2, q3, q4, q5 };
+}
+function buildWorldPromptsForSheet({
+  planetName,
+  primaryBiome,
+  biome,
+  q1,
+  q2,
+  q3,
+  q4,
+  q5
+} = {}) {
+  const planet = String(planetName || "\xC4kinoya Frontier").trim();
+  const resolvedBiome = String(primaryBiome || biome || "\u{1F344} Bioluminescent Crystal Forest").trim();
+  const ans = extractFiveWorldAnswers({ planetName: planet, biome: resolvedBiome, q1, q2, q3, q4, q5 });
+  const aestheticAnchor = `Sillow Mill High-Resolution Cinematic Sci-Fi aesthetic, photorealistic 4K 16:9 widescreen film still, natural physical atmospheric scattering, rich volumetric depth, unified planetary geology and palette (${ans.q3}). Strictly NO humans, NO people, NO silhouettes, NO astronauts, NO pilots, NO spaceship cockpits, NO dashboards, NO text overlays, NO UI elements.`;
+  const compositePhotoPrompt = `[Master World Bible \u2014 ${planet}] Primary Planetary Biome: ${ans.primaryBiome} | Q1 Landscape: ${ans.q1} | Q2 Elemental Force: ${ans.q2} | Q3 Light & Spectra: ${ans.q3} | Q4 Sanctuary & Wildlife: ${ans.q4} | Q5 Planetary Creed: "${ans.q5}" | ${aestheticAnchor} --ar 16:9`;
+  const prompt01MainPlanetView = `[01_Main_Planet_View] Hero orbital and sweeping planetary horizon establishing shot of Planet ${planet} (${ans.primaryBiome}). High-altitude celestial curvature revealing the vast terrain of ${ans.q1}, luminous atmospheric limb glowing in ${ans.q3}, monumental planetary scale, crystal-clear horizon depth, epic establishing composition. ${aestheticAnchor} --ar 16:9`;
+  const prompt02ElementalCore = `[02_Elemental_Core] Cinematic wide-to-close environmental shot on Planet ${planet} (${ans.primaryBiome}) capturing its raw elemental force: ${ans.q2}. Dynamic natural motion, intricate geological and crystalline surface textures, radiant particle atmosphere illuminated by ${ans.q3}, immersive low-angle lens framing raw planetary power. ${aestheticAnchor} --ar 16:9`;
+  const prompt03AtmosphericPalette = `[03_Atmospheric_Palette] High-altitude atmospheric lighting and color-spectrum study over Planet ${planet} (${ans.primaryBiome}). Sweeping volumetric god rays, layered twilight cloud strata, celestial light refraction and atmospheric luminescence defined by ${ans.q3}, casting dramatic reflections across ${ans.q1}. ${aestheticAnchor} --ar 16:9`;
+  const prompt04FaunaFloraSanctuary = `[04_Fauna_Flora_Sanctuary] Intimate-to-wide environmental wildlife and botanical sanctuary shot on Planet ${planet} (${ans.primaryBiome}). Living alien ecosystem featuring ${ans.q4}, interwoven with organic flora and luminous terrain shaped by ${ans.q2} under ${ans.q3}. Natural National Geographic sci-fi depth of field, serene alien biodiversity. ${aestheticAnchor} --ar 16:9`;
+  const prompt05LoreCreedMonument = `[05_Lore_Creed_Monument] Awe-inspiring architectural and geological landmark shot deep inside ${ans.primaryBiome} on Planet ${planet}: an ancient, weathered cosmic monolith and sacred planetary shrine visually embodying the creed "${ans.q5}". Subtle bioluminescent mineral carvings (abstract geometric glyphs, no readable typography), quiet reverent atmosphere bathed in ${ans.q3}. ${aestheticAnchor} --ar 16:9`;
+  const promptVideo16x9DroneFlight = `[16:9 1080p Cinematic Drone Sequence \u2014 ${planet}] Seamless single-take 16:9 1080p Sillow Mill trailer film anchored to the 5 planetary stills of ${planet} (${ans.primaryBiome}): Opens with a majestic full orbital planet view from deep space showing the glowing atmospheric rim of ${planet}, followed by a smooth continuous hyper-zoom descent piercing through luminous cloud strata (${ans.q3}) down to planetary surface level, transitioning seamlessly into a low-altitude cinematic FPV drone flight sweeping smoothly across ${ans.q1}, gliding through dynamic elemental energy (${ans.q2}), banking gently past indigenous alien flora and wildlife (${ans.q4}), and ascending toward the ancient cosmic monument embodying "${ans.q5}". Fluid 24fps cinema drone physics, rich natural parallax, Sillow Mill High-Resolution Cinematic Sci-Fi trailer aesthetic, 1920x1080 16:9 horizontal framing. Strictly NO humans, NO pilots, NO spaceship cockpits, NO HUD frames, NO cuts, NO text overlays --ar 16:9`;
+  return {
+    compositePhotoPrompt,
+    prompt01MainPlanetView,
+    prompt02ElementalCore,
+    prompt03AtmosphericPalette,
+    prompt04FaunaFloraSanctuary,
+    prompt05LoreCreedMonument,
+    promptVideo16x9DroneFlight
+  };
+}
 async function findWorldRegistrationByEmailInMasterSheet(email) {
   const normEmail = normalizeEmail(email);
   if (!normEmail) return null;
-  const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:U1000`);
+  const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:Z1000`);
   if (!read.ok) return null;
   for (let i = 0; i < read.values.length; i++) {
     const row = read.values[i] || [];
     const rEmail = normalizeEmail(row[3]);
     const rId = String(row[0] || "").trim();
     const rPlanet = String(row[5] || "").trim();
-    const rStatus = String(row[15] || "").trim();
+    const rStatus = String(row[20] || "").trim();
     if (rEmail === normEmail && (rId || rPlanet) && rPlanet.toLowerCase() !== "pending worldbuilding protocol" && !isAdminResetStatus(rStatus)) {
       return {
         rowNumber: 2 + i,
@@ -1764,9 +1852,14 @@ async function findWorldRegistrationByEmailInMasterSheet(email) {
         planetName: rPlanet,
         biome: String(row[6] || ""),
         gate: String(row[7] || ""),
+        q1: String(row[8] || ""),
+        q2: String(row[9] || ""),
+        q3: String(row[10] || ""),
+        q4: String(row[11] || ""),
+        q5: String(row[12] || ""),
         status: rStatus || "Wacht op generatie",
-        costNote: String(row[19] || ""),
-        segmentType: String(row[20] || computeSegmentType(row[1]))
+        costNote: String(row[24] || ""),
+        segmentType: String(row[25] || computeSegmentType(row[1]))
       };
     }
   }
@@ -1778,13 +1871,13 @@ async function findSingleWorldRowInMasterSheet({ registratieId = "", email = "" 
   if (!targetId && !targetEmail) {
     return { success: false, error: "MISSING_IDENTIFIER", world: null };
   }
-  const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:U1000`, "FORMATTED_VALUE");
+  const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:Z1000`, "FORMATTED_VALUE");
   if (!read.ok) return { success: false, error: read.error, world: null };
   for (let i = 0; i < read.values.length; i++) {
     const row = read.values[i] || [];
     const rId = String(row[0] || "").trim();
     const rEmail = normalizeEmail(row[3]);
-    const rStatus = String(row[15] || "").trim();
+    const rStatus = String(row[20] || "").trim();
     if (!rId && !rEmail) continue;
     if (isAdminResetStatus(rStatus)) continue;
     const idMatches = Boolean(targetId && rId.toLowerCase() === targetId);
@@ -1808,13 +1901,18 @@ async function findSingleWorldRowInMasterSheet({ registratieId = "", email = "" 
           q4: String(row[11] || ""),
           q5: String(row[12] || ""),
           sheetPhotoPrompt: String(row[13] || ""),
-          sheetVideoPrompt: String(row[14] || ""),
+          prompt01MainPlanetView: String(row[14] || ""),
+          prompt02ElementalCore: String(row[15] || ""),
+          prompt03AtmosphericPalette: String(row[16] || ""),
+          prompt04FaunaFloraSanctuary: String(row[17] || ""),
+          prompt05LoreCreedMonument: String(row[18] || ""),
+          sheetVideoPrompt: String(row[19] || ""),
           generationStatus: rStatus || "Wacht op generatie",
-          fotoUrls: String(row[16] || ""),
-          videoUrl: String(row[17] || ""),
-          notificationMail: String(row[18] || "NEE"),
-          costNote: String(row[19] || ""),
-          segmentType: String(row[20] || computeSegmentType(row[1]))
+          fotoUrls: String(row[21] || ""),
+          videoUrl: String(row[22] || ""),
+          notificationMail: String(row[23] || "NEE"),
+          costNote: String(row[24] || ""),
+          segmentType: String(row[25] || computeSegmentType(row[1]))
         }
       };
     }
@@ -1824,7 +1922,7 @@ async function findSingleWorldRowInMasterSheet({ registratieId = "", email = "" 
 async function markWorldResetByAdminInMasterSheet(email, reason = "Admin reset op verzoek") {
   const normEmail = normalizeEmail(email);
   if (!normEmail) return { success: false, error: "MISSING_EMAIL", resetRows: [] };
-  const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:U1000`);
+  const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:Z1000`);
   if (!read.ok) return { success: false, error: read.error, resetRows: [] };
   const updates = [];
   const resetRows = [];
@@ -1832,18 +1930,18 @@ async function markWorldResetByAdminInMasterSheet(email, reason = "Admin reset o
   for (let i = 0; i < read.values.length; i++) {
     const row = read.values[i] || [];
     const rEmail = normalizeEmail(row[3]);
-    const rStatus = String(row[15] || "").trim();
+    const rStatus = String(row[20] || "").trim();
     if (rEmail === normEmail && !isAdminResetStatus(rStatus)) {
       const r = 2 + i;
-      const existingNote = String(row[19] || "").trim();
+      const existingNote = String(row[24] || "").trim();
       const note = existingNote ? `${existingNote} | Reset ${stamp}: ${reason}` : `Reset ${stamp}: ${reason}`;
-      const seg = String(row[20] || computeSegmentType(row[1]));
+      const seg = String(row[25] || computeSegmentType(row[1]));
       updates.push({
-        range: `${MASTER_TABS.WORLDS}!P${r}:P${r}`,
+        range: `${MASTER_TABS.WORLDS}!U${r}:U${r}`,
         values: [["Gereset (Admin)"]]
       });
       updates.push({
-        range: `${MASTER_TABS.WORLDS}!T${r}:U${r}`,
+        range: `${MASTER_TABS.WORLDS}!Y${r}:Z${r}`,
         values: [[safeCell(note), safeCell(seg)]]
       });
       resetRows.push({ rowNumber: r, registrationId: String(row[0] || ""), planetName: String(row[5] || "") });
@@ -1868,7 +1966,7 @@ async function upsertWorldRegistrationToMasterSheet(record = {}) {
   const registrationId = String(
     record.registrationId || record.id || record.submissionId || `PLN-${Date.now().toString(36).toUpperCase()}`
   ).trim();
-  const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:U1000`);
+  const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:Z1000`);
   if (!read.ok) {
     return { success: false, error: read.error || "SHEET_READ_FAILED" };
   }
@@ -1879,7 +1977,7 @@ async function upsertWorldRegistrationToMasterSheet(record = {}) {
     const row = rows[i] || [];
     const rId = String(row[0] || "").trim();
     const rEmail = normalizeEmail(row[3]);
-    const rStatus = String(row[15] || "").trim();
+    const rStatus = String(row[20] || "").trim();
     if (isAdminResetStatus(rStatus)) continue;
     if (registrationId && rId === registrationId || normEmail && rEmail === normEmail) {
       targetRow = 2 + i;
@@ -1903,32 +2001,34 @@ async function upsertWorldRegistrationToMasterSheet(record = {}) {
   }
   const finalId = existingRow && String(existingRow[0] || "").trim() || registrationId;
   const authorName = record.userName || record.authorName || record.fullName || record.name || existingRow && existingRow[2] || (normEmail ? normEmail.split("@")[0] : "Pioneer Architect");
-  const planetName = record.worldName || record.planetName || ha.planetName || existingRow && existingRow[5] || "\xC4kinoya Frontier";
-  const customBiome = String(record.customBiome || ha.customBiome || "").trim();
-  const rawBiome = String(record.biome || ha.biome || existingRow && existingRow[6] || "").trim();
-  const primaryBiome = rawBiome && customBiome && !rawBiome.includes(customBiome) ? `${rawBiome}: ${customBiome}` : rawBiome || (customBiome ? `\u2728 Choose Your Own: ${customBiome}` : "\u{1F344} Bioluminescent Crystal Forest");
+  const extracted = extractFiveWorldAnswers(record, existingRow);
+  const { planetName, primaryBiome, q1, q2, q3, q4, q5 } = extracted;
+  const prompts = buildWorldPromptsForSheet({
+    planetName,
+    primaryBiome,
+    q1,
+    q2,
+    q3,
+    q4,
+    q5
+  });
   const segmentType = computeSegmentType(
     record.createdAt || record.timestamp || existingRow && existingRow[1],
-    record.segmentType || existingRow && existingRow[20]
+    record.segmentType || existingRow && existingRow[25]
   );
   const accessType = record.comicOrderId || record.orderRef || (record.claimSource === "verified_comic_purchase" ? "Verified Physical Comic" : record.claimSource === "qr_open_early_access" ? segmentType : record.accessType || existingRow && existingRow[4] || segmentType);
   const gateLabel = record.gate || record.status || (record.claimSource === "verified_comic_purchase" ? "QR Synthesis Gate \xB7 Physical Comic" : `QR Synthesis Gate \xB7 ${segmentType}`);
-  const q1 = record.q1 || ha.naturalEnvironment || record.naturalEnvironment || record.atmosphere || existingRow && existingRow[8] || "";
-  const q2 = record.q2 || ha.creativeExpression || record.creativeExpression || record.flora || existingRow && existingRow[9] || "";
-  const q3 = record.q3 || ha.colorPalette || record.colorPalette || record.landmark || existingRow && existingRow[10] || "";
-  const q4 = record.q4 || ha.admiredCreature || record.admiredCreature || record.fauna || existingRow && existingRow[11] || "";
-  const q5 = record.q5 || ha.futurePromise || ha.lifePhilosophy || record.futurePromise || record.lifePhilosophy || existingRow && existingRow[12] || "";
-  const existingGenStatus = existingRow ? String(existingRow[15] || "").trim() : "";
-  const generationStatus = record.generationStatus || (existingGenStatus === "Klaar" ? "Klaar" : "Wacht op generatie");
-  const existingFotos = existingRow ? String(existingRow[16] || "").trim() : "";
-  const existingVideo = existingRow ? String(existingRow[17] || "").trim() : "";
-  const existingNotif = existingRow ? String(existingRow[18] || "").trim() : "";
-  const existingCostNote = existingRow ? String(existingRow[19] || "").trim() : "";
+  const existingGenStatus = existingRow ? String(existingRow[20] || "").trim() : "";
+  const generationStatus = record.generationStatus || (existingGenStatus === "Klaar" ? "Klaar" : existingGenStatus || "Wacht op generatie");
+  const existingFotos = existingRow ? String(existingRow[21] || "").trim() : "";
+  const existingVideo = existingRow ? String(existingRow[22] || "").trim() : "";
+  const existingNotif = existingRow ? String(existingRow[23] || "").trim() : "";
+  const existingCostNote = existingRow ? String(existingRow[24] || "").trim() : "";
   const fotoUrls = record.fotoUrls || existingFotos || "";
   const videoUrl = record.videoUrl || existingVideo || "";
-  const notifMail = record.notificationMail || (existingNotif === "JA" ? "JA" : "NEE");
+  const notifMail = record.notificationMail || (existingNotif.toUpperCase().startsWith("JA") ? existingNotif : "NEE");
   const costNote = record.costNote || existingCostNote || "Wacht op handmatige 1-planeet generatie (na 9 jan 2027)";
-  const colsAtoM = [
+  const fullRowAtoZ = [
     safeCell(finalId),
     existingRow && String(existingRow[1] || "").trim() || formatReadableTimestamp(record.createdAt || record.timestamp),
     safeCell(authorName),
@@ -1941,9 +2041,14 @@ async function upsertWorldRegistrationToMasterSheet(record = {}) {
     safeCell(q2),
     safeCell(q3),
     safeCell(q4),
-    safeCell(q5)
-  ];
-  const colsPtoU = [
+    safeCell(q5),
+    safeCell(prompts.compositePhotoPrompt),
+    safeCell(prompts.prompt01MainPlanetView),
+    safeCell(prompts.prompt02ElementalCore),
+    safeCell(prompts.prompt03AtmosphericPalette),
+    safeCell(prompts.prompt04FaunaFloraSanctuary),
+    safeCell(prompts.prompt05LoreCreedMonument),
+    safeCell(prompts.promptVideo16x9DroneFlight),
     safeCell(generationStatus),
     safeCell(fotoUrls),
     safeCell(videoUrl),
@@ -1952,8 +2057,7 @@ async function upsertWorldRegistrationToMasterSheet(record = {}) {
     safeCell(segmentType)
   ];
   const write = await sheetsBatchUpdateValues([
-    { range: `${MASTER_TABS.WORLDS}!A${targetRow}:M${targetRow}`, values: [colsAtoM] },
-    { range: `${MASTER_TABS.WORLDS}!P${targetRow}:U${targetRow}`, values: [colsPtoU] }
+    { range: `${MASTER_TABS.WORLDS}!A${targetRow}:Z${targetRow}`, values: [fullRowAtoZ] }
   ]);
   if (write.ok && normEmail) {
     await upsertContactToMasterSheet({
@@ -1973,6 +2077,8 @@ async function upsertWorldRegistrationToMasterSheet(record = {}) {
     registrationId: finalId,
     planetName,
     biome: primaryBiome,
+    answers: { q1, q2, q3, q4, q5 },
+    prompts,
     generationStatus,
     segmentType,
     costNote,
@@ -1981,7 +2087,7 @@ async function upsertWorldRegistrationToMasterSheet(record = {}) {
   };
 }
 async function readQueuedWorldsFromMasterSheet(limit = 5) {
-  const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:S1000`, "FORMATTED_VALUE");
+  const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:Z1000`, "FORMATTED_VALUE");
   if (!read.ok) return { success: false, error: read.error, worlds: [] };
   const cap = Math.max(1, Math.min(Number(limit) || 5, 25));
   const worlds = [];
@@ -1990,7 +2096,7 @@ async function readQueuedWorldsFromMasterSheet(limit = 5) {
     const regId = String(row[0] || "").trim();
     const email = normalizeEmail(row[3]);
     const planetName = String(row[5] || "").trim();
-    const genStatus = String(row[15] || "").trim();
+    const genStatus = String(row[20] || "").trim();
     if (!regId && !email) continue;
     if (genStatus.toLowerCase() !== "wacht op generatie") continue;
     worlds.push({
@@ -2009,11 +2115,18 @@ async function readQueuedWorldsFromMasterSheet(limit = 5) {
       q4: String(row[11] || ""),
       q5: String(row[12] || ""),
       sheetPhotoPrompt: String(row[13] || ""),
-      sheetVideoPrompt: String(row[14] || ""),
+      prompt01MainPlanetView: String(row[14] || ""),
+      prompt02ElementalCore: String(row[15] || ""),
+      prompt03AtmosphericPalette: String(row[16] || ""),
+      prompt04FaunaFloraSanctuary: String(row[17] || ""),
+      prompt05LoreCreedMonument: String(row[18] || ""),
+      sheetVideoPrompt: String(row[19] || ""),
       generationStatus: genStatus,
-      fotoUrls: String(row[16] || ""),
-      videoUrl: String(row[17] || ""),
-      notificationMail: String(row[18] || "NEE")
+      fotoUrls: String(row[21] || ""),
+      videoUrl: String(row[22] || ""),
+      notificationMail: String(row[23] || "NEE"),
+      costNote: String(row[24] || ""),
+      segmentType: String(row[25] || computeSegmentType(row[1]))
     });
     if (worlds.length >= cap) break;
   }
@@ -2027,7 +2140,7 @@ async function updateWorldGenerationResultInMasterSheet(rowNumber, { status = "K
   const notifCell = notificationLabel || (notificationSent ? `JA (${formatReadableTimestamp()})` : "NEE");
   const write = await sheetsBatchUpdateValues([
     {
-      range: `${MASTER_TABS.WORLDS}!P${rowNumber}:T${rowNumber}`,
+      range: `${MASTER_TABS.WORLDS}!U${rowNumber}:Y${rowNumber}`,
       values: [[safeCell(status), safeCell(serializedUrls), safeCell(videoUrl), safeCell(notifCell), safeCell(costNote)]]
     }
   ]);
@@ -2180,7 +2293,7 @@ async function upsertAccountingSaleToMasterSheet(sale = {}) {
   const orderId = String(sale.orderId || sale.id || `ORD-${Date.now().toString(36).toUpperCase()}`).trim();
   const paymentIntentRef = String(sale.paymentIntentId || sale.invoiceRef || "").trim();
   const normEmail = normalizeEmail(sale.email || sale.customerEmail || "");
-  const read = await sheetsGetValues(`${MASTER_TABS.ACCOUNTING}!A2:V500`);
+  const read = await sheetsGetValues(`${MASTER_TABS.ACCOUNTING}!A2:W500`);
   if (!read.ok) return { success: false, error: read.error };
   const rows = read.values;
   let targetRow = -1;
@@ -2216,20 +2329,31 @@ async function upsertAccountingSaleToMasterSheet(sale = {}) {
   const rawSku = String(sale.sku || sale.product || "").trim().toLowerCase();
   const isBook = sale.isBook === true || rawSku.includes("comic") || rawSku.includes("book") || rawSku.includes("bingaa") || productDesc.toLowerCase().includes("comic") || productDesc.toLowerCase().includes("graphic novel") || productDesc.toLowerCase().includes("boek");
   const isMembership = rawSku.includes("membership") || rawSku.includes("annual") || productDesc.toLowerCase().includes("membership") || productDesc.toLowerCase().includes("annual");
-  const category = sale.category || (isBook ? "Boek / Fysiek" : isMembership ? "Membership" : "Digitaal");
-  const sku = sale.skuCode || (isBook ? "SM-BINGAA-COMIC" : isMembership ? "SM-ANNUAL-PASS" : "SM-DIGITAL-ASSET");
+  const rawRequestedCat = String(sale.category || "").trim().toLowerCase();
+  let category;
+  if (rawRequestedCat === "fysiek boek" || rawRequestedCat === "boek / fysiek" || isBook) {
+    category = "Fysiek Boek";
+  } else if (rawRequestedCat === "membership" || isMembership) {
+    category = "Membership";
+  } else {
+    category = isBook ? "Fysiek Boek" : "Membership";
+  }
+  const sku = sale.skuCode || (isBook ? "SIL-BK-BINGAA-01" : "SM-ANNUAL-PASS");
   const quantity = Number(sale.quantity ?? 1) || 1;
   const grossAmountEur = Number(Number(sale.grossAmountEur ?? sale.amount ?? 0).toFixed(2));
-  const vatRate = typeof sale.vatRate === "number" ? sale.vatRate : isBook ? 0.09 : 0.21;
+  const vatRate = 0.21;
+  const netAmountEur = Number((grossAmountEur / (1 + vatRate)).toFixed(2));
+  const vatAmountEur = Number((grossAmountEur - netAmountEur).toFixed(2));
   const stripeFeeEur = typeof sale.stripeFeeEur === "number" ? Number(sale.stripeFeeEur.toFixed(2)) : grossAmountEur > 0 ? Number((grossAmountEur * 0.015 + 0.25).toFixed(2)) : 0;
   const podCostEur = typeof sale.podCostEur === "number" ? Number(sale.podCostEur.toFixed(2)) : isBook && grossAmountEur > 0 ? Number((Number(process.env.GELATO_DEFAULT_UNIT_COST_EUR) || 6.5).toFixed(2)) : 0;
   const paymentMethod = String(sale.paymentMethod || "Stripe").trim();
   const fulfillmentStatus = String(
-    sale.fulfillmentStatus || (isBook ? "Betaald / Gelato Verzonden" : "Betaald / Digitaal")
+    sale.fulfillmentStatus || (isBook ? "Betaald / In Production" : "Betaald / Digitaal")
   ).trim();
   const qrActivation = String(
     sale.qrActivation || (isBook && grossAmountEur > 0 ? "JA \u2014 Comic QR Unlocked" : "NEE")
   ).trim();
+  const shippingAddress = String(sale.shippingAddress || existingRow && existingRow[22] || "").trim();
   const colsAtoK = [
     safeCell(orderId),
     existingRow && String(existingRow[1] || "").trim() || formatReadableTimestamp(sale.date || sale.timestamp),
@@ -2244,16 +2368,17 @@ async function upsertAccountingSaleToMasterSheet(sale = {}) {
     vatRate
   ];
   const colsNtoO = [stripeFeeEur, podCostEur];
-  const colsStoV = [
+  const colsStoW = [
     safeCell(paymentMethod),
     safeCell(paymentIntentRef || orderId),
     safeCell(fulfillmentStatus),
-    safeCell(qrActivation)
+    safeCell(qrActivation),
+    safeCell(shippingAddress)
   ];
   const write = await sheetsBatchUpdateValues([
     { range: `${MASTER_TABS.ACCOUNTING}!A${targetRow}:K${targetRow}`, values: [colsAtoK] },
     { range: `${MASTER_TABS.ACCOUNTING}!N${targetRow}:O${targetRow}`, values: [colsNtoO] },
-    { range: `${MASTER_TABS.ACCOUNTING}!S${targetRow}:V${targetRow}`, values: [colsStoV] }
+    { range: `${MASTER_TABS.ACCOUNTING}!S${targetRow}:W${targetRow}`, values: [colsStoW] }
   ]);
   if (write.ok && normEmail) {
     await upsertContactToMasterSheet({
@@ -2270,7 +2395,10 @@ async function upsertAccountingSaleToMasterSheet(sale = {}) {
     tab: MASTER_TABS.ACCOUNTING,
     rowNumber: targetRow,
     orderId,
+    category,
     grossAmountEur,
+    netAmountEur,
+    vatAmountEur,
     vatRate,
     stripeFeeEur,
     podCostEur,
@@ -2285,15 +2413,14 @@ async function cleanupMasterSheetTestRows(markerSubstring) {
   }
   const updates = [];
   const summary = { worlds: 0, wallpapers: 0, accounting: 0, contacts: 0 };
-  const wRead = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:U1000`);
+  const wRead = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:Z1000`);
   if (wRead.ok) {
     for (let i = 0; i < wRead.values.length; i++) {
       const row = wRead.values[i] || [];
       const hay = `${row[0] || ""} ${row[2] || ""} ${row[3] || ""} ${row[5] || ""}`.toLowerCase();
       if (hay.includes(marker)) {
         const r = 2 + i;
-        updates.push({ range: `${MASTER_TABS.WORLDS}!A${r}:M${r}`, values: [Array(13).fill("")] });
-        updates.push({ range: `${MASTER_TABS.WORLDS}!P${r}:U${r}`, values: [Array(6).fill("")] });
+        updates.push({ range: `${MASTER_TABS.WORLDS}!A${r}:Z${r}`, values: [Array(26).fill("")] });
         summary.worlds++;
       }
     }
@@ -2310,7 +2437,7 @@ async function cleanupMasterSheetTestRows(markerSubstring) {
       }
     }
   }
-  const aRead = await sheetsGetValues(`${MASTER_TABS.ACCOUNTING}!A2:V500`);
+  const aRead = await sheetsGetValues(`${MASTER_TABS.ACCOUNTING}!A2:W500`);
   if (aRead.ok) {
     for (let i = 0; i < aRead.values.length; i++) {
       const row = aRead.values[i] || [];
@@ -2319,7 +2446,7 @@ async function cleanupMasterSheetTestRows(markerSubstring) {
         const r = 2 + i;
         updates.push({ range: `${MASTER_TABS.ACCOUNTING}!A${r}:K${r}`, values: [Array(11).fill("")] });
         updates.push({ range: `${MASTER_TABS.ACCOUNTING}!N${r}:O${r}`, values: [Array(2).fill("")] });
-        updates.push({ range: `${MASTER_TABS.ACCOUNTING}!S${r}:V${r}`, values: [Array(4).fill("")] });
+        updates.push({ range: `${MASTER_TABS.ACCOUNTING}!S${r}:W${r}`, values: [Array(5).fill("")] });
         summary.accounting++;
       }
     }
@@ -2394,7 +2521,7 @@ async function appendOrderShippingToGoogleSheets(orderData = {}) {
 async function updateMondayBatchDeploymentInSheets(identifiers = [], batchLabel = "") {
   const idSet = new Set((identifiers || []).map((v) => String(v || "").trim().toLowerCase()).filter(Boolean));
   if (idSet.size === 0) return { success: true, updated: 0 };
-  const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:S1000`);
+  const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:Z1000`);
   if (!read.ok) return { success: false, error: read.error };
   const updates = [];
   for (let i = 0; i < read.values.length; i++) {
@@ -2405,7 +2532,7 @@ async function updateMondayBatchDeploymentInSheets(identifiers = [], batchLabel 
     if (idSet.has(rId) || idSet.has(rEmail) || idSet.has(rPlanet)) {
       const r = 2 + i;
       updates.push({
-        range: `${MASTER_TABS.WORLDS}!P${r}:P${r}`,
+        range: `${MASTER_TABS.WORLDS}!U${r}:U${r}`,
         values: [[batchLabel || "Klaar"]]
       });
     }
@@ -2448,7 +2575,7 @@ async function syncSubscriberRowToGoogleSheets({ email, fullName, worldName } = 
     status: "Actief"
   });
 }
-var CENTRALE_MASTER_SPREADSHEET_ID, SPREADSHEET_ID, WHITELIST_SPREADSHEET_ID, PRELAUNCH_SPREADSHEET_ID, ORDERS_SHIPPING_SPREADSHEET_ID, MASTER_TABS, CONTACT_SOURCES, OFFICIAL_RELEASE_CUTOFF_ISO, _cachedAccessToken, _tokenExpiresAt;
+var CENTRALE_MASTER_SPREADSHEET_ID, SPREADSHEET_ID, WHITELIST_SPREADSHEET_ID, PRELAUNCH_SPREADSHEET_ID, ORDERS_SHIPPING_SPREADSHEET_ID, MASTER_TABS, CONTACT_SOURCES, OFFICIAL_RELEASE_CUTOFF_ISO, _cachedAccessToken, _tokenExpiresAt, BIOME_FALLBACK_PROFILES;
 var init_googleSheetsSync = __esm({
   "api/nfc/_googleSheetsSync.js"() {
     CENTRALE_MASTER_SPREADSHEET_ID = process.env.GOOGLE_SHEETS_SPREADSHEET_ID || "1n_bJyZPepcw7toPN4O43OE9wOrfazp-oFR5M0CPogA4";
@@ -2471,6 +2598,56 @@ var init_googleSheetsSync = __esm({
     OFFICIAL_RELEASE_CUTOFF_ISO = "2027-01-09T00:00:00Z";
     _cachedAccessToken = null;
     _tokenExpiresAt = 0;
+    BIOME_FALLBACK_PROFILES = [
+      {
+        match: ["bioluminescent", "crystal", "forest", "canopy", "\u{1F344}"],
+        q1Landscape: "Expansive terraced canyons of towering translucent crystal trees and luminous bioluminescent forest canopies stretching toward misty, star-veiled horizons",
+        q2Element: "Flowing bioluminescent spore currents, resonant crystalline mineral ley-lines, and mist-woven rivers of radiant organic energy",
+        q3Palette: "Deep midnight indigo, luminous cyan-emerald crystal glow, soft ultraviolet twilight mist, and subtle warm copper-amber highlights",
+        q4Fauna: "Thriving alien sanctuary of delicate translucent winged creatures, drifting luminous spores, ancient glowing mega-flora, and crystalline botanical arches (zero humans or structures)",
+        q5Creed: "In quiet luminescence, every horizon awakens."
+      },
+      {
+        match: ["obsidian", "tidal", "archipelago", "ocean", "water", "\u{1F30A}"],
+        q1Landscape: "Dramatic volcanic obsidian sea-stacks and mirrored tidal archipelagos rising from endless dark-glass oceans beneath towering cosmic storm clouds",
+        q2Element: "Colossal gravitational tidal surges, ionized ocean spray, and liquid geothermal currents carving glowing channels through black basalt",
+        q3Palette: "Deep obsidian charcoal, electric pelagic turquoise, moonlit silver foam, and warm volcanic amber reflections across wet stone",
+        q4Fauna: "Majestic deep-sea bioluminescent leviathans gliding beneath glassy swells, coral-crystal tide pools, and windswept cliffside flora sanctuaries (zero humans)",
+        q5Creed: "Power flows through stillness and tide alike."
+      },
+      {
+        match: ["inverted", "gravity", "sky", "sanctuary", "floating", "\u{1FA90}"],
+        q1Landscape: "Vast drifting monolith islands and suspended terraced valleys floating effortlessly above an infinite sea of sunlit stratospheric clouds",
+        q2Element: "Inverted magnetic gravity streams, floating cosmic boulders, cascading sky-waterfalls dissolving into vapor, and silent orbital wind currents",
+        q3Palette: "High-altitude cerulean and deep steel-blue, radiant solar gold rim-light, pearl-white cloud strata, and ethereal lavender-violet zenith tones",
+        q4Fauna: "Graceful soaring sky-mantas and iridescent wind-drifting creatures weaving between hanging root-gardens and floating crystal sanctuaries (zero humans)",
+        q5Creed: "Rise beyond gravity, always chasing the horizon."
+      },
+      {
+        match: ["amber", "singularity", "desert", "dune", "sand", "\u{1F3DC}"],
+        q1Landscape: "Infinite sculpted amber glass dunes and towering wind-carved sandstone monoliths curving beneath a luminous ringed horizon",
+        q2Element: "Shifting electromagnetic sand-streams, shimmering heat-mirage plasma ribbons, and subterranean crystalline wind tunnels humming across the desert",
+        q3Palette: "Rich burnished amber and warm molten copper, deep bronze-ochre shadows, twilight violet skies, and crystalline gold horizon glow",
+        q4Fauna: "Contemplative desert sanctuary with rare armored crystal-shelled nomads, iridescent desert blooms emerging along mineral oases, and colossal ancient wind-arches (zero humans)",
+        q5Creed: "Patience carves eternity out of dust and light."
+      },
+      {
+        match: ["volcanic", "caldera", "magma", "\u{1F30B}"],
+        q1Landscape: "Colossal obsidian volcanic calderas and stepped basalt plateaus laced with glowing subterranean fissure networks under ash-gold skies",
+        q2Element: "Slow-moving incandescent magma rivers, ionized volcanic lightning arcs, and rising geothermal mineral plumes",
+        q3Palette: "Smoked obsidian black, glowing molten copper-orange, deep ember crimson, and cool slate-blue stratospheric twilight",
+        q4Fauna: "Resilient heat-born crystalline flora thriving along warm mineral terraces and obsidian-winged thermal gliders soaring above the caldera (zero humans)",
+        q5Creed: "Forged in fire, tempered into calm."
+      },
+      {
+        match: ["glacial", "aurora", "ice", "frost", "\u2744"],
+        q1Landscape: "Cathedral-scale translucent sapphire glaciers, frozen mirror lakes, and jagged frost-crystal peaks stretching beneath shimmering polar skies",
+        q2Element: "Cascading geomagnetic aurora curtains, singing sub-glacial ice currents, and diamond-dust crystalline windstorms",
+        q3Palette: "Glacial sapphire and arctic silver-white, luminous emerald-teal aurora ribbons, deep polar indigo, and crisp violet ice refractions",
+        q4Fauna: "Serene frost-adapted bioluminescent snow-creatures, ice-crystal coral groves, and quiet crystalline caverns glowing from within (zero humans)",
+        q5Creed: "Clarity shines brightest in the deepest silence."
+      }
+    ];
   }
 });
 
@@ -3608,9 +3785,15 @@ async function processCompletedCheckout(session) {
         console.warn("[StripeService] Gelato POD dispatch notice:", gelatoErr);
       }
     }
-    const vatRate = isBook ? 0.09 : 0.21;
+    const vatRate = 0.21;
+    const accountingCategory = isBook ? "Fysiek Boek" : "Membership";
     const podCostEur = isPhysicalItem ? Number(Number(process.env.GELATO_DEFAULT_UNIT_COST_EUR || 6.5).toFixed(2)) : 0;
     const refCombined = invoiceRef ? `${piRef} / ${invoiceRef}` : piRef || session.id;
+    const formattedShippingAddress = [
+      fullStreet !== "-" ? fullStreet : "",
+      [postalCode !== "-" ? postalCode : "", city !== "-" ? city : ""].filter(Boolean).join(" "),
+      country || ""
+    ].filter(Boolean).join(", ");
     await upsertAccountingSaleToMasterSheet({
       orderId: session.id,
       date: newOrder.date,
@@ -3620,6 +3803,7 @@ async function processCompletedCheckout(session) {
       sku: rawProdId,
       productTitle: newOrder.productTitle || productTypeLabel,
       isBook,
+      category: accountingCategory,
       quantity: 1,
       grossAmountEur: newOrder.amount,
       vatRate,
@@ -3627,8 +3811,9 @@ async function processCompletedCheckout(session) {
       podCostEur,
       paymentMethod: newOrder.paymentMethod || "Stripe",
       paymentIntentId: refCombined,
-      fulfillmentStatus: isPhysicalItem ? gelatoDispatched ? "Betaald / Gelato Verzonden" : "Betaald / Fysiek In Behandeling" : "Betaald / Digitaal",
-      qrActivation: isPhysicalComic ? "JA \u2014 Comic QR Unlocked" : "NEE"
+      fulfillmentStatus: isPhysicalItem ? gelatoDispatched ? "Betaald / In Production" : "Betaald / Fysiek In Behandeling" : "Betaald / Digitaal",
+      qrActivation: isPhysicalComic ? "JA \u2014 Comic QR Unlocked" : "NEE",
+      shippingAddress: formattedShippingAddress
     }).catch((sheetErr) => {
       console.warn("[StripeService] Master Sheet bookkeeping sync warning:", sheetErr);
     });
@@ -3787,13 +3972,13 @@ async function processChargeRefund(charge) {
     customerName: name,
     email,
     country,
-    sku: isBook ? "SM-BINGAA-REFUND" : "SM-DIGITAL-REFUND",
+    sku: isBook ? "SIL-BK-BINGAA-REFUND" : "SM-MEMBERSHIP-REFUND",
     productTitle: `Terugbetaling \u2014 ${charge.description || charge.metadata?.product_title || "Sillow Mill Order"}`,
     isBook,
-    category: "Terugbetaling",
+    category: isBook ? "Fysiek Boek" : "Membership",
     quantity: -1,
     grossAmountEur: -Math.abs(amountRefundedEur),
-    vatRate: isBook ? 0.09 : 0.21,
+    vatRate: 0.21,
     stripeFeeEur: 0,
     podCostEur: 0,
     paymentMethod: charge.payment_method_details?.type || "Stripe Refund",
@@ -6195,19 +6380,36 @@ var SEEDANCE_IMG_TO_VIDEO_FALLBACK_ENDPOINT = "bytedance/seedance-2.5/us/image-t
 function buildFiveWorldLayerPrompts(world) {
   const planet = String(world.planetName || "\xC4kinoya Frontier").trim();
   const biome = String(world.biome || "\u{1F344} Bioluminescent Crystal Forest").trim();
-  const q1 = String(world.q1 || biome).trim();
+  const q1 = String(world.q1 || `${planet} \u2014 ${biome}`).trim();
   const q2 = String(world.q2 || "elemental cosmic currents and towering geological structures").trim();
   const q3 = String(world.q3 || "deep ionized indigo, luminous cyan, and warm copper light").trim();
-  const q4 = String(world.q4 || "graceful indigenous bioluminescent alien wildlife").trim();
+  const q4 = String(world.q4 || "graceful indigenous bioluminescent alien wildlife and luminous flora").trim();
   const q5 = String(world.q5 || "quiet wonder across the infinite horizon").trim();
-  const cohesionAnchor = `World "${planet}", primary planetary biome: ${biome}. Color palette & light: ${q3}. Photorealistic 8K cinematic sci-fi photography, 16:9 widescreen composition, volumetric atmosphere, natural physical lighting, unified geological and biological world-building across all shots. Strictly NO humans, NO people, NO astronauts, NO pilots, NO faces, NO spaceship cockpits, NO dashboards, NO text overlays, NO UI elements.`;
+  const aestheticAnchor = `Sillow Mill High-Resolution Cinematic Sci-Fi aesthetic, photorealistic 4K 16:9 widescreen film still, natural physical atmospheric scattering, rich volumetric depth, unified planetary geology and palette (${q3}). Strictly NO humans, NO people, NO silhouettes, NO astronauts, NO pilots, NO spaceship cockpits, NO dashboards, NO text overlays, NO UI elements.`;
+  const compositePhotoPrompt = world.sheetPhotoPrompt && world.sheetPhotoPrompt.trim().length > 40 ? world.sheetPhotoPrompt.trim() : `[Master World Bible \u2014 ${planet}] Primary Planetary Biome: ${biome} | Q1 Landscape: ${q1} | Q2 Elemental Force: ${q2} | Q3 Light & Spectra: ${q3} | Q4 Sanctuary & Wildlife: ${q4} | Q5 Planetary Creed: "${q5}" | ${aestheticAnchor} --ar 16:9`;
+  const p01 = world.prompt01MainPlanetView && world.prompt01MainPlanetView.trim().length > 40 ? world.prompt01MainPlanetView.trim() : `[01_Main_Planet_View] Hero orbital and sweeping planetary horizon establishing shot of Planet ${planet} (${biome}). High-altitude celestial curvature revealing ${q1}, luminous atmospheric limb glowing in ${q3}, monumental planetary scale. ${aestheticAnchor} --ar 16:9`;
+  const p02 = world.prompt02ElementalCore && world.prompt02ElementalCore.trim().length > 40 ? world.prompt02ElementalCore.trim() : `[02_Elemental_Core] Cinematic wide-to-close environmental shot on Planet ${planet} (${biome}) capturing its raw elemental force: ${q2}. Dynamic natural motion, intricate crystalline and geological textures illuminated by ${q3}. ${aestheticAnchor} --ar 16:9`;
+  const p03 = world.prompt03AtmosphericPalette && world.prompt03AtmosphericPalette.trim().length > 40 ? world.prompt03AtmosphericPalette.trim() : `[03_Atmospheric_Palette] High-altitude atmospheric lighting and color-spectrum study over Planet ${planet} (${biome}). Sweeping volumetric god rays, layered twilight cloud strata and atmospheric luminescence defined by ${q3} across ${q1}. ${aestheticAnchor} --ar 16:9`;
+  const p04 = world.prompt04FaunaFloraSanctuary && world.prompt04FaunaFloraSanctuary.trim().length > 40 ? world.prompt04FaunaFloraSanctuary.trim() : `[04_Fauna_Flora_Sanctuary] Intimate-to-wide environmental wildlife and botanical sanctuary shot on Planet ${planet} (${biome}). Living alien ecosystem featuring ${q4}, interwoven with luminous flora shaped by ${q2} under ${q3}. ${aestheticAnchor} --ar 16:9`;
+  const p05 = world.prompt05LoreCreedMonument && world.prompt05LoreCreedMonument.trim().length > 40 ? world.prompt05LoreCreedMonument.trim() : `[05_Lore_Creed_Monument] Awe-inspiring architectural and geological landmark shot deep inside ${biome} on Planet ${planet}: an ancient weathered cosmic monolith and sacred shrine visually embodying "${q5}", subtle abstract mineral resonance under ${q3}. ${aestheticAnchor} --ar 16:9`;
+  const videoPrompt = world.sheetVideoPrompt && world.sheetVideoPrompt.trim().length > 40 ? world.sheetVideoPrompt.trim() : `[16:9 1080p Cinematic Drone Sequence \u2014 ${planet}] Seamless single-take 16:9 1080p Sillow Mill trailer film anchored to the 5 planetary stills of ${planet} (${biome}): Opens with a majestic full orbital planet view from deep space, followed by a smooth continuous zoom piercing through atmospheric cloud strata (${q3}) to surface level, transitioning seamlessly into a low-altitude cinematic FPV drone flight sweeping across ${q1}, diving through ${q2}, gliding past ${q4}, and rising toward the ancient monument of "${q5}". Fluid 24fps cinema drone physics, 1920x1080 16:9 horizontal framing. Strictly NO humans, NO pilots, NO spaceship cockpits, NO HUD frames, NO cuts, NO text overlays --ar 16:9`;
   return {
-    "01_main": `[01_main \u2014 Hero Establishing Vista] Sweeping ultra-wide 16:9 aerial establishing landscape of ${planet} (${biome}): ${q1}, shaped by ${q2}. Dramatic horizon, colossal scale, atmospheric depth. ${cohesionAnchor}`,
-    "02_flora": `[02_flora \u2014 Flora & Organic Structure] Immersive ground-level 16:9 shot inside the botanical ecosystem of ${planet} (${biome}), highlighting intricate exotic flora, sculptural organic formations, and textures shaped by ${q2} in ${q3}. ${cohesionAnchor}`,
-    "03_fauna": `[03_fauna \u2014 Fauna & Natural Motion] Cinematic wildlife 16:9 photograph on ${planet} (${biome}) capturing native xenobiological creatures (${q4}) moving naturally through ${q1}, framed with tele-cinema depth of field and crisp natural motion. ${cohesionAnchor}`,
-    "04_atmosphere": `[04_atmosphere \u2014 Light, Sky & Weather] Breathtaking high-altitude 16:9 atmospheric study of ${planet} (${biome}), golden-hour & ionized twilight cloud strata, volumetric god-rays, shimmering sky phenomena driven by ${q2} and bathed in ${q3}. ${cohesionAnchor}`,
-    "05_lore": `[05_lore \u2014 Deep Lore & Sacred Landmark] Awe-inspiring 16:9 detail shot of an ancient, mysterious natural-geological monument embodying "${q5}" deep inside ${biome} on ${planet}, weathered stone and crystal resonance glowing subtly under ${q3}. ${cohesionAnchor}`,
-    videoFpvPrompt: (world.sheetVideoPrompt && world.sheetVideoPrompt.length > 40 ? `${world.sheetVideoPrompt} ` : "") + `Single continuous 16:9 widescreen cinematic FPV drone shot over ${planet} (${biome}), no cuts. Camera glides low across ${q1}, weaves smoothly through exotic flora shaped by ${q2}, banks past ${q4} moving naturally across the terrain, climbs through glowing skies bathed in ${q3}, and reveals the iconic monument of "${q5}". Smooth 24fps cinema drone physics, natural motion blur, rich parallax, 1920x1080 16:9 horizontal framing. Strictly no humans, no pilots, no cockpits, no UI overlays.`
+    compositePhotoPrompt,
+    "01_main": p01,
+    "02_flora": p02,
+    "03_fauna": p04,
+    "04_atmosphere": p03,
+    "05_lore": p05,
+    videoFpvPrompt: videoPrompt,
+    sheetPrompts: {
+      Samengestelde_Foto_Prompt: compositePhotoPrompt,
+      Prompt_01_Main_Planet_View: p01,
+      Prompt_02_Elemental_Core: p02,
+      Prompt_03_Atmospheric_Palette: p03,
+      Prompt_04_Fauna_Flora_Sanctuary: p04,
+      Prompt_05_Lore_Creed_Monument: p05,
+      Prompt_Video_16x9_Drone_Flight: videoPrompt
+    }
   };
 }
 async function callFalSyncEndpoint(endpoint, payload) {
@@ -8617,12 +8819,26 @@ apiRouter.post("/qr-synthesis-gate/claim", async (req, res) => {
         }
       }
     }
+    const ha = submission.humanAnswers || req.body?.answers || req.body?.humanAnswers || {};
+    const q1 = String(req.body?.q1 || submission.q1 || ha.q1 || ha.naturalEnvironment || "").trim();
+    const q2 = String(req.body?.q2 || submission.q2 || ha.q2 || ha.creativeExpression || "").trim();
+    const q3 = String(req.body?.q3 || submission.q3 || ha.q3 || ha.colorPalette || "").trim();
+    const q4 = String(req.body?.q4 || submission.q4 || ha.q4 || ha.admiredCreature || "").trim();
+    const q5 = String(
+      req.body?.q5 || submission.q5 || ha.q5 || ha.futurePromise || ha.lifePhilosophy || submission.futurePromise || ""
+    ).trim();
     const recipientEmail = (status.email || submission.authorEmail || "").trim().toLowerCase();
     const segmentType = computeSegmentType(/* @__PURE__ */ new Date());
     const sheetSync = await upsertWorldRegistrationToMasterSheet({
       ...submission,
       email: recipientEmail,
       worldName: submission.planetName,
+      q1,
+      q2,
+      q3,
+      q4,
+      q5,
+      humanAnswers: { ...ha, naturalEnvironment: q1 || ha.naturalEnvironment, creativeExpression: q2 || ha.creativeExpression, colorPalette: q3 || ha.colorPalette, admiredCreature: q4 || ha.admiredCreature, futurePromise: q5 || ha.futurePromise },
       segmentType,
       claimSource: isEarlyAccessClaim ? "qr_open_early_access" : "verified_comic_purchase",
       comicOrderId: status.comic_order_id || void 0,

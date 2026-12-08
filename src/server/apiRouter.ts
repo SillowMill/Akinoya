@@ -2309,12 +2309,28 @@ apiRouter.post('/qr-synthesis-gate/claim', async (req: Request, res: Response): 
     }
 
     // Await Centrale Master Sheet sync so Vercel serverless completes the write reliably
+    // Always pass all 5 Q&A answers (from top-level q1..q5, body.answers, or submission.humanAnswers)
+    const ha = submission.humanAnswers || req.body?.answers || req.body?.humanAnswers || {};
+    const q1 = String(req.body?.q1 || submission.q1 || ha.q1 || ha.naturalEnvironment || '').trim();
+    const q2 = String(req.body?.q2 || submission.q2 || ha.q2 || ha.creativeExpression || '').trim();
+    const q3 = String(req.body?.q3 || submission.q3 || ha.q3 || ha.colorPalette || '').trim();
+    const q4 = String(req.body?.q4 || submission.q4 || ha.q4 || ha.admiredCreature || '').trim();
+    const q5 = String(
+      req.body?.q5 || submission.q5 || ha.q5 || ha.futurePromise || ha.lifePhilosophy || submission.futurePromise || ''
+    ).trim();
+
     const recipientEmail = (status.email || submission.authorEmail || '').trim().toLowerCase();
     const segmentType = computeSegmentType(new Date());
     const sheetSync: any = await upsertWorldRegistrationToMasterSheet({
       ...submission,
       email: recipientEmail,
       worldName: submission.planetName,
+      q1,
+      q2,
+      q3,
+      q4,
+      q5,
+      humanAnswers: { ...ha, naturalEnvironment: q1 || ha.naturalEnvironment, creativeExpression: q2 || ha.creativeExpression, colorPalette: q3 || ha.colorPalette, admiredCreature: q4 || ha.admiredCreature, futurePromise: q5 || ha.futurePromise },
       segmentType,
       claimSource: isEarlyAccessClaim ? 'qr_open_early_access' : 'verified_comic_purchase',
       comicOrderId: status.comic_order_id || undefined,

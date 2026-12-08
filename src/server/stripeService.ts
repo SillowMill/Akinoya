@@ -481,11 +481,21 @@ export async function processCompletedCheckout(session: Stripe.Checkout.Session)
     }
 
     // Sync exclusively to Centrale Master Sheet -> 03_Boekhouding_Verkopen (+ 05_Alle_Contacten_Master)
-    const vatRate = isBook ? 0.09 : 0.21;
+    // MANDATORY 21% VAT RULE: all sales prices always include 21% BTW (Netto = Bruto / 1.21, BTW = Bruto - Netto)
+    // Strict categories: ONLY "Fysiek Boek" or "Membership" (no "Digitaal Pack" category)
+    const vatRate = 0.21;
+    const accountingCategory = isBook ? 'Fysiek Boek' : 'Membership';
     const podCostEur = isPhysicalItem
       ? Number(Number(process.env.GELATO_DEFAULT_UNIT_COST_EUR || 6.5).toFixed(2))
       : 0;
     const refCombined = invoiceRef ? `${piRef} / ${invoiceRef}` : piRef || session.id;
+    const formattedShippingAddress = [
+      fullStreet !== '-' ? fullStreet : '',
+      [postalCode !== '-' ? postalCode : '', city !== '-' ? city : ''].filter(Boolean).join(' '),
+      country || '',
+    ]
+      .filter(Boolean)
+      .join(', ');
 
     await upsertAccountingSaleToMasterSheet({
       orderId: session.id,
@@ -496,6 +506,7 @@ export async function processCompletedCheckout(session: Stripe.Checkout.Session)
       sku: rawProdId,
       productTitle: newOrder.productTitle || productTypeLabel,
       isBook,
+      category: accountingCategory,
       quantity: 1,
       grossAmountEur: newOrder.amount,
       vatRate,
@@ -505,10 +516,11 @@ export async function processCompletedCheckout(session: Stripe.Checkout.Session)
       paymentIntentId: refCombined,
       fulfillmentStatus: isPhysicalItem
         ? gelatoDispatched
-          ? 'Betaald / Gelato Verzonden'
+          ? 'Betaald / In Production'
           : 'Betaald / Fysiek In Behandeling'
         : 'Betaald / Digitaal',
       qrActivation: isPhysicalComic ? 'JA — Comic QR Unlocked' : 'NEE',
+      shippingAddress: formattedShippingAddress,
     }).catch((sheetErr: any) => {
       console.warn('[StripeService] Master Sheet bookkeeping sync warning:', sheetErr);
     });
@@ -714,13 +726,13 @@ export async function processChargeRefund(charge: Stripe.Charge): Promise<{
     customerName: name,
     email,
     country,
-    sku: isBook ? 'SM-BINGAA-REFUND' : 'SM-DIGITAL-REFUND',
+    sku: isBook ? 'SIL-BK-BINGAA-REFUND' : 'SM-MEMBERSHIP-REFUND',
     productTitle: `Terugbetaling — ${charge.description || charge.metadata?.product_title || 'Sillow Mill Order'}`,
     isBook,
-    category: 'Terugbetaling',
+    category: isBook ? 'Fysiek Boek' : 'Membership',
     quantity: -1,
     grossAmountEur: -Math.abs(amountRefundedEur),
-    vatRate: isBook ? 0.09 : 0.21,
+    vatRate: 0.21,
     stripeFeeEur: 0,
     podCostEur: 0,
     paymentMethod: charge.payment_method_details?.type || 'Stripe Refund',
