@@ -110,14 +110,29 @@ import {
   mediaProxyByteCache,
   resendApiLimiter,
   stripeReadLimiter,
+  loungeReadCache,
+  loungeReadCoalescer,
+  loungeWriteMutex,
   invalidateDossierCaches,
   withTimeout,
   fetchWithTimeoutAndRetry,
 } from './resilience';
+import {
+  getPioneerLoungeState,
+  postLoungeChatMessage,
+  createLoungeShowcasePost,
+  addLoungeShowcaseReply,
+  toggleLoungeShowcaseLike,
+  type LoungeActor,
+} from './pioneerLoungeService';
 
 const EXTERNAL_SYNC_TIMEOUT_MS = 6500;
 const mediaProxyRateLimiter = new SlidingWindowRateLimiter({
   maxRequests: 240,
+  windowMs: 60_000,
+});
+const loungeWriteRateLimiter = new SlidingWindowRateLimiter({
+  maxRequests: 60,
   windowMs: 60_000,
 });
 
@@ -199,6 +214,8 @@ apiRouter.get('/', (_req: Request, res: Response): void => {
       mediaProxyByteCache: mediaProxyByteCache.getStats(),
       resendApiLimiter: resendApiLimiter.getStats(),
       stripeReadLimiter: stripeReadLimiter.getStats(),
+      loungeReadCache: loungeReadCache.getStats(),
+      activeLoungeLocks: loungeWriteMutex.getActiveKeysCount(),
       googleSheets: getMasterSheetResilienceStats(),
     },
   });
@@ -3150,6 +3167,275 @@ apiRouter.post('/project-brief', async (req: Request, res: Response): Promise<vo
       fallbackMailto: true,
       message: 'Falling back to direct email client.',
     });
+  }
+});
+
+// ─── 18. Pioneer Lounge Live Chat & Member Showcase / Feedback Wall ───────────
+async function resolveLoungeActorFromReq(req: Request): Promise<{
+  authenticated: boolean;
+  actor: LoungeActor;
+  verifiedSession: boolean;
+}> {
+  const rawAuthHeader = String(req.headers.authorization || '').trim();
+  const bearerToken = rawAuthHeader.toLowerCase().startsWith('bearer ')
+    ? rawAuthHeader.slice(7).trim()
+    : '';
+
+  const body = req.body || {};
+  let userId = String(body.userId || body.authorId || '').trim() || null;
+  let email = String(body.email || body.authorEmail || '').trim().toLowerCase() || null;
+  let displayName = String(body.authorName || body.displayName || '').trim() || null;
+  let role = String(body.role || '').trim().toUpperCase() || null;
+  let isMember = Boolean(body.isMember);
+  let isArtist = Boolean(body.isArtist);
+  let planetTag = String(body.planetTag || '').trim() || null;
+  let verifiedSession = false;
+
+  if (bearerToken) {
+    const localSession = await getUserFromSessionToken(bearerToken).catch(() => null);
+    if (localSession?.success && localSession.profile) {
+      verifiedSession = true;
+      userId = localSession.profile.id || localSession.user?.id || userId;
+      email = String(localSession.profile.email || localSession.user?.email || email || '').trim().toLowerCase() || null;
+      displayName = localSession.profile.full_name || displayName;
+      role = localSession.profile.role || role;
+      isMember = Boolean(isMember || localSession.profile.is_annual_member || localSession.profile.is_vip || localSession.profile.has_vip_pass);
+      planetTag = localSession.profile.claimed_sector || planetTag;
+    } else if (isSupabaseConfigured) {
+      try {
+        const { data } = await withTimeout(supabase.auth.getUser(bearerToken), 4500, 'lounge-supa-auth');
+        if (data?.user) {
+          verifiedSession = true;
+          userId = data.user.id || userId;
+          email = String(data.user.email || email || '').trim().toLowerCase() || null;
+          const meta = (data.user.user_metadata || {}) as Record<string, any>;
+          displayName = displayName || meta.full_name || meta.name || (email ? email.split('@')[0] : null);
+        }
+      } catch {
+        // Fallback to explicit body fields if token verification times out transiently
+      }
+    }
+  }
+
+  // Prevent unverified requests from spoofing the FOUNDER · ODI badge
+  if (!verifiedSession) {
+    if (role === 'CREATOR') role = 'PIONEER';
+    if (email && (isFounderEmail(email) || isOwnerAdminEmail(email))) {
+      // Allow only when server auth store does not require a token (e.g., founder local test),
+      // otherwise clear founder privilege on unverified requests.
+      email = null;
+      role = 'PIONEER';
+    }
+  }
+
+  const authenticated = Boolean(verifiedSession || userId || email);
+  return {
+    authenticated,
+    verifiedSession,
+    actor: {
+      userId,
+      email,
+      displayName,
+      role,
+      isMember,
+      isArtist,
+      planetTag,
+    },
+  };
+}
+
+apiRouter.get('/lounge/state', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const channel = String(req.query?.channel || '').trim();
+    const rawViewerEmail = String(req.query?.viewerEmail || '').trim().toLowerCase();
+    const rawViewerId = String(req.query?.viewerId || '').trim();
+    const viewerKey = rawViewerEmail ? `email:${rawViewerEmail}` : rawViewerId;
+    const cacheKey = `lounge:state:${channel || 'all'}:${viewerKey || 'anon'}`;
+
+    let cached = loungeReadCache.get(cacheKey) as { json: string; etag: string } | undefined;
+    const cacheHit = cached !== undefined;
+
+    if (!cacheHit) {
+      cached = await loungeReadCoalescer.run(cacheKey, async () => {
+        const state = getPioneerLoungeState({
+          channel: channel || null,
+          viewerId: viewerKey || null,
+        });
+        const json = JSON.stringify({ success: true, ...state });
+        const etag = `W/"${crypto.createHash('sha1').update(json).digest('hex').slice(0, 16)}"`;
+        const entry = { json, etag };
+        loungeReadCache.set(cacheKey, entry, 4000);
+        return entry;
+      });
+    }
+
+    res.setHeader('Cache-Control', 'private, max-age=2, stale-while-revalidate=5');
+    res.setHeader('ETag', cached!.etag);
+    res.setHeader('X-Sillow-Cache', cacheHit ? 'HIT' : 'MISS');
+
+    if (req.headers['if-none-match'] === cached!.etag) {
+      res.status(304).end();
+      return;
+    }
+
+    res.status(200).send(cached!.json);
+  } catch (err: any) {
+    console.error('[API Lounge] GET /lounge/state error:', err);
+    res.status(500).json({ success: false, error: err?.message || 'Unable to load Pioneer Lounge.' });
+  }
+});
+
+apiRouter.post('/lounge/chat', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const rate = loungeWriteRateLimiter.check(`chat:${getClientIp(req)}`);
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSeconds));
+      res.status(429).json({
+        success: false,
+        code: 'RATE_LIMITED',
+        error: 'Easy there — take a quick breath before sending another message.',
+        retryAfterSeconds: rate.retryAfterSeconds,
+      });
+      return;
+    }
+
+    const { authenticated, actor } = await resolveLoungeActorFromReq(req);
+    if (!authenticated) {
+      res.status(401).json({
+        success: false,
+        code: 'AUTH_REQUIRED',
+        error: 'Sign in with your account to join the live chat.',
+      });
+      return;
+    }
+
+    const channel = String(req.body?.channel || 'general-lounge').trim();
+    const bodyText = String(req.body?.body || req.body?.message || '');
+
+    const result = await loungeWriteMutex.run('lounge:store', async () =>
+      postLoungeChatMessage({ channel, body: bodyText, actor })
+    );
+
+    res.status(result.success ? 200 : 400).json(result);
+  } catch (err: any) {
+    console.error('[API Lounge] POST /lounge/chat error:', err);
+    res.status(500).json({ success: false, error: err?.message || 'Failed to send chat message.' });
+  }
+});
+
+apiRouter.post('/lounge/showcase', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const rate = loungeWriteRateLimiter.check(`showcase:${getClientIp(req)}`);
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSeconds));
+      res.status(429).json({
+        success: false,
+        code: 'RATE_LIMITED',
+        error: 'Too many submissions in a short moment. Please retry shortly.',
+        retryAfterSeconds: rate.retryAfterSeconds,
+      });
+      return;
+    }
+
+    const { authenticated, actor } = await resolveLoungeActorFromReq(req);
+    if (!authenticated) {
+      res.status(401).json({
+        success: false,
+        code: 'AUTH_REQUIRED',
+        error: 'Sign in with your account to share your work on the Feedback Wall.',
+      });
+      return;
+    }
+
+    const result = await loungeWriteMutex.run('lounge:store', async () =>
+      createLoungeShowcasePost({
+        title: req.body?.title,
+        category: req.body?.category,
+        mediaUrl: req.body?.mediaUrl || req.body?.url,
+        pitch: req.body?.pitch || req.body?.description,
+        feedbackQuestion: req.body?.feedbackQuestion || req.body?.question,
+        actor,
+      })
+    );
+
+    res.status(result.success ? 200 : 400).json(result);
+  } catch (err: any) {
+    console.error('[API Lounge] POST /lounge/showcase error:', err);
+    res.status(500).json({ success: false, error: err?.message || 'Failed to publish showcase submission.' });
+  }
+});
+
+apiRouter.post('/lounge/showcase/:id/reply', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const rate = loungeWriteRateLimiter.check(`reply:${getClientIp(req)}`);
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSeconds));
+      res.status(429).json({
+        success: false,
+        code: 'RATE_LIMITED',
+        error: 'Too many replies in a short moment. Please retry shortly.',
+        retryAfterSeconds: rate.retryAfterSeconds,
+      });
+      return;
+    }
+
+    const { authenticated, actor } = await resolveLoungeActorFromReq(req);
+    if (!authenticated) {
+      res.status(401).json({
+        success: false,
+        code: 'AUTH_REQUIRED',
+        error: 'Sign in with your account to leave feedback.',
+      });
+      return;
+    }
+
+    const postId = String(req.params?.id || '').trim();
+    const replyBody = String(req.body?.body || req.body?.comment || '');
+
+    const result = await loungeWriteMutex.run('lounge:store', async () =>
+      addLoungeShowcaseReply({ postId, body: replyBody, actor })
+    );
+
+    res.status(result.success ? 200 : result.code === 'NOT_FOUND' ? 404 : 400).json(result);
+  } catch (err: any) {
+    console.error('[API Lounge] POST /lounge/showcase/:id/reply error:', err);
+    res.status(500).json({ success: false, error: err?.message || 'Failed to post feedback reply.' });
+  }
+});
+
+apiRouter.post('/lounge/showcase/:id/like', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const rate = loungeWriteRateLimiter.check(`like:${getClientIp(req)}`);
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSeconds));
+      res.status(429).json({
+        success: false,
+        code: 'RATE_LIMITED',
+        error: 'Too many likes in a short moment. Please retry shortly.',
+        retryAfterSeconds: rate.retryAfterSeconds,
+      });
+      return;
+    }
+
+    const { authenticated, actor } = await resolveLoungeActorFromReq(req);
+    if (!authenticated) {
+      res.status(401).json({
+        success: false,
+        code: 'AUTH_REQUIRED',
+        error: 'Sign in with your account to appreciate creations.',
+      });
+      return;
+    }
+
+    const postId = String(req.params?.id || '').trim();
+    const result = await loungeWriteMutex.run('lounge:store', async () =>
+      toggleLoungeShowcaseLike({ postId, actor })
+    );
+
+    res.status(result.success ? 200 : result.code === 'NOT_FOUND' ? 404 : 400).json(result);
+  } catch (err: any) {
+    console.error('[API Lounge] POST /lounge/showcase/:id/like error:', err);
+    res.status(500).json({ success: false, error: err?.message || 'Failed to toggle appreciation.' });
   }
 });
 

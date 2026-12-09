@@ -1111,13 +1111,18 @@ function atomicWriteFileSync(targetFile, content) {
   }
 }
 function invalidateDossierCaches(scope = "all") {
+  if (scope === "lounge") {
+    loungeReadCache.clear();
+    return;
+  }
   if (scope === "all") {
     dossierReadCache.clear();
+    loungeReadCache.clear();
     return;
   }
   dossierReadCache.invalidatePrefix(`${scope}:`);
 }
-var QueueSaturatedError, OperationTimeoutError, ConcurrencyLimiter, KeyedMutex, InFlightCoalescer, TtlCache, SlidingWindowRateLimiter, dossierReadCache, dossierReadCoalescer, accountWriteMutex, mediaProxyLimiter, mediaProxyCoalescer, mediaProxyByteCache, resendApiLimiter, stripeReadLimiter, stripeVerifyCache, stripeVerifyCoalescer;
+var QueueSaturatedError, OperationTimeoutError, ConcurrencyLimiter, KeyedMutex, InFlightCoalescer, TtlCache, SlidingWindowRateLimiter, dossierReadCache, dossierReadCoalescer, accountWriteMutex, mediaProxyLimiter, mediaProxyCoalescer, mediaProxyByteCache, resendApiLimiter, stripeReadLimiter, stripeVerifyCache, stripeVerifyCoalescer, loungeReadCache, loungeReadCoalescer, loungeWriteMutex;
 var init_resilience = __esm({
   "src/server/resilience.ts"() {
     QueueSaturatedError = class extends Error {
@@ -1400,6 +1405,9 @@ var init_resilience = __esm({
       defaultTtlMs: 15e3
     });
     stripeVerifyCoalescer = new InFlightCoalescer();
+    loungeReadCache = new TtlCache({ maxEntries: 120, defaultTtlMs: 4e3 });
+    loungeReadCoalescer = new InFlightCoalescer();
+    loungeWriteMutex = new KeyedMutex();
   }
 });
 
@@ -4734,7 +4742,7 @@ var init_resendEmailService = __esm({
 
 // src/server/apiRouter.ts
 import express from "express";
-import crypto5 from "crypto";
+import crypto6 from "crypto";
 
 // src/server/falKillSwitch.ts
 var PRELAUNCH_MESSAGE = "Your world is safely stored in your Vault. We will notify you by email as soon as your world is ready.";
@@ -8584,9 +8592,558 @@ function validatePlanetName(name) {
 // src/server/apiRouter.ts
 init_supabase();
 init_resilience();
+
+// src/server/pioneerLoungeService.ts
+init_vipTokens2();
+init_authVoteService();
+init_resilience();
+import fs7 from "fs";
+import path7 from "path";
+import crypto5 from "crypto";
+var VALID_LOUNGE_CHANNELS = [
+  "general-lounge",
+  "wip-feedback",
+  "remixes-collabs"
+];
+var VALID_SHOWCASE_CATEGORIES = [
+  "Remix",
+  "Beat",
+  "Vocals",
+  "Visual Art",
+  "Lore"
+];
+var DATA_DIR2 = path7.resolve(process.cwd(), "data");
+var LOCAL_LOUNGE_FILE = path7.join(DATA_DIR2, "pioneer_lounge_store.json");
+var TMP_LOUNGE_FILE = "/tmp/sillow_pioneer_lounge_store.json";
+var STORE_STAT_COALESCE_MS2 = 250;
+var MAX_CHAT_MESSAGES = 360;
+var MAX_SHOWCASE_POSTS = 120;
+var _loungeStoreLoaded = false;
+var _loungeDiskSig = "";
+var _loungeLastStatAt = 0;
+var _loungeStore = createSeedLoungeStore();
+function createSeedLoungeStore() {
+  const seedTime1 = "2026-12-08T10:00:00.000Z";
+  const seedTime2 = "2026-12-08T10:05:00.000Z";
+  const seedTime3 = "2026-12-08T10:12:00.000Z";
+  const seedTime4 = "2026-12-08T10:18:00.000Z";
+  return {
+    version: 1,
+    updatedAt: seedTime4,
+    messages: [
+      {
+        id: "msg-odi-welcome-general-01",
+        channel: "general-lounge",
+        authorId: "user-odi-founder",
+        authorName: "Odi Selis",
+        roleBadge: "FOUNDER \xB7 ODI",
+        planetTag: "\xC4mlemi",
+        isFounder: true,
+        body: "Welcome home to the Pioneer Lounge! Seriously \u2014 thank you for being part of this inner circle and believing in \xC4kinoya from the ground up. Say hello, tell us where you're tuning in from, and let us know what you love creating.",
+        createdAt: seedTime1
+      },
+      {
+        id: "msg-odi-pulse-general-02",
+        channel: "general-lounge",
+        authorId: "user-odi-founder",
+        authorName: "Odi Selis",
+        roleBadge: "FOUNDER \xB7 ODI",
+        planetTag: "\xC4mlemi",
+        isFounder: true,
+        body: "Quick studio pulse heading into January 9, 2027: I'm finalizing the 24-bit Dream of \xC4kinoya vocal stems, cleaning up the Logic Pro vocal chains, and putting finishing touches on the visualizers. Drop a WIP or track on the Showcase wall anytime \u2014 I listen personally every week.",
+        createdAt: seedTime2
+      },
+      {
+        id: "msg-odi-welcome-wip-01",
+        channel: "wip-feedback",
+        authorId: "user-odi-founder",
+        authorName: "Odi Selis",
+        roleBadge: "FOUNDER \xB7 ODI",
+        planetTag: "\xC4mlemi",
+        isFounder: true,
+        body: "Got a rough demo, vocal take, synth patch, or visual concept you're still shaping? Drop it here \u2014 it never needs to be polished. Honest, supportive studio notes from me and fellow Pioneers.",
+        createdAt: seedTime3
+      },
+      {
+        id: "msg-odi-welcome-collabs-01",
+        channel: "remixes-collabs",
+        authorId: "user-odi-founder",
+        authorName: "Odi Selis",
+        roleBadge: "FOUNDER \xB7 ODI",
+        planetTag: "\xC4mlemi",
+        isFounder: true,
+        body: "Looking for a producer, vocalist, visual artist, or worldbuilder to team up with? Introduce your craft and what kind of remix or collab sparks your energy right here.",
+        createdAt: seedTime4
+      }
+    ],
+    showcase: [
+      {
+        id: "showcase-odi-studio-checkin-01",
+        authorId: "user-odi-founder",
+        authorName: "Odi Selis",
+        roleBadge: "FOUNDER \xB7 ODI",
+        planetTag: "\xC4mlemi",
+        isFounder: true,
+        title: "Studio Check-In: Dream of \xC4kinoya \u2014 Stem & Visualizer Prep",
+        category: "Vocals",
+        mediaUrl: null,
+        pitch: "Putting the final sheen on the dry & wet vocal stems, Logic Pro bus routing, and 4K planetary loops for our January 9 launch drop. This Feedback Wall is our dedicated creative table \u2014 share your remixes, beats, vocal takes, concept art, or lore sketches anytime.",
+        feedbackQuestion: "Which Dream of \xC4kinoya track stems or production breakdowns are you most excited to flip or dive into first?",
+        likedBy: ["user-odi-founder"],
+        replies: [
+          {
+            id: "reply-odi-welcome-01",
+            authorId: "user-odi-founder",
+            authorName: "Odi Selis",
+            roleBadge: "FOUNDER \xB7 ODI",
+            planetTag: "\xC4mlemi",
+            isFounder: true,
+            body: "Drop your own track, remix, or visual sketch using the 'Share Your Work' button above \u2014 every piece gets thoughtful notes, and when I review your drop you'll see the golden Studio Feedback highlight right on your card.",
+            createdAt: seedTime4
+          }
+        ],
+        odiReplied: true,
+        pinned: true,
+        createdAt: seedTime2,
+        updatedAt: seedTime4
+      }
+    ]
+  };
+}
+function getCombinedDiskSignature2(files) {
+  return files.map((file) => {
+    try {
+      const st = fs7.statSync(file);
+      return `${st.mtimeMs}:${st.size}`;
+    } catch {
+      return "missing";
+    }
+  }).join("|");
+}
+function mergeSeedIfEmpty(store) {
+  const seed = createSeedLoungeStore();
+  const messages = Array.isArray(store.messages) && store.messages.length > 0 ? store.messages : seed.messages;
+  const showcase = Array.isArray(store.showcase) && store.showcase.length > 0 ? store.showcase : seed.showcase;
+  return {
+    version: store.version || 1,
+    messages,
+    showcase,
+    updatedAt: store.updatedAt || (/* @__PURE__ */ new Date()).toISOString()
+  };
+}
+function loadLoungeStore(forceReload = false) {
+  const now = Date.now();
+  if (!forceReload && _loungeStoreLoaded && now - _loungeLastStatAt < STORE_STAT_COALESCE_MS2) {
+    return _loungeStore;
+  }
+  const sig = getCombinedDiskSignature2([LOCAL_LOUNGE_FILE, TMP_LOUNGE_FILE]);
+  _loungeLastStatAt = now;
+  if (!forceReload && _loungeStoreLoaded && sig === _loungeDiskSig) {
+    return _loungeStore;
+  }
+  const msgById = /* @__PURE__ */ new Map();
+  const postById = /* @__PURE__ */ new Map();
+  let found = false;
+  let latestUpdated = "";
+  for (const file of [LOCAL_LOUNGE_FILE, TMP_LOUNGE_FILE]) {
+    if (!fs7.existsSync(file)) continue;
+    try {
+      const raw = fs7.readFileSync(file, "utf8");
+      const parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.messages)) {
+        for (const m of parsed.messages) {
+          if (m?.id) msgById.set(m.id, m);
+        }
+        found = true;
+      }
+      if (parsed && Array.isArray(parsed.showcase)) {
+        for (const s of parsed.showcase) {
+          if (s?.id) postById.set(s.id, s);
+        }
+        found = true;
+      }
+      if (parsed?.updatedAt && parsed.updatedAt > latestUpdated) {
+        latestUpdated = parsed.updatedAt;
+      }
+    } catch {
+    }
+  }
+  if (!found) {
+    _loungeStore = createSeedLoungeStore();
+  } else {
+    const messages = Array.from(msgById.values()).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    const showcase = Array.from(postById.values()).sort((a, b) => {
+      if (a.pinned && !b.pinned) return -1;
+      if (!a.pinned && b.pinned) return 1;
+      return b.createdAt.localeCompare(a.createdAt);
+    });
+    _loungeStore = mergeSeedIfEmpty({
+      version: 1,
+      messages,
+      showcase,
+      updatedAt: latestUpdated || (/* @__PURE__ */ new Date()).toISOString()
+    });
+  }
+  _loungeDiskSig = sig;
+  _loungeStoreLoaded = true;
+  return _loungeStore;
+}
+function saveLoungeStore(store) {
+  store.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+  const json = JSON.stringify(store, null, 2);
+  for (const file of [TMP_LOUNGE_FILE, LOCAL_LOUNGE_FILE]) {
+    atomicWriteFileSync(file, json);
+  }
+  _loungeStore = store;
+  _loungeStoreLoaded = true;
+  _loungeDiskSig = getCombinedDiskSignature2([LOCAL_LOUNGE_FILE, TMP_LOUNGE_FILE]);
+  _loungeLastStatAt = Date.now();
+  invalidateDossierCaches("lounge");
+}
+_loungeStore = loadLoungeStore(true);
+function isFounderActor(actor) {
+  const email = String(actor.email || "").trim().toLowerCase();
+  const role = String(actor.role || "").trim().toUpperCase();
+  return Boolean(
+    email && (isFounderEmail(email) || isOwnerAdminEmail(email)) || role === "CREATOR"
+  );
+}
+function resolveActorIdentity(actor) {
+  const cleanEmail = String(actor.email || "").trim().toLowerCase();
+  const storedUser = cleanEmail ? getUserByEmail(cleanEmail) : null;
+  const founder = isFounderActor({
+    ...actor,
+    role: storedUser?.role || actor.role
+  });
+  const authorId = String(storedUser?.id || actor.userId || (cleanEmail ? `email:${cleanEmail}` : "")).trim();
+  const rawName = String(
+    actor.displayName || storedUser?.fullName || (cleanEmail ? cleanEmail.split("@")[0] : "") || "Pioneer Member"
+  ).trim().slice(0, 64);
+  const authorName = founder && (!rawName || rawName.toLowerCase().includes("patron")) ? "Odi Selis" : rawName;
+  const normalizedRole = String(storedUser?.role || actor.role || "").trim().toUpperCase();
+  const hasMembership = Boolean(
+    actor.isMember || storedUser?.hasVipPass || storedUser?.subscriptionStatus === "active" || normalizedRole === "ANNUAL_PASS" || normalizedRole === "VIP_GUEST" || normalizedRole === "SUBSCRIBER"
+  );
+  let roleBadge = "PIONEER";
+  if (founder) {
+    roleBadge = "FOUNDER \xB7 ODI";
+  } else if (actor.isArtist || normalizedRole === "ARTIST") {
+    roleBadge = "ARTIST";
+  } else if (hasMembership) {
+    roleBadge = "PIONEER MEMBER";
+  }
+  let planetTag = String(actor.planetTag || storedUser?.claimedSector || "").trim() || null;
+  if (!planetTag && founder) {
+    planetTag = "\xC4mlemi";
+  }
+  if (!planetTag && (authorId || cleanEmail)) {
+    const ownedWorld = getSubmissionRecordByIdOrAccount({ userId: authorId, email: cleanEmail });
+    if (ownedWorld?.planetName) {
+      planetTag = String(ownedWorld.planetName).trim();
+    }
+  }
+  if (planetTag) {
+    planetTag = planetTag.slice(0, 40);
+  }
+  return {
+    authorId: authorId || `usr_${crypto5.randomBytes(4).toString("hex")}`,
+    authorName,
+    authorEmail: cleanEmail,
+    roleBadge,
+    planetTag,
+    isFounder: founder
+  };
+}
+function sanitizeOptionalHttpUrl(raw) {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed) return { valid: true, url: null };
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return { valid: false, url: null, error: "Links must start with https:// or http://" };
+    }
+    return { valid: true, url: parsed.toString().slice(0, 500) };
+  } catch {
+    return { valid: false, url: null, error: "Please enter a valid URL (SoundCloud, YouTube, Drive, Instagram, etc.)." };
+  }
+}
+function toPublicMessage(m) {
+  return {
+    id: m.id,
+    channel: m.channel,
+    authorId: m.authorId,
+    authorName: m.authorName,
+    roleBadge: m.roleBadge,
+    planetTag: m.planetTag || null,
+    isFounder: Boolean(m.isFounder),
+    body: m.body,
+    createdAt: m.createdAt
+  };
+}
+function toPublicShowcase(post, viewerKey) {
+  const likedBy = Array.isArray(post.likedBy) ? post.likedBy : [];
+  const normViewer = String(viewerKey || "").trim().toLowerCase();
+  const hasLiked = Boolean(normViewer && likedBy.some((k) => k.toLowerCase() === normViewer));
+  return {
+    id: post.id,
+    authorId: post.authorId,
+    authorName: post.authorName,
+    roleBadge: post.roleBadge,
+    planetTag: post.planetTag || null,
+    isFounder: Boolean(post.isFounder),
+    title: post.title,
+    category: post.category,
+    mediaUrl: post.mediaUrl || null,
+    pitch: post.pitch,
+    feedbackQuestion: post.feedbackQuestion,
+    likesCount: likedBy.length,
+    hasLiked,
+    replies: (Array.isArray(post.replies) ? post.replies : []).map((r) => ({
+      id: r.id,
+      authorId: r.authorId,
+      authorName: r.authorName,
+      roleBadge: r.roleBadge,
+      planetTag: r.planetTag || null,
+      isFounder: Boolean(r.isFounder),
+      body: r.body,
+      createdAt: r.createdAt
+    })),
+    odiReplied: Boolean(post.odiReplied || post.replies?.some((r) => r.isFounder)),
+    pinned: Boolean(post.pinned),
+    createdAt: post.createdAt,
+    updatedAt: post.updatedAt
+  };
+}
+function getPioneerLoungeState(options) {
+  const store = loadLoungeStore();
+  const filterChannel = VALID_LOUNGE_CHANNELS.includes(options?.channel) ? options?.channel : null;
+  const channelCounts = {
+    "general-lounge": 0,
+    "wip-feedback": 0,
+    "remixes-collabs": 0
+  };
+  const contributors = /* @__PURE__ */ new Set();
+  for (const m of store.messages) {
+    if (channelCounts[m.channel] !== void 0) {
+      channelCounts[m.channel]++;
+    }
+    contributors.add(m.authorId || m.authorName);
+  }
+  for (const s of store.showcase) {
+    contributors.add(s.authorId || s.authorName);
+    for (const r of s.replies || []) {
+      contributors.add(r.authorId || r.authorName);
+    }
+  }
+  const visibleMessages = filterChannel ? store.messages.filter((m) => m.channel === filterChannel) : store.messages;
+  const showcase = store.showcase.map((p) => toPublicShowcase(p, options?.viewerId || void 0));
+  const studioFeedbackCount = showcase.filter((p) => p.odiReplied).length;
+  return {
+    messages: visibleMessages.map(toPublicMessage),
+    showcase,
+    channelCounts,
+    stats: {
+      totalMessages: store.messages.length,
+      totalShowcasePosts: showcase.length,
+      studioFeedbackCount,
+      uniqueContributors: contributors.size
+    },
+    updatedAt: store.updatedAt
+  };
+}
+function postLoungeChatMessage(params) {
+  const channel = VALID_LOUNGE_CHANNELS.includes(params.channel) ? params.channel : "general-lounge";
+  const cleanBody = String(params.body || "").trim();
+  if (!cleanBody) {
+    return { success: false, code: "EMPTY_MESSAGE", error: "Write a message before sending." };
+  }
+  if (cleanBody.length > 800) {
+    return { success: false, code: "MESSAGE_TOO_LONG", error: "Messages can be up to 800 characters." };
+  }
+  const profanity = validateUserText(cleanBody, "chat message", { required: true, minLength: 1, maxLength: 800 });
+  if (!profanity.isValid) {
+    return { success: false, code: "PROFANITY_BLOCKED", error: profanity.error };
+  }
+  const identity = resolveActorIdentity(params.actor);
+  const store = loadLoungeStore();
+  const record = {
+    id: `msg-${Date.now()}-${crypto5.randomBytes(3).toString("hex")}`,
+    channel,
+    authorId: identity.authorId,
+    authorName: identity.authorName,
+    authorEmail: identity.authorEmail || void 0,
+    roleBadge: identity.roleBadge,
+    planetTag: identity.planetTag,
+    isFounder: identity.isFounder,
+    body: cleanBody,
+    createdAt: (/* @__PURE__ */ new Date()).toISOString()
+  };
+  store.messages.push(record);
+  if (store.messages.length > MAX_CHAT_MESSAGES) {
+    const seedIds = new Set(createSeedLoungeStore().messages.map((m) => m.id));
+    const seeds = store.messages.filter((m) => seedIds.has(m.id));
+    const nonSeeds = store.messages.filter((m) => !seedIds.has(m.id)).slice(-(MAX_CHAT_MESSAGES - seeds.length));
+    store.messages = [...seeds, ...nonSeeds].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }
+  saveLoungeStore(store);
+  return { success: true, message: toPublicMessage(record) };
+}
+function createLoungeShowcasePost(params) {
+  const title = String(params.title || "").trim();
+  const pitch = String(params.pitch || "").trim();
+  const feedbackQuestion = String(params.feedbackQuestion || "").trim();
+  const category = VALID_SHOWCASE_CATEGORIES.includes(params.category) ? params.category : "Remix";
+  if (title.length < 3 || title.length > 100) {
+    return { success: false, code: "INVALID_TITLE", error: "Title should be between 3 and 100 characters." };
+  }
+  if (!pitch && !params.mediaUrl) {
+    return {
+      success: false,
+      code: "MISSING_WORK",
+      error: "Add a link to your work (SoundCloud, YouTube, Drive, etc.) or a short pitch."
+    };
+  }
+  if (feedbackQuestion.length < 4 || feedbackQuestion.length > 400) {
+    return {
+      success: false,
+      code: "INVALID_QUESTION",
+      error: "Tell the lounge what kind of feedback you are looking for (4\u2013400 characters)."
+    };
+  }
+  const urlCheck = sanitizeOptionalHttpUrl(params.mediaUrl);
+  if (!urlCheck.valid) {
+    return { success: false, code: "INVALID_URL", error: urlCheck.error };
+  }
+  for (const [label, text] of [
+    ["title", title],
+    ["pitch", pitch],
+    ["feedback question", feedbackQuestion]
+  ]) {
+    if (!text) continue;
+    const check = validateUserText(text, label, { required: false, minLength: 0, maxLength: 600 });
+    if (!check.isValid) {
+      return { success: false, code: "PROFANITY_BLOCKED", error: check.error };
+    }
+  }
+  const identity = resolveActorIdentity(params.actor);
+  const store = loadLoungeStore();
+  const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+  const record = {
+    id: `show-${Date.now()}-${crypto5.randomBytes(3).toString("hex")}`,
+    authorId: identity.authorId,
+    authorName: identity.authorName,
+    authorEmail: identity.authorEmail || void 0,
+    roleBadge: identity.roleBadge,
+    planetTag: identity.planetTag,
+    isFounder: identity.isFounder,
+    title,
+    category,
+    mediaUrl: urlCheck.url,
+    pitch: pitch.slice(0, 600),
+    feedbackQuestion,
+    likedBy: [],
+    replies: [],
+    odiReplied: false,
+    pinned: false,
+    createdAt: nowIso,
+    updatedAt: nowIso
+  };
+  const pinned = store.showcase.filter((p) => p.pinned);
+  const regular = store.showcase.filter((p) => !p.pinned);
+  store.showcase = [...pinned, record, ...regular].slice(0, MAX_SHOWCASE_POSTS);
+  saveLoungeStore(store);
+  return { success: true, post: toPublicShowcase(record, identity.authorId) };
+}
+function addLoungeShowcaseReply(params) {
+  const postId = String(params.postId || "").trim();
+  const cleanBody = String(params.body || "").trim();
+  if (!postId) {
+    return { success: false, code: "MISSING_POST_ID", error: "Showcase post ID is required." };
+  }
+  if (!cleanBody || cleanBody.length > 600) {
+    return { success: false, code: "INVALID_REPLY", error: "Feedback reply should be 1\u2013600 characters." };
+  }
+  const check = validateUserText(cleanBody, "feedback comment", { required: true, minLength: 1, maxLength: 600 });
+  if (!check.isValid) {
+    return { success: false, code: "PROFANITY_BLOCKED", error: check.error };
+  }
+  const store = loadLoungeStore();
+  const target = store.showcase.find((p) => p.id === postId);
+  if (!target) {
+    return { success: false, code: "NOT_FOUND", error: "Showcase submission not found." };
+  }
+  const identity = resolveActorIdentity(params.actor);
+  const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+  const reply = {
+    id: `rep-${Date.now()}-${crypto5.randomBytes(3).toString("hex")}`,
+    authorId: identity.authorId,
+    authorName: identity.authorName,
+    authorEmail: identity.authorEmail || void 0,
+    roleBadge: identity.roleBadge,
+    planetTag: identity.planetTag,
+    isFounder: identity.isFounder,
+    body: cleanBody,
+    createdAt: nowIso
+  };
+  if (!Array.isArray(target.replies)) target.replies = [];
+  target.replies.push(reply);
+  if (identity.isFounder) {
+    target.odiReplied = true;
+  }
+  target.updatedAt = nowIso;
+  saveLoungeStore(store);
+  return {
+    success: true,
+    post: toPublicShowcase(target, identity.authorId),
+    reply: {
+      id: reply.id,
+      authorId: reply.authorId,
+      authorName: reply.authorName,
+      roleBadge: reply.roleBadge,
+      planetTag: reply.planetTag || null,
+      isFounder: reply.isFounder,
+      body: reply.body,
+      createdAt: reply.createdAt
+    }
+  };
+}
+function toggleLoungeShowcaseLike(params) {
+  const postId = String(params.postId || "").trim();
+  const store = loadLoungeStore();
+  const target = store.showcase.find((p) => p.id === postId);
+  if (!target) {
+    return { success: false, postId, likesCount: 0, hasLiked: false, code: "NOT_FOUND", error: "Post not found." };
+  }
+  const identity = resolveActorIdentity(params.actor);
+  const voterKey = identity.authorEmail ? `email:${identity.authorEmail}` : identity.authorId;
+  if (!Array.isArray(target.likedBy)) target.likedBy = [];
+  const existingIdx = target.likedBy.findIndex((k) => k.toLowerCase() === voterKey.toLowerCase());
+  let hasLiked = false;
+  if (existingIdx >= 0) {
+    target.likedBy.splice(existingIdx, 1);
+    hasLiked = false;
+  } else {
+    target.likedBy.push(voterKey);
+    hasLiked = true;
+  }
+  target.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+  saveLoungeStore(store);
+  return {
+    success: true,
+    postId,
+    likesCount: target.likedBy.length,
+    hasLiked
+  };
+}
+
+// src/server/apiRouter.ts
 var EXTERNAL_SYNC_TIMEOUT_MS = 6500;
 var mediaProxyRateLimiter = new SlidingWindowRateLimiter({
   maxRequests: 240,
+  windowMs: 6e4
+});
+var loungeWriteRateLimiter = new SlidingWindowRateLimiter({
+  maxRequests: 60,
   windowMs: 6e4
 });
 function getClientIp(req) {
@@ -8625,7 +9182,7 @@ function hasValidAdminKey(req) {
   try {
     const a = Buffer.from(providedKey);
     const b = Buffer.from(configuredKey);
-    return a.length === b.length && crypto5.timingSafeEqual(a, b);
+    return a.length === b.length && crypto6.timingSafeEqual(a, b);
   } catch {
     return false;
   }
@@ -8654,6 +9211,8 @@ apiRouter.get("/", (_req, res) => {
       mediaProxyByteCache: mediaProxyByteCache.getStats(),
       resendApiLimiter: resendApiLimiter.getStats(),
       stripeReadLimiter: stripeReadLimiter.getStats(),
+      loungeReadCache: loungeReadCache.getStats(),
+      activeLoungeLocks: loungeWriteMutex.getActiveKeysCount(),
       googleSheets: getMasterSheetResilienceStats()
     }
   });
@@ -10337,7 +10896,7 @@ apiRouter.get(["/dossier/submissions", "/submissions"], async (req, res) => {
       cached = await dossierReadCoalescer.run(cacheKey, async () => {
         const submissions = getAllSubmissionRecords();
         const json = JSON.stringify({ success: true, submissions });
-        const etag = `W/"${crypto5.createHash("sha1").update(json).digest("hex").slice(0, 16)}"`;
+        const etag = `W/"${crypto6.createHash("sha1").update(json).digest("hex").slice(0, 16)}"`;
         const entry = { json, etag };
         dossierReadCache.set(cacheKey, entry, 1e4);
         return entry;
@@ -11143,6 +11702,239 @@ apiRouter.post("/project-brief", async (req, res) => {
       fallbackMailto: true,
       message: "Falling back to direct email client."
     });
+  }
+});
+async function resolveLoungeActorFromReq(req) {
+  const rawAuthHeader = String(req.headers.authorization || "").trim();
+  const bearerToken = rawAuthHeader.toLowerCase().startsWith("bearer ") ? rawAuthHeader.slice(7).trim() : "";
+  const body = req.body || {};
+  let userId = String(body.userId || body.authorId || "").trim() || null;
+  let email = String(body.email || body.authorEmail || "").trim().toLowerCase() || null;
+  let displayName = String(body.authorName || body.displayName || "").trim() || null;
+  let role = String(body.role || "").trim().toUpperCase() || null;
+  let isMember = Boolean(body.isMember);
+  let isArtist = Boolean(body.isArtist);
+  let planetTag = String(body.planetTag || "").trim() || null;
+  let verifiedSession = false;
+  if (bearerToken) {
+    const localSession = await getUserFromSessionToken(bearerToken).catch(() => null);
+    if (localSession?.success && localSession.profile) {
+      verifiedSession = true;
+      userId = localSession.profile.id || localSession.user?.id || userId;
+      email = String(localSession.profile.email || localSession.user?.email || email || "").trim().toLowerCase() || null;
+      displayName = localSession.profile.full_name || displayName;
+      role = localSession.profile.role || role;
+      isMember = Boolean(isMember || localSession.profile.is_annual_member || localSession.profile.is_vip || localSession.profile.has_vip_pass);
+      planetTag = localSession.profile.claimed_sector || planetTag;
+    } else if (isSupabaseConfigured) {
+      try {
+        const { data } = await withTimeout(supabase.auth.getUser(bearerToken), 4500, "lounge-supa-auth");
+        if (data?.user) {
+          verifiedSession = true;
+          userId = data.user.id || userId;
+          email = String(data.user.email || email || "").trim().toLowerCase() || null;
+          const meta = data.user.user_metadata || {};
+          displayName = displayName || meta.full_name || meta.name || (email ? email.split("@")[0] : null);
+        }
+      } catch {
+      }
+    }
+  }
+  if (!verifiedSession) {
+    if (role === "CREATOR") role = "PIONEER";
+    if (email && (isFounderEmail(email) || isOwnerAdminEmail(email))) {
+      email = null;
+      role = "PIONEER";
+    }
+  }
+  const authenticated = Boolean(verifiedSession || userId || email);
+  return {
+    authenticated,
+    verifiedSession,
+    actor: {
+      userId,
+      email,
+      displayName,
+      role,
+      isMember,
+      isArtist,
+      planetTag
+    }
+  };
+}
+apiRouter.get("/lounge/state", async (req, res) => {
+  try {
+    const channel = String(req.query?.channel || "").trim();
+    const rawViewerEmail = String(req.query?.viewerEmail || "").trim().toLowerCase();
+    const rawViewerId = String(req.query?.viewerId || "").trim();
+    const viewerKey = rawViewerEmail ? `email:${rawViewerEmail}` : rawViewerId;
+    const cacheKey = `lounge:state:${channel || "all"}:${viewerKey || "anon"}`;
+    let cached = loungeReadCache.get(cacheKey);
+    const cacheHit = cached !== void 0;
+    if (!cacheHit) {
+      cached = await loungeReadCoalescer.run(cacheKey, async () => {
+        const state = getPioneerLoungeState({
+          channel: channel || null,
+          viewerId: viewerKey || null
+        });
+        const json = JSON.stringify({ success: true, ...state });
+        const etag = `W/"${crypto6.createHash("sha1").update(json).digest("hex").slice(0, 16)}"`;
+        const entry = { json, etag };
+        loungeReadCache.set(cacheKey, entry, 4e3);
+        return entry;
+      });
+    }
+    res.setHeader("Cache-Control", "private, max-age=2, stale-while-revalidate=5");
+    res.setHeader("ETag", cached.etag);
+    res.setHeader("X-Sillow-Cache", cacheHit ? "HIT" : "MISS");
+    if (req.headers["if-none-match"] === cached.etag) {
+      res.status(304).end();
+      return;
+    }
+    res.status(200).send(cached.json);
+  } catch (err) {
+    console.error("[API Lounge] GET /lounge/state error:", err);
+    res.status(500).json({ success: false, error: err?.message || "Unable to load Pioneer Lounge." });
+  }
+});
+apiRouter.post("/lounge/chat", async (req, res) => {
+  try {
+    const rate = loungeWriteRateLimiter.check(`chat:${getClientIp(req)}`);
+    if (!rate.allowed) {
+      res.setHeader("Retry-After", String(rate.retryAfterSeconds));
+      res.status(429).json({
+        success: false,
+        code: "RATE_LIMITED",
+        error: "Easy there \u2014 take a quick breath before sending another message.",
+        retryAfterSeconds: rate.retryAfterSeconds
+      });
+      return;
+    }
+    const { authenticated, actor } = await resolveLoungeActorFromReq(req);
+    if (!authenticated) {
+      res.status(401).json({
+        success: false,
+        code: "AUTH_REQUIRED",
+        error: "Sign in with your account to join the live chat."
+      });
+      return;
+    }
+    const channel = String(req.body?.channel || "general-lounge").trim();
+    const bodyText = String(req.body?.body || req.body?.message || "");
+    const result = await loungeWriteMutex.run(
+      "lounge:store",
+      async () => postLoungeChatMessage({ channel, body: bodyText, actor })
+    );
+    res.status(result.success ? 200 : 400).json(result);
+  } catch (err) {
+    console.error("[API Lounge] POST /lounge/chat error:", err);
+    res.status(500).json({ success: false, error: err?.message || "Failed to send chat message." });
+  }
+});
+apiRouter.post("/lounge/showcase", async (req, res) => {
+  try {
+    const rate = loungeWriteRateLimiter.check(`showcase:${getClientIp(req)}`);
+    if (!rate.allowed) {
+      res.setHeader("Retry-After", String(rate.retryAfterSeconds));
+      res.status(429).json({
+        success: false,
+        code: "RATE_LIMITED",
+        error: "Too many submissions in a short moment. Please retry shortly.",
+        retryAfterSeconds: rate.retryAfterSeconds
+      });
+      return;
+    }
+    const { authenticated, actor } = await resolveLoungeActorFromReq(req);
+    if (!authenticated) {
+      res.status(401).json({
+        success: false,
+        code: "AUTH_REQUIRED",
+        error: "Sign in with your account to share your work on the Feedback Wall."
+      });
+      return;
+    }
+    const result = await loungeWriteMutex.run(
+      "lounge:store",
+      async () => createLoungeShowcasePost({
+        title: req.body?.title,
+        category: req.body?.category,
+        mediaUrl: req.body?.mediaUrl || req.body?.url,
+        pitch: req.body?.pitch || req.body?.description,
+        feedbackQuestion: req.body?.feedbackQuestion || req.body?.question,
+        actor
+      })
+    );
+    res.status(result.success ? 200 : 400).json(result);
+  } catch (err) {
+    console.error("[API Lounge] POST /lounge/showcase error:", err);
+    res.status(500).json({ success: false, error: err?.message || "Failed to publish showcase submission." });
+  }
+});
+apiRouter.post("/lounge/showcase/:id/reply", async (req, res) => {
+  try {
+    const rate = loungeWriteRateLimiter.check(`reply:${getClientIp(req)}`);
+    if (!rate.allowed) {
+      res.setHeader("Retry-After", String(rate.retryAfterSeconds));
+      res.status(429).json({
+        success: false,
+        code: "RATE_LIMITED",
+        error: "Too many replies in a short moment. Please retry shortly.",
+        retryAfterSeconds: rate.retryAfterSeconds
+      });
+      return;
+    }
+    const { authenticated, actor } = await resolveLoungeActorFromReq(req);
+    if (!authenticated) {
+      res.status(401).json({
+        success: false,
+        code: "AUTH_REQUIRED",
+        error: "Sign in with your account to leave feedback."
+      });
+      return;
+    }
+    const postId = String(req.params?.id || "").trim();
+    const replyBody = String(req.body?.body || req.body?.comment || "");
+    const result = await loungeWriteMutex.run(
+      "lounge:store",
+      async () => addLoungeShowcaseReply({ postId, body: replyBody, actor })
+    );
+    res.status(result.success ? 200 : result.code === "NOT_FOUND" ? 404 : 400).json(result);
+  } catch (err) {
+    console.error("[API Lounge] POST /lounge/showcase/:id/reply error:", err);
+    res.status(500).json({ success: false, error: err?.message || "Failed to post feedback reply." });
+  }
+});
+apiRouter.post("/lounge/showcase/:id/like", async (req, res) => {
+  try {
+    const rate = loungeWriteRateLimiter.check(`like:${getClientIp(req)}`);
+    if (!rate.allowed) {
+      res.setHeader("Retry-After", String(rate.retryAfterSeconds));
+      res.status(429).json({
+        success: false,
+        code: "RATE_LIMITED",
+        error: "Too many likes in a short moment. Please retry shortly.",
+        retryAfterSeconds: rate.retryAfterSeconds
+      });
+      return;
+    }
+    const { authenticated, actor } = await resolveLoungeActorFromReq(req);
+    if (!authenticated) {
+      res.status(401).json({
+        success: false,
+        code: "AUTH_REQUIRED",
+        error: "Sign in with your account to appreciate creations."
+      });
+      return;
+    }
+    const postId = String(req.params?.id || "").trim();
+    const result = await loungeWriteMutex.run(
+      "lounge:store",
+      async () => toggleLoungeShowcaseLike({ postId, actor })
+    );
+    res.status(result.success ? 200 : result.code === "NOT_FOUND" ? 404 : 400).json(result);
+  } catch (err) {
+    console.error("[API Lounge] POST /lounge/showcase/:id/like error:", err);
+    res.status(500).json({ success: false, error: err?.message || "Failed to toggle appreciation." });
   }
 });
 apiApp.use("/api", apiRouter);

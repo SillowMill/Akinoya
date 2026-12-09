@@ -528,12 +528,21 @@ export const stripeVerifyCache = new TtlCache<{ verified: boolean; orderId?: str
 });
 export const stripeVerifyCoalescer = new InFlightCoalescer();
 
+export const loungeReadCache = new TtlCache<unknown>({ maxEntries: 120, defaultTtlMs: 4000 });
+export const loungeReadCoalescer = new InFlightCoalescer();
+export const loungeWriteMutex = new KeyedMutex();
+
 /**
- * Invalidates all dossier / vote / inventory read caches immediately upon state mutation.
+ * Invalidates all dossier / vote / inventory / lounge read caches immediately upon state mutation.
  */
-export function invalidateDossierCaches(scope: 'all' | 'submissions' | 'votes' | 'inventory' = 'all'): void {
+export function invalidateDossierCaches(scope: 'all' | 'submissions' | 'votes' | 'inventory' | 'lounge' = 'all'): void {
+  if (scope === 'lounge') {
+    loungeReadCache.clear();
+    return;
+  }
   if (scope === 'all') {
     dossierReadCache.clear();
+    loungeReadCache.clear();
     return;
   }
   dossierReadCache.invalidatePrefix(`${scope}:`);

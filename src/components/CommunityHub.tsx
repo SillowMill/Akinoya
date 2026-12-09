@@ -1113,9 +1113,9 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
             id: 'discussion',
             label: 'Pioneer Lounge',
             shortLabel: 'Pioneer Lounge',
-            desc: 'VIP Drops & Studio Hub',
+            desc: 'Live Chat & Studio Feedback',
             icon: MessagesSquare,
-            count: 'VIP Hub',
+            count: 'LIVE',
           },
           {
             id: 'creators',
@@ -1357,6 +1357,11 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
               <PioneerLounge
                 isMember={userHasAnnual}
                 isAuthenticated={isAuthenticated}
+                userId={user?.id || profile?.id || null}
+                userEmail={user?.email || profile?.email || null}
+                userRole={role}
+                isArtist={isArtist}
+                userPlanetName={profile?.claimed_sector || null}
                 userDisplayName={userDisplayName}
                 onOpenAuthModal={() => openAuthModal("signin")}
                 onOpenUpgradeModal={(reason) => {

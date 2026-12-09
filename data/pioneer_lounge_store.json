@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-08T10:18:00.000Z",
+  "messages": [
+    {
+      "id": "msg-odi-welcome-general-01",
+      "channel": "general-lounge",
+      "authorId": "user-odi-founder",
+      "authorName": "Odi Selis",
+      "roleBadge": "FOUNDER · ODI",
+      "planetTag": "Ämlemi",
+      "isFounder": true,
+      "body": "Welcome home to the Pioneer Lounge! Seriously — thank you for being part of this inner circle and believing in Äkinoya from the ground up. Say hello, tell us where you're tuning in from, and let us know what you love creating.",
+      "createdAt": "2026-12-08T10:00:00.000Z"
+    },
+    {
+      "id": "msg-odi-pulse-general-02",
+      "channel": "general-lounge",
+      "authorId": "user-odi-founder",
+      "authorName": "Odi Selis",
+      "roleBadge": "FOUNDER · ODI",
+      "planetTag": "Ämlemi",
+      "isFounder": true,
+      "body": "Quick studio pulse heading into January 9, 2027: I'm finalizing the 24-bit Dream of Äkinoya vocal stems, cleaning up the Logic Pro vocal chains, and putting finishing touches on the visualizers. Drop a WIP or track on the Showcase wall anytime — I listen personally every week.",
+      "createdAt": "2026-12-08T10:05:00.000Z"
+    },
+    {
+      "id": "msg-odi-welcome-wip-01",
+      "channel": "wip-feedback",
+      "authorId": "user-odi-founder",
+      "authorName": "Odi Selis",
+      "roleBadge": "FOUNDER · ODI",
+      "planetTag": "Ämlemi",
+      "isFounder": true,
+      "body": "Got a rough demo, vocal take, synth patch, or visual concept you're still shaping? Drop it here — it never needs to be polished. Honest, supportive studio notes from me and fellow Pioneers.",
+      "createdAt": "2026-12-08T10:12:00.000Z"
+    },
+    {
+      "id": "msg-odi-welcome-collabs-01",
+      "channel": "remixes-collabs",
+      "authorId": "user-odi-founder",
+      "authorName": "Odi Selis",
+      "roleBadge": "FOUNDER · ODI",
+      "planetTag": "Ämlemi",
+      "isFounder": true,
+      "body": "Looking for a producer, vocalist, visual artist, or worldbuilder to team up with? Introduce your craft and what kind of remix or collab sparks your energy right here.",
+      "createdAt": "2026-12-08T10:18:00.000Z"
+    }
+  ],
+  "showcase": [
+    {
+      "id": "showcase-odi-studio-checkin-01",
+      "authorId": "user-odi-founder",
+      "authorName": "Odi Selis",
+      "roleBadge": "FOUNDER · ODI",
+      "planetTag": "Ämlemi",
+      "isFounder": true,
+      "title": "Studio Check-In: Dream of Äkinoya — Stem & Visualizer Prep",
+      "category": "Vocals",
+      "mediaUrl": null,
+      "pitch": "Putting the final sheen on the dry & wet vocal stems, Logic Pro bus routing, and 4K planetary loops for our January 9 launch drop. This Feedback Wall is our dedicated creative table — share your remixes, beats, vocal takes, concept art, or lore sketches anytime.",
+      "feedbackQuestion": "Which Dream of Äkinoya track stems or production breakdowns are you most excited to flip or dive into first?",
+      "likedBy": [
+        "user-odi-founder"
+      ],
+      "replies": [
+        {
+          "id": "reply-odi-welcome-01",
+          "authorId": "user-odi-founder",
+          "authorName": "Odi Selis",
+          "roleBadge": "FOUNDER · ODI",
+          "planetTag": "Ämlemi",
+          "isFounder": true,
+          "body": "Drop your own track, remix, or visual sketch using the 'Share Your Work' button above — every piece gets thoughtful notes, and when I review your drop you'll see the golden Studio Feedback highlight right on your card.",
+          "createdAt": "2026-12-08T10:18:00.000Z"
+        }
+      ],
+      "odiReplied": true,
+      "pinned": true,
+      "createdAt": "2026-12-08T10:05:00.000Z",
+      "updatedAt": "2026-12-08T10:18:00.000Z"
+    }
+  ]
+}
