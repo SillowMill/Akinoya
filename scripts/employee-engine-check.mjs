@@ -1,0 +1,308 @@
+#!/usr/bin/env node
+/**
+ * Sillow Mill / Äkinoya — Employee Engine Self-Check Loop Validator
+ * -----------------------------------------------------------------
+ * Automated 5-Gate pre-delivery check:
+ *   Gate 1: Strict Vault Boundary (Folders 02-05 intact & protected)
+ *   Gate 2: Authentic Voice of Odi (zero "AI-agent" / bot wording in UI, store & PDFs)
+ *   Gate 3: Folder 01 Workflow PDFs validity (%PDF-1.4, xref, %%EOF, > 4 KB)
+ *   Gate 4: Playbook & Bron-/Tijdcode-Receipts integrity (no unverified promotions)
+ *   Gate 5: Clean repo data hygiene (zero E2E test markers or leftover uploads)
+ *
+ * Optional: pass `--draft-file <path>` to also voice-check a drafted Lounge Q&A reply.
+ */
+
+import fs from 'fs';
+import path from 'path';
+import { execSync } from 'child_process';
+
+const ROOT = process.cwd();
+const errors = [];
+const warnings = [];
+const passed = [];
+
+const ok = (gate, msg) => passed.push(`[PASS] (${gate}) ${msg}`);
+const fail = (gate, msg) => errors.push(`[FAIL] (${gate}) ${msg}`);
+const warn = (gate, msg) => warnings.push(`[WARN] (${gate}) ${msg}`);
+
+const FORBIDDEN_PUBLIC_PATTERNS = [
+  /\bai[- ]agents?\b/i,
+  /\bchatbots?\b/i,
+  /\bautomated\s+bots?\b/i,
+  /\bautonomous\s+agents?\b/i,
+  /\bllm\s+agents?\b/i,
+  /\bprompted\s+by\s+an\s+ai\b/i,
+];
+
+function checkForbiddenText(label, content) {
+  for (const rx of FORBIDDEN_PUBLIC_PATTERNS) {
+    const match = content.match(rx);
+    if (match) {
+      fail('Gate 2 · Voice of Odi', `Forbidden bot/AI-agent wording "${match[0]}" found in ${label}`);
+      return false;
+    }
+  }
+  return true;
+}
+
+// ─── Optional Draft Voice Check (--draft-file <path>) ─────────────────────────
+const draftFlagIdx = process.argv.indexOf('--draft-file');
+if (draftFlagIdx >= 0 && process.argv[draftFlagIdx + 1]) {
+  const draftPath = path.resolve(ROOT, process.argv[draftFlagIdx + 1]);
+  if (!fs.existsSync(draftPath)) {
+    fail('Gate 2 · Draft', `Draft file not found: ${draftPath}`);
+  } else {
+    const draftText = fs.readFileSync(draftPath, 'utf8');
+    if (checkForbiddenText(draftPath, draftText)) {
+      ok('Gate 2 · Draft', `Drafted reply passed Odi voice & zero-bot check (${path.basename(draftPath)})`);
+    }
+  }
+}
+
+// ─── GATE 1: Strict Vault Boundary (Folders 02-05 Protected) ──────────────────
+const driveVaultPath = path.join(ROOT, 'src/components/DriveFolderVault.tsx');
+if (!fs.existsSync(driveVaultPath)) {
+  fail('Gate 1 · Vault Boundary', 'Missing src/components/DriveFolderVault.tsx');
+} else {
+  const vaultSrc = fs.readFileSync(driveVaultPath, 'utf8');
+  const requiredProtectedFolders = [
+    '02_Logic_Template_Vocal_Chain',
+    '03_A_Cappella_Stems',
+    '04_Unreleased_Music',
+    '05_Digital_Comic_Book',
+  ];
+  const missingProtected = requiredProtectedFolders.filter((name) => !vaultSrc.includes(name));
+  if (missingProtected.length > 0) {
+    fail('Gate 1 · Vault Boundary', `Protected folders missing in DriveFolderVault.tsx: ${missingProtected.join(', ')}`);
+  } else {
+    ok('Gate 1 · Vault Boundary', 'All 4 protected Vault folders (02-05) are intact in DriveFolderVault.tsx');
+  }
+
+  // Check git working tree for accidental modifications to protected audio/comic assets
+  try {
+    const diffOut = execSync('git diff --name-only HEAD', { cwd: ROOT, encoding: 'utf8' }).trim();
+    const changedFiles = diffOut ? diffOut.split('\n').filter(Boolean) : [];
+    const protectedAssetChanges = changedFiles.filter(
+      (f) => f.startsWith('public/audio/') || /public\/assets\/Bing/i.test(f)
+    );
+    if (protectedAssetChanges.length > 0) {
+      fail('Gate 1 · Vault Boundary', `Protected vault media modified: ${protectedAssetChanges.join(', ')}`);
+    } else {
+      ok('Gate 1 · Vault Boundary', 'Zero protected audio/comic media assets modified in working tree');
+    }
+  } catch {
+    warn('Gate 1 · Vault Boundary', 'Unable to inspect git diff (not a git worktree)');
+  }
+}
+
+// ─── GATE 2: Voice of Odi & Zero Bot/AI-Agent Wording ─────────────────────────
+const userFacingFiles = [
+  'src/components/PioneerLounge.tsx',
+  'src/components/TwoColumnPricingSection.tsx',
+  'src/components/DriveFolderVault.tsx',
+  'src/components/MembershipGateModal.tsx',
+  'src/components/WelcomeVisionPortal.tsx',
+  'src/data/pioneerVault.ts',
+  'src/server/pioneerLoungeService.ts',
+  'data/pioneer_lounge_store.json',
+];
+
+let voiceCleanCount = 0;
+for (const rel of userFacingFiles) {
+  const full = path.join(ROOT, rel);
+  if (!fs.existsSync(full)) {
+    fail('Gate 2 · Voice of Odi', `Missing expected file: ${rel}`);
+    continue;
+  }
+  const content = fs.readFileSync(full, 'utf8');
+  if (checkForbiddenText(rel, content)) {
+    voiceCleanCount++;
+  }
+}
+if (voiceCleanCount === userFacingFiles.length) {
+  ok('Gate 2 · Voice of Odi', `All ${voiceCleanCount} user-facing UI/lounge files contain 0 bot/AI-agent mentions`);
+}
+
+// ─── GATE 3: Folder 01 Workflow PDFs Validity & Sync ──────────────────────────
+const workflowsDir = path.join(ROOT, 'public/assets/workflows');
+if (!fs.existsSync(workflowsDir)) {
+  fail('Gate 3 · Workflow PDFs', 'Missing public/assets/workflows directory');
+} else {
+  const vaultSrc = fs.existsSync(driveVaultPath) ? fs.readFileSync(driveVaultPath, 'utf8') : '';
+  const referencedPdfs = Array.from(
+    new Set(Array.from(vaultSrc.matchAll(/\/assets\/workflows\/([A-Za-z0-9._-]+\.pdf)/g)).map((m) => m[1]))
+  );
+
+  if (referencedPdfs.length === 0) {
+    fail('Gate 3 · Workflow PDFs', 'No /assets/workflows/*.pdf links found in DriveFolderVault.tsx Folder 01');
+  }
+
+  let validPdfCount = 0;
+  for (const filename of referencedPdfs) {
+    const pdfPath = path.join(workflowsDir, filename);
+    if (!fs.existsSync(pdfPath)) {
+      fail('Gate 3 · Workflow PDFs', `Referenced PDF missing on disk: public/assets/workflows/${filename}`);
+      continue;
+    }
+    const buf = fs.readFileSync(pdfPath);
+    const header = buf.subarray(0, 8).toString('ascii');
+    const tail = buf.subarray(Math.max(0, buf.length - 32)).toString('ascii');
+    if (!header.startsWith('%PDF-1.')) {
+      fail('Gate 3 · Workflow PDFs', `Invalid PDF header in ${filename}`);
+      continue;
+    }
+    if (!tail.includes('%%EOF')) {
+      fail('Gate 3 · Workflow PDFs', `Missing %%EOF trailer in ${filename}`);
+      continue;
+    }
+    if (buf.length < 4000) {
+      fail('Gate 3 · Workflow PDFs', `PDF too small (${buf.length} bytes): ${filename}`);
+      continue;
+    }
+    const rawStr = buf.toString('latin1');
+    const startxrefMatch = rawStr.match(/startxref\s+(\d+)/);
+    if (!startxrefMatch) {
+      fail('Gate 3 · Workflow PDFs', `Missing startxref offset in ${filename}`);
+      continue;
+    }
+    const xrefOffset = Number(startxrefMatch[1]);
+    if (buf.subarray(xrefOffset, xrefOffset + 4).toString('ascii') !== 'xref') {
+      fail('Gate 3 · Workflow PDFs', `Corrupted xref offset (${xrefOffset}) in ${filename}`);
+      continue;
+    }
+    if (!checkForbiddenText(`PDF:${filename}`, rawStr)) {
+      continue;
+    }
+    validPdfCount++;
+  }
+
+  if (validPdfCount === referencedPdfs.length && validPdfCount > 0) {
+    ok(
+      'Gate 3 · Workflow PDFs',
+      `All ${validPdfCount} Folder 01 PDFs valid (%PDF-1.4, xref OK, %%EOF OK, >4KB, 0 bot mentions)`
+    );
+  }
+}
+
+// ─── GATE 4: Playbook & Bron-/Tijdcode-Receipts Integrity ─────────────────────
+const lessonsPath = path.join(ROOT, 'knowledge/2d-workflow/lessons.json');
+const playbookPath = path.join(ROOT, 'knowledge/2d-workflow/PLAYBOOK.md');
+const selfCheckLogPath = path.join(ROOT, 'knowledge/2d-workflow/SELF_CHECK_LOG.md');
+const requiredFrameworkFiles = [
+  'AGENTS.md',
+  '.agents/skills/higgsfield-2d-scout/SKILL.md',
+  '.agents/skills/odi-self-check-loop/SKILL.md',
+  'knowledge/2d-workflow/PLAYBOOK.md',
+  'knowledge/2d-workflow/lessons.json',
+  'knowledge/2d-workflow/SELF_CHECK_LOG.md',
+];
+
+for (const rel of requiredFrameworkFiles) {
+  if (!fs.existsSync(path.join(ROOT, rel))) {
+    fail('Gate 4 · Receipts & Playbook', `Missing required Employee Engine file: ${rel}`);
+  }
+}
+
+if (fs.existsSync(lessonsPath) && fs.existsSync(playbookPath)) {
+  try {
+    const ledger = JSON.parse(fs.readFileSync(lessonsPath, 'utf8'));
+    const playbookMd = fs.readFileSync(playbookPath, 'utf8');
+    const lessons = Array.isArray(ledger.lessons) ? ledger.lessons : [];
+
+    if (lessons.length === 0) {
+      fail('Gate 4 · Receipts & Playbook', 'knowledge/2d-workflow/lessons.json has 0 lessons');
+    }
+
+    const VALID_STATUSES = new Set(['concept / gecheckt', 'actief in workflow']);
+    let activeCount = 0;
+    let conceptCount = 0;
+
+    for (const l of lessons) {
+      const tag = l?.id || '(no-id)';
+      if (!l.id || !l.sourceTitle || !l.creator || !l.sourceUrl) {
+        fail('Gate 4 · Receipts & Playbook', `Lesson ${tag} missing core receipt metadata`);
+        continue;
+      }
+      if (!/^https:\/\/[^\s]+$/i.test(l.sourceUrl)) {
+        fail('Gate 4 · Receipts & Playbook', `Lesson ${tag} has invalid sourceUrl: ${l.sourceUrl}`);
+      }
+      if (l.sourceUrl.includes('vertexaisearch.cloud.google.com/grounding-api-redirect')) {
+        fail('Gate 4 · Receipts & Playbook', `Lesson ${tag} uses temporary redirect URL instead of canonical source URL`);
+      }
+      if (!VALID_STATUSES.has(l.status)) {
+        fail('Gate 4 · Receipts & Playbook', `Lesson ${tag} has invalid status "${l.status}"`);
+      }
+      if (!Array.isArray(l.concreteStepsAndSettings) || l.concreteStepsAndSettings.length === 0) {
+        fail('Gate 4 · Receipts & Playbook', `Lesson ${tag} missing concreteStepsAndSettings`);
+      }
+      if (!l.relevanceForOdi2DStyle || String(l.relevanceForOdi2DStyle).trim().length < 15) {
+        fail('Gate 4 · Receipts & Playbook', `Lesson ${tag} missing relevanceForOdi2DStyle`);
+      }
+      if (!l.timestampOrSection || String(l.timestampOrSection).trim().length < 4) {
+        fail('Gate 4 · Receipts & Playbook', `Lesson ${tag} missing timestampOrSection`);
+      }
+      if (l.status === 'actief in workflow') {
+        activeCount++;
+        if (l.receiptVerified !== true) {
+          fail('Gate 4 · Receipts & Playbook', `Active lesson ${tag} must have receiptVerified: true`);
+        }
+        if (/pending|nog te/i.test(String(l.timestampOrSection))) {
+          fail('Gate 4 · Receipts & Playbook', `Active lesson ${tag} still has pending timestampOrSection`);
+        }
+      } else if (l.status === 'concept / gecheckt') {
+        conceptCount++;
+      }
+      if (!playbookMd.includes(l.id)) {
+        fail('Gate 4 · Receipts & Playbook', `Lesson ${tag} is in lessons.json but missing from PLAYBOOK.md`);
+      }
+    }
+
+    if (fs.existsSync(selfCheckLogPath)) {
+      const logText = fs.readFileSync(selfCheckLogPath, 'utf8');
+      if (logText.trim().length < 100) {
+        fail('Gate 4 · Receipts & Playbook', 'SELF_CHECK_LOG.md appears empty');
+      }
+    }
+
+    ok(
+      'Gate 4 · Receipts & Playbook',
+      `${lessons.length} lessons verified (${activeCount} actief in workflow, ${conceptCount} concept / gecheckt); canonical URLs & PLAYBOOK.md synced`
+    );
+  } catch (err) {
+    fail('Gate 4 · Receipts & Playbook', `Failed parsing lessons.json: ${err?.message || err}`);
+  }
+}
+
+// ─── GATE 5: Clean Live/Repo Data Hygiene ─────────────────────────────────────
+const TEST_MARKER_RX = /e2eqa|e2ebrowser|lina\.e2e/i;
+for (const dataRel of ['data/pioneer_lounge_store.json', 'data/auth_users.json']) {
+  const full = path.join(ROOT, dataRel);
+  if (!fs.existsSync(full)) continue;
+  const raw = fs.readFileSync(full, 'utf8');
+  if (TEST_MARKER_RX.test(raw)) {
+    fail('Gate 5 · Data Hygiene', `Leftover E2E test marker detected in ${dataRel}`);
+  }
+}
+const uploadsDir = path.join(ROOT, 'data/lounge_uploads');
+if (fs.existsSync(uploadsDir)) {
+  const leftover = fs.readdirSync(uploadsDir).filter((f) => !f.startsWith('.'));
+  if (leftover.length > 0) {
+    fail('Gate 5 · Data Hygiene', `Leftover test upload files in data/lounge_uploads: ${leftover.join(', ')}`);
+  }
+}
+if (!errors.some((e) => e.includes('Gate 5'))) {
+  ok('Gate 5 · Data Hygiene', 'Zero E2E test markers or leftover test uploads in data/');
+}
+
+// ─── Report Summary ───────────────────────────────────────────────────────────
+console.log('\n=== SILLOW MILL EMPLOYEE ENGINE — 5-GATE SELF-CHECK ===');
+for (const line of passed) console.log(' ', line);
+for (const line of warnings) console.warn(' ', line);
+for (const line of errors) console.error(' ', line);
+
+if (errors.length > 0) {
+  console.error(`\nSELF-CHECK FAILED (${errors.length} issue(s)) — Repair all findings before delivery.\n`);
+  process.exit(1);
+}
+
+console.log(`\nSELF-CHECK PASSED (${passed.length} checks, 0 failures, ${warnings.length} warnings).\n`);

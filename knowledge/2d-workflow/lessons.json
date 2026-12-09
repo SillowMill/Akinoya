@@ -1,0 +1,159 @@
+{
+  "schemaVersion": 1,
+  "owner": "Odi Selis (Sillow Mill)",
+  "baselineCommit": "e0a2bbe",
+  "lastScoutDate": "2026-12-09",
+  "managedScope": {
+    "vaultFolder": "folder-01-workflow (01_Production_Workflow)",
+    "workflowPdfs": [
+      "public/assets/workflows/Odi_2D_Production_Workflow_Master_v2.4.pdf",
+      "public/assets/workflows/Odi_Higgsfield_2D_Visualizer_Playbook_v1.2.pdf",
+      "public/assets/workflows/Odi_Visualizer_Export_And_Loop_Checklist_v1.1.pdf"
+    ],
+    "communitySurface": "/community/pioneer-lounge",
+    "protectedFoldersNeverTouch": [
+      "folder-02-logic (02_Logic_Template_Vocal_Chain)",
+      "folder-03-acapella (03_A_Cappella_Stems)",
+      "folder-04-unreleased (04_Unreleased_Music)",
+      "folder-05-comic (05_Digital_Comic_Book)"
+    ]
+  },
+  "lessons": [
+    {
+      "id": "L-001",
+      "title": "Higgsfield Image-to-Video: Schone Keyframe-Anchor & Gerichte Motion Prompts",
+      "sourceTitle": "Photo to AI Video — Official Higgsfield Workflow Guide",
+      "creator": "Higgsfield AI (Official Docs)",
+      "sourceType": "official_doc",
+      "sourceUrl": "https://higgsfield.ai/blog/photo-to-ai-video",
+      "checkedDate": "2026-12-09",
+      "timestampOrSection": "Official Guide Sections: Prepare Source Image, Aspect Ratio/Resolution Staging & Focused Motion Prompting",
+      "receiptVerified": true,
+      "concreteStepsAndSettings": [
+        "Start altijd vanuit een haarscherpe, ongecomprimeerde 2D PNG-plaat (2560x1440 voor 16:9 of 1440x2560 voor 9:16) zonder JPEG-banding in donkere luchten.",
+        "Test beweging eerst op 720p (4-5 sec) en schaal pas naar 1080p zodra de camerabeweging en silhouetstabiliteit kloppen.",
+        "Beschrijf in de motion prompt NIET wat al op het beeld staat; beschrijf uitsluitend subtiele verandering, tempo en camerapad, en behoud lichtrichting.",
+        "Pas bij itereren altijd maar 1 variabele tegelijk aan (ofwel motion prompt, ofwel camera preset)."
+      ],
+      "relevanceForOdi2DStyle": "Voorkomt dat 2D-illustraties vervagen of richting glanzende 3D-realisme wegdrijven. De keyframe-anchor houdt Odi's handgetekende contouren en nachtelijke kleurensleutel stabiel.",
+      "targetPdf": "Odi_Higgsfield_2D_Visualizer_Playbook_v1.2.pdf",
+      "status": "actief in workflow"
+    },
+    {
+      "id": "L-002",
+      "title": "Higgsfield Camera Motion Controls: Camera- vs. Onderwerpbeweging Scheiden",
+      "sourceTitle": "Higgsfield Camera Controls — Cinema Studio Presets",
+      "creator": "Higgsfield AI (Official Docs)",
+      "sourceType": "official_doc",
+      "sourceUrl": "https://higgsfield.ai/camera-controls",
+      "checkedDate": "2026-12-09",
+      "timestampOrSection": "Official Feature Reference: Camera Presets (Dolly Push-In, Static Tripod, Slow Pan) & Lens Controls",
+      "receiptVerified": true,
+      "concreteStepsAndSettings": [
+        "Scheid camerabeweging en onderwerpbeweging strikt: kies óf een rustige dolly push-in rond een stabiel personage, óf een locked tripod met bewegende omgeving (regen, gloeiende sporen, jas/haar).",
+        "Vermijd snelle 360°-orbits en agressieve crash-zooms bij 2D-personages omdat die gezichtslijnen vervormen.",
+        "Houd clips kort (2.5 tot 4 sec schoonste segment) en zet bewegingsintensiteit 20-30% lager zodra lijnen gaan trillen.",
+        "Gebruik First/Last Frame interpolatie wanneer een specifieke begin- en eindcompositie voor een refreinovergang vast moet liggen."
+      ],
+      "relevanceForOdi2DStyle": "Rustige, muzikale camerabewegingen sluiten aan op de filmische sfeer van Sillow Mill / Äkinoya en houden 2D-celshading en silhouetten strak.",
+      "targetPdf": "Odi_Higgsfield_2D_Visualizer_Playbook_v1.2.pdf",
+      "status": "actief in workflow"
+    },
+    {
+      "id": "L-003",
+      "title": "Sillow Mill 2D Re-Grounding, 4-Bar BPM Looping & Anti-Banding Master Export",
+      "sourceTitle": "Odi's 2D Production Workflow Master & Export Checklist (Studio Baseline)",
+      "creator": "Odi Selis (Sillow Mill Studio)",
+      "sourceType": "studio_test",
+      "sourceUrl": "https://www.sillowmill.com/assets/workflows/Odi_Visualizer_Export_And_Loop_Checklist_v1.1.pdf",
+      "checkedDate": "2026-12-09",
+      "timestampOrSection": "PDF Page 1 (Master Export Specs & Anti-Banding) + Playbook v1.2 Page 2 (4-Bar BPM Split-and-Swap Loop)",
+      "receiptVerified": true,
+      "concreteStepsAndSettings": [
+        "Bereken exacte maatduur (bijv. 120 BPM = 2.0s per maat, 4 maten = 8.0s) en gebruik split-and-swap met een 12-18 frames crossfade in het midden voor onzichtbare loops.",
+        "Leg een continue 2D-deeltjeslaag of 2-3% subtiele monochrome filmgrain over de hele clip (in 16-bit compositing) zodat donkere nachtluchten (#040812) op YouTube/Instagram geen compressie-banding tonen.",
+        "Grade elke geanimeerde clip altijd terug met 1 master-LUT/curves-laag naar de originele cover-art kleurensleutel.",
+        "Exporteer YouTube 4K 16:9 (3840x2160, 24fps, 45-60 Mbps H.264 of ProRes 422), Spotify Canvas 9:16 (1080x1920, 3-8s mute) en Reels/TikTok 9:16 binnen de 1080x1320 safe zone."
+      ],
+      "relevanceForOdi2DStyle": "Vormt de vaste afwerkingslaag waarmee elke 2D-AI/Higgsfield-shot onmiskenbaar als Sillow Mill 2D-release oogt op zowel OLED-mobiel als 4K-scherm.",
+      "targetPdf": "Odi_Visualizer_Export_And_Loop_Checklist_v1.1.pdf",
+      "status": "actief in workflow"
+    },
+    {
+      "id": "L-004",
+      "title": "Consistente 2D/Anime Personages via Asset Sheets & Higgsfield Elements",
+      "sourceTitle": "How to Create AI Anime Videos with Consistent Characters",
+      "creator": "Anthony Mediaz (YouTube)",
+      "sourceType": "youtube_tutorial",
+      "sourceUrl": "https://www.youtube.com/watch?v=INZO_VI5Iv0",
+      "checkedDate": "2026-12-09",
+      "timestampOrSection": "oEmbed & workflow-overzicht geverifieerd; exacte minuut/tijdcode (mm:ss) nog te inspecteren vóór PDF-promotie",
+      "receiptVerified": false,
+      "concreteStepsAndSettings": [
+        "Maak eerst een consistente 2D character turnaround & expression sheet met vaste stijl-anchors (clean cel-shading, crisp line art, vaste kleuren).",
+        "Sla het personage en de stijl op als herbruikbare Elements in Higgsfield zodat opeenvolgende scènes hetzelfde silhouet en gezicht behouden.",
+        "Gebruik Seedance/MAGI-achtige beweging met subtiele micro-bewegingen (ademen, bewegend haar) om karaktervervorming te voorkomen."
+      ],
+      "relevanceForOdi2DStyle": "Direct relevant voor Sillow Mill's Character Locking en het aankomende Future Member Character-concept (leden-avatars in muziekvisualizers). Nog minuutcode-check doen voordat specifieke Higgsfield Elements UI-stappen in PDF v2.5 worden toegevoegd.",
+      "targetPdf": "Odi_2D_Production_Workflow_Master_v2.4.pdf",
+      "status": "concept / gecheckt"
+    },
+    {
+      "id": "L-005",
+      "title": "End-to-End 2D Animatiepijplijn: Higgsfield Clips naar Timeline-Edit & Audio-Sync",
+      "sourceTitle": "How to Make 2D Animation Videos with AI (Full Guide)",
+      "creator": "Creating with Conor (YouTube)",
+      "sourceType": "youtube_tutorial",
+      "sourceUrl": "https://www.youtube.com/watch?v=xOCEMDqVd4I",
+      "checkedDate": "2026-12-09",
+      "timestampOrSection": "oEmbed & workflow-overzicht geverifieerd; exacte minuut/tijdcode (mm:ss) nog te inspecteren vóór PDF-promotie",
+      "receiptVerified": false,
+      "concreteStepsAndSettings": [
+        "Genereer losse korte 2D-bewegingsshots (4-8 sec) in Higgsfield in plaats van 1 lange doorlopende clip.",
+        "Monteer de clips in CapCut / Premiere / After Effects op de audiotrack met subtiele crossfade- of ping-pong-loops.",
+        "Voeg optioneel audio-reactieve gloed, stofdeeltjes of subtiele analoge textuur toe op de master-tijdlijn."
+      ],
+      "relevanceForOdi2DStyle": "Handig voor Pioneer-leden die zonder zware After Effects-setup snel een eigen 2D-visualizer willen monteren. Eerst exacte tijdcode-stappen controleren voor promotie naar Playbook v1.3.",
+      "targetPdf": "Odi_Higgsfield_2D_Visualizer_Playbook_v1.2.pdf",
+      "status": "concept / gecheckt"
+    },
+    {
+      "id": "L-006",
+      "title": "Snelle Photo-to-Video Setup & Credit-Slimme 720p→1080p Iteratielus",
+      "sourceTitle": "Higgsfield AI Beginner Tutorial: Turn a Photo into Video | 5-Minute Guide",
+      "creator": "Thanh Bui Blog (YouTube)",
+      "sourceType": "youtube_tutorial",
+      "sourceUrl": "https://www.youtube.com/watch?v=fGTtcANTJvU",
+      "checkedDate": "2026-12-09",
+      "timestampOrSection": "oEmbed & workflow-overzicht geverifieerd; exacte minuut/tijdcode (mm:ss) nog te inspecteren vóór PDF-promotie",
+      "receiptVerified": false,
+      "concreteStepsAndSettings": [
+        "Stel eerst aspect ratio (16:9 of 9:16) en duur (5s) in voordat je camera-beweging kiest.",
+        "Draai eerste bewegingstests op 720p om credits te sparen en render pas de gekozen take op 1080p.",
+        "Beperk promptlengte tot 2-3 heldere bewegingszinnen en houd de belichting expliciet vergrendeld."
+      ],
+      "relevanceForOdi2DStyle": "Praktische instaples voor Pioneer-leden in #visualizers-2d die hun eerste 2D-artwork betaalbaar willen testen. Wacht op exacte mm:ss-tijdcodecheck vóór promotie.",
+      "targetPdf": "Odi_Higgsfield_2D_Visualizer_Playbook_v1.2.pdf",
+      "status": "concept / gecheckt"
+    },
+    {
+      "id": "L-007",
+      "title": "Higgsfield Cinema Studio Overzicht: Elements, Lenskeuze & Multi-Model Keuze",
+      "sourceTitle": "Master Higgsfield AI in 20 Minutes (Beginner Tutorial)",
+      "creator": "Metics Media (YouTube)",
+      "sourceType": "youtube_tutorial",
+      "sourceUrl": "https://www.youtube.com/watch?v=3W1VhiKLNp4",
+      "checkedDate": "2026-12-09",
+      "timestampOrSection": "oEmbed & workflow-overzicht geverifieerd; exacte minuut/tijdcode (mm:ss) nog te inspecteren vóór PDF-promotie",
+      "receiptVerified": false,
+      "concreteStepsAndSettings": [
+        "Gebruik Cinema Studio Elements om achtergrondstijl, karakter en kleurenpalet over meerdere shots heen op te slaan.",
+        "Kies virtuele brandpuntsafstand bewust: 24mm voor dramatische planeet/wereld-diepte, 85mm voor gecomprimeerde karakterportretten.",
+        "Vergelijk per shot welk onderliggend bewegingsmodel (Kling voor subtiele karakterbeweging, WAN/Seedance voor atmosferische camera-beweging) de 2D-lijnen het strakst houdt."
+      ],
+      "relevanceForOdi2DStyle": "Sterke kandidaat voor een nieuw hoofdstuk 'Lens & Model Matchups voor 2D-Visualizers' in Workflow Master v2.5 zodra de exacte mm:ss-hoofdstukken zijn nagelopen.",
+      "targetPdf": "Odi_2D_Production_Workflow_Master_v2.4.pdf",
+      "status": "concept / gecheckt"
+    }
+  ]
+}
