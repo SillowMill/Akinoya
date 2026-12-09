@@ -39,8 +39,8 @@ Werkwijze vastgelegd in [.agents/skills/higgsfield-2d-scout/SKILL.md](../../.age
 
 | ID | Onderwerp | Bron / Creator | Tijdstip / Sectie (Receipt) | Doel-PDF | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **L-001** | Higgsfield I2V Keyframe-Anchor & Motion Prompts | [Higgsfield Official Blog](https://higgsfield.ai/blog/photo-to-ai-video) | Official Guide: Prepare Source Image, 720p→1080p & Motion Prompting | `Playbook v1.2` | `actief in workflow` |
-| **L-002** | Higgsfield Camera Motion Controls (Camera vs. Subject) | [Higgsfield Camera Controls](https://higgsfield.ai/camera-controls) | Official Reference: Camera Presets & Lens Controls | `Playbook v1.2` | `actief in workflow` |
+| **L-001** | Higgsfield I2V Keyframe-Anchor & Motion Prompts | [Higgsfield Official Blog](https://higgsfield.ai/blog/photo-to-ai-video) | Gids direct opgehaald 2026-12-09 (aspect ratio, 720p/1080p, motion prompt) | `Playbook v1.2` | `actief in workflow` |
+| **L-002** | Higgsfield Camera Motion Controls (Camera vs. Subject) | [Higgsfield Camera Controls](https://higgsfield.ai/camera-controls) | Preset-pagina (Dolly & Camera Controls) direct opgehaald 2026-12-09 | `Playbook v1.2` | `actief in workflow` |
 | **L-003** | 2D Re-Grounding, 4-Bar BPM Loop & Anti-Banding Export | [Sillow Mill Checklist v1.1](https://www.sillowmill.com/assets/workflows/Odi_Visualizer_Export_And_Loop_Checklist_v1.1.pdf) | Checklist p.1 + Playbook v1.2 p.2 | `Checklist v1.1` | `actief in workflow` |
 | **L-004** | Consistente 2D/Anime Personages (Elements & Sheets) | [Anthony Mediaz (YouTube)](https://www.youtube.com/watch?v=INZO_VI5Iv0) | oEmbed geverifieerd; `mm:ss` frame-check openstaand | `Master v2.4 → v2.5` | `concept / gecheckt` |
 | **L-005** | 2D Animatiepijplijn: Higgsfield Clips → Timeline & Sync | [Creating with Conor (YouTube)](https://www.youtube.com/watch?v=xOCEMDqVd4I) | oEmbed geverifieerd; `mm:ss` frame-check openstaand | `Playbook v1.2 → v1.3` | `concept / gecheckt` |
@@ -69,7 +69,7 @@ Werkwijze vastgelegd in [.agents/skills/higgsfield-2d-scout/SKILL.md](../../.age
   1. Scheid camerabeweging en onderwerpbeweging (bijv. langzame push-in op stabiel karakter, óf vaste camera met bewegende sporen/regen/jas).
   2. Vermijd snelle 360°-orbits en crash-zooms rond 2D-gezichten.
   3. Verlaag motion intensity met 20–30% zodra lijnen gaan trillen; knip terug naar de schoonste `2.5–4s`.
-  4. Zet *First/Last Frame* in voor strakke overgangen tussen twee vaste 2D-keyframes.
+  4. *(First/Last Frame niet teruggevonden op deze pagina — niet als receipt opgenomen.)*
 - **Relevantie voor Odi's 2D-stijl:** Houdt personage-silhouetten en cel-shading rustig en filmisch.
 - **Status:** `actief in workflow`
 

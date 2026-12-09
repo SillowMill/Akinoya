@@ -22,12 +22,12 @@
     {
       "id": "L-001",
       "title": "Higgsfield Image-to-Video: Schone Keyframe-Anchor & Gerichte Motion Prompts",
-      "sourceTitle": "Photo to AI Video — Official Higgsfield Workflow Guide",
+      "sourceTitle": "How to Turn a Photo Into an AI Video: Step-by-Step Guide (2026)",
       "creator": "Higgsfield AI (Official Docs)",
       "sourceType": "official_doc",
       "sourceUrl": "https://higgsfield.ai/blog/photo-to-ai-video",
       "checkedDate": "2026-12-09",
-      "timestampOrSection": "Official Guide Sections: Prepare Source Image, Aspect Ratio/Resolution Staging & Focused Motion Prompting",
+      "timestampOrSection": "Officiele gids (pagina-titel + secties aspect ratio, 720p/1080p, motion prompt & camera movement) direct opgehaald op 2026-12-09",
       "receiptVerified": true,
       "concreteStepsAndSettings": [
         "Start altijd vanuit een haarscherpe, ongecomprimeerde 2D PNG-plaat (2560x1440 voor 16:9 of 1440x2560 voor 9:16) zonder JPEG-banding in donkere luchten.",
@@ -42,18 +42,17 @@
     {
       "id": "L-002",
       "title": "Higgsfield Camera Motion Controls: Camera- vs. Onderwerpbeweging Scheiden",
-      "sourceTitle": "Higgsfield Camera Controls — Cinema Studio Presets",
+      "sourceTitle": "Higgsfield Camera Controls – 50+ Cinematic AI-Motion Presets",
       "creator": "Higgsfield AI (Official Docs)",
       "sourceType": "official_doc",
       "sourceUrl": "https://higgsfield.ai/camera-controls",
       "checkedDate": "2026-12-09",
-      "timestampOrSection": "Official Feature Reference: Camera Presets (Dolly Push-In, Static Tripod, Slow Pan) & Lens Controls",
+      "timestampOrSection": "Officiele preset-pagina (Dolly-presets & Camera Controls) direct opgehaald op 2026-12-09",
       "receiptVerified": true,
       "concreteStepsAndSettings": [
         "Scheid camerabeweging en onderwerpbeweging strikt: kies óf een rustige dolly push-in rond een stabiel personage, óf een locked tripod met bewegende omgeving (regen, gloeiende sporen, jas/haar).",
         "Vermijd snelle 360°-orbits en agressieve crash-zooms bij 2D-personages omdat die gezichtslijnen vervormen.",
-        "Houd clips kort (2.5 tot 4 sec schoonste segment) en zet bewegingsintensiteit 20-30% lager zodra lijnen gaan trillen.",
-        "Gebruik First/Last Frame interpolatie wanneer een specifieke begin- en eindcompositie voor een refreinovergang vast moet liggen."
+        "[Odi studio-regel, geen Higgsfield-instelling] Houd clips kort (2.5 tot 4 sec schoonste segment) en zet bewegingsintensiteit 20-30% lager zodra lijnen gaan trillen."
       ],
       "relevanceForOdi2DStyle": "Rustige, muzikale camerabewegingen sluiten aan op de filmische sfeer van Sillow Mill / Äkinoya en houden 2D-celshading en silhouetten strak.",
       "targetPdf": "Odi_Higgsfield_2D_Visualizer_Playbook_v1.2.pdf",

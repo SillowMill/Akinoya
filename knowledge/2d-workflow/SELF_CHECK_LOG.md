@@ -27,3 +27,8 @@ Elke aanpassing aan **Folder 01 (`01_Production_Workflow`)**, een **Workflow PDF
 - **Bron-/Tijdcode-Receipts (Gate 4):** `PASS` — Officiële `higgsfield.ai`-documentatie en canonieke YouTube-URL's via redirect-resolutie en YouTube oEmbed geverifieerd. De 4 nieuw gescoute YouTube-tutorials (`L-004` t/m `L-007`) zijn bewust als `concept / gecheckt` gemarkeerd zolang minuut-niveau (`mm:ss`) frame-inspectie nog openstaat (geen verzonnen tijdscodes).
 - **Gevonden & Herstelde Zwakke Plekken (Gate 5):** Tijdelijke Google-grounding redirect-URL's omgezet naar echte canonieke `higgsfield.ai`- en `youtube.com/watch?v=...`-URL's, en de PDF-generator verhuisd vanuit de tijdelijke scratch-map naar het reproduceerbare repo-script `scripts/generate-workflow-pdfs.mjs`.
 - **Automatische Checks:** `npm run verify:engine` `PASS` · `npx tsc --noEmit` `PASS` · `npm run build` `PASS`.
+
+### 2026-12-09 — Receipt-hercontrole L-001 & L-002 (Higgsfield officiële pagina's)
+- **Gate 4:** Beide pagina's direct opgehaald (HTTP 200). L-001 bevat aantoonbaar *aspect ratio*, *720p/1080p*, *motion prompt* en *camera movement*. L-002 bevat de *Dolly*-presets en *Camera Controls*.
+- **Herstelde zwakke plek:** "First/Last Frame" stond in L-002 maar werd niet op de camera-controls-pagina teruggevonden → verwijderd als receipt. De regel "motion intensity 20–30% lager" is gemarkeerd als Odi-studioregel (geen Higgsfield-instelling). Exacte paginatitels als `sourceTitle` vastgelegd.
+- **Automatische checks:** `npm run verify:engine` PASS.
