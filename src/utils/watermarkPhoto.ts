@@ -260,7 +260,12 @@ export async function renderWatermarkedPhotoBlob(
     ctx.fillText(trademarkText, textX, cardY + Math.round(74 * s));
 
     return new Promise<Blob | null>((resolve) => {
-      canvas.toBlob((blob) => resolve(blob), 'image/jpeg', 0.98);
+      try {
+        canvas.toBlob((blob) => resolve(blob), 'image/jpeg', 0.98);
+      } catch (err) {
+        console.warn('[WatermarkPhoto] Canvas export blocked:', err);
+        resolve(null);
+      }
     });
   } catch (err) {
     console.error('Failed to composite 4K watermark onto photo:', err);

@@ -419,21 +419,51 @@ export function prewarmWorldThumbnails(planetIds?: readonly string[], immediate 
 }
 
 /**
- * Pre-warms a Pioneer World's 5-photo dossier filmstrip thumbnails + hero stage render,
- * plus adjacent Pioneer World hero orbs on hover/touch so switching worlds or opening
- * the 5-Photo Dossier modal feels instantaneous.
+ * Pre-warms ANY world's 5-photo dossier thumbnails + hero stage render on hover/touch:
+ * - Canon Pioneer Worlds (#1-#5): pre-warms compact 320w/768w/1376w AVIF/WebP + adjacent pioneer orbs
+ * - Newly registered / API-generated custom worlds (#6+): pre-warms their own 5 render URLs cleanly
+ *   with deduplication and constrained-network protection so opening their dossier feels instantaneous.
  */
 export function prewarmWorldDossierMedia(
-  planet?: { id?: string | null; planetName?: string | null } | null,
+  planet?: {
+    id?: string | null;
+    planetName?: string | null;
+    renders?: Partial<PlanetSubmissionRenders> | Record<string, any> | null;
+  } | null,
   options?: { includeStage?: boolean; includeAdjacent?: boolean }
 ): void {
   if (typeof window === 'undefined' || !planet) return;
+  const constrained = isConstrainedNetwork();
   const canonicalId = getCanonicalPioneerWorldId(planet);
-  if (!canonicalId) return;
+
+  // Non-pioneer (newly registered / API-generated) custom world pre-warming
+  if (!canonicalId) {
+    if (constrained || !planet.renders) return;
+    const r = planet.renders as Record<string, any>;
+    const urls = [
+      r.hero || r['01_main'],
+      r.flora || r['02_flora'] || r.ecosystem,
+      r.fauna || r['03_fauna'],
+      r.atmosphere || r['04_atmo'] || r['04_atmosphere'],
+      r.landmark || r['05_lore'],
+    ].filter((u): u is string => typeof u === 'string' && u.trim().length > 4);
+
+    if (urls.length === 0) return;
+    scheduleIdle(() => {
+      // Always warm hero first, then remaining 4 dossier stills gently without blocking main thread
+      warmImageUrl(urls[0]);
+      if (options?.includeStage !== false) {
+        for (let i = 1; i < urls.length; i++) {
+          warmImageUrl(urls[i]);
+        }
+      }
+    }, 450);
+    return;
+  }
+
   const assetSet = PIONEER_WORLD_ASSET_SETS[canonicalId];
   if (!assetSet) return;
 
-  const constrained = isConstrainedNetwork();
   const includeStage = options?.includeStage ?? !constrained;
   const includeAdjacent = options?.includeAdjacent ?? true;
   const isDesktop = window.innerWidth >= 1024;

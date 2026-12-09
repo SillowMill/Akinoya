@@ -3,6 +3,7 @@ import path from 'path';
 import crypto from 'crypto';
 import { supabase, isSupabaseConfigured, type Profile, type UserRole } from '../lib/supabase';
 import { isFounderEmail } from '../lib/vipTokens';
+import { normalizeWorldSubmission } from '../utils/worldCanonical';
 const FOUNDING_PASS_ID = 'AKN-VIP-2027-X0914';
 
 // ─── File Persistence Paths ───────────────────────────────────────────────────
@@ -314,13 +315,16 @@ export function saveSubmissionRecord(sub: any): { success: boolean; conflict?: b
     return { success: false, submission: sub };
   }
   _submissionsStore = loadSubmissionsStore();
+  const existingList = Object.values(_submissionsStore.submissions || {});
 
   // Enforce strict 1 world per account (userId AND normalized email) unless updating same submission id
   const subUid = String(sub.userId || sub.user_id || '').trim();
   const subEmail = String(sub.authorEmail || sub.author_email || sub.humanAnswers?.email || '')
     .trim()
     .toLowerCase();
-  if (!sub.adminPreview && !sub.isPioneer) {
+  const existingById = _submissionsStore.submissions[sub.id] || null;
+
+  if (!sub.adminPreview && !sub.isPioneer && !existingById) {
     const existing = findExistingSubmissionByAccount(subUid, subEmail);
     if (existing && existing.id !== sub.id) {
       return {
@@ -333,28 +337,36 @@ export function saveSubmissionRecord(sub: any): { success: boolean; conflict?: b
     }
   }
 
-  _submissionsStore.submissions[sub.id] = sub;
+  // Canonicalize & merge cleanly with any prior record so EVERY saved world
+  // has complete 5-slot renders, deterministic coords, sequential editionNumber,
+  // 9:16 Story Card metadata, and 9:16 Trailer template metadata.
+  const normalized = normalizeWorldSubmission(sub, {
+    existingRecord: existingById,
+    existingList,
+  });
+
+  _submissionsStore.submissions[normalized.id] = normalized;
   saveSubmissionsStore(_submissionsStore);
 
   // Initialize or anchor author in votes store to enforce self-voting prevention permanently
   _voteStore = loadVotesStore();
-  const existingVote = _voteStore.votes[sub.id];
-  const authorEmail = (sub.authorEmail || sub.humanAnswers?.email || '').trim().toLowerCase();
-  const authorUsername = (sub.authorUsername || '').trim().toLowerCase().replace(/^@/, '');
-  const authorId = sub.userId || null;
+  const existingVote = _voteStore.votes[normalized.id];
+  const authorEmail = (normalized.authorEmail || (normalized.humanAnswers as any)?.email || '').trim().toLowerCase();
+  const authorUsername = (normalized.authorUsername || '').trim().toLowerCase().replace(/^@/, '');
+  const authorId = normalized.userId || null;
 
   if (existingVote) {
     if (authorId) existingVote.authorId = authorId;
     if (authorEmail) existingVote.authorEmail = authorEmail;
     if (authorUsername) existingVote.authorUsername = authorUsername;
     existingVote.updatedAt = new Date().toISOString();
-    _voteStore.votes[sub.id] = existingVote;
+    _voteStore.votes[normalized.id] = existingVote;
   } else {
-    _voteStore.votes[sub.id] = {
-      submissionId: sub.id,
+    _voteStore.votes[normalized.id] = {
+      submissionId: normalized.id,
       voters: [],
-      baselineVotes: sub.id === 'planet-amlemi-genesis-01' ? 3 : 1,
-      votesCount: sub.id === 'planet-amlemi-genesis-01' ? 3 : Math.max(1, sub.votesCount || 1),
+      baselineVotes: normalized.id === 'planet-amlemi-genesis-01' ? 3 : 1,
+      votesCount: normalized.id === 'planet-amlemi-genesis-01' ? 3 : Math.max(1, normalized.votesCount || 1),
       authorId,
       authorEmail: authorEmail || null,
       authorUsername: authorUsername || null,
@@ -363,12 +375,40 @@ export function saveSubmissionRecord(sub: any): { success: boolean; conflict?: b
   }
   saveVotesStore(_voteStore);
 
-  return { success: true, submission: sub };
+  return { success: true, submission: normalized };
 }
 
 export function getAllSubmissionRecords(): any[] {
   _submissionsStore = loadSubmissionsStore();
-  return Object.values(_submissionsStore.submissions || {});
+  const rawList = Object.values(_submissionsStore.submissions || {});
+  return rawList
+    .filter((item) => item && (item as any).id)
+    .map((item) => normalizeWorldSubmission(item as Record<string, any>, { existingList: rawList }));
+}
+
+export function getSubmissionRecordByIdOrAccount(params: {
+  id?: string | null;
+  userId?: string | null;
+  email?: string | null;
+}): any | null {
+  const all = getAllSubmissionRecords();
+  const id = String(params.id || '').trim();
+  const uid = String(params.userId || '').trim();
+  const email = String(params.email || '').trim().toLowerCase();
+
+  if (id) {
+    const byId = all.find((s) => s.id === id);
+    if (byId) return byId;
+  }
+  if (uid || email) {
+    const byAccount = all.find((s) => {
+      const sUid = String(s.userId || '').trim();
+      const sEmail = String(s.authorEmail || (s.humanAnswers as any)?.email || '').trim().toLowerCase();
+      return (uid && sUid && sUid === uid) || (email && sEmail && sEmail === email);
+    });
+    if (byAccount) return byAccount;
+  }
+  return null;
 }
 
 /**
@@ -377,30 +417,31 @@ export function getAllSubmissionRecords(): any[] {
  */
 export function deployMondayBatchRecords(planetIds?: string[]): { deployedCount: number; deployedPlanets: any[] } {
   _submissionsStore = loadSubmissionsStore();
+  const existingList = Object.values(_submissionsStore.submissions || {});
   const idSet = planetIds && planetIds.length > 0 ? new Set(planetIds.map((id) => String(id).trim())) : null;
   const deployedPlanets: any[] = [];
   const nowIso = new Date().toISOString();
 
   for (const [key, sub] of Object.entries(_submissionsStore.submissions || {})) {
     const s = sub as any;
-    if (idSet) {
-      if (idSet.has(key) || idSet.has(s.id) || idSet.has(s.planetName)) {
-        s.adminApproved = true;
-        s.isActivated = true;
-        s.status = 'LIVE_GALAXY';
-        s.deploymentBatchDate = nowIso;
-        s.batchLabel = 'Monday Batch Deployment';
-        deployedPlanets.push(s);
-      }
-    } else {
-      if (!s.adminApproved) {
-        s.adminApproved = true;
-        s.isActivated = true;
-        s.status = 'LIVE_GALAXY';
-        s.deploymentBatchDate = nowIso;
-        s.batchLabel = 'Monday Batch Deployment';
-        deployedPlanets.push(s);
-      }
+    const shouldDeploy = idSet
+      ? idSet.has(key) || idSet.has(s.id) || idSet.has(s.planetName)
+      : !s.adminApproved;
+
+    if (shouldDeploy) {
+      const normalized = normalizeWorldSubmission(
+        {
+          ...s,
+          adminApproved: true,
+          isActivated: true,
+          status: 'LIVE_GALAXY',
+          deploymentBatchDate: nowIso,
+          batchLabel: 'Monday Batch Deployment',
+        },
+        { existingRecord: s, existingList }
+      );
+      _submissionsStore.submissions[key] = normalized;
+      deployedPlanets.push(normalized);
     }
   }
 

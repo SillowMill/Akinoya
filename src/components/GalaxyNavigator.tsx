@@ -42,6 +42,268 @@ import { scrollToVisualizerHub } from '../utils/scroll';
 import akinoyaHeroBg from '../assets/images/akinoya_hero_bg.webp';
 import { WorldResponsiveImage } from './WorldResponsiveImage';
 import { prewarmWorldDossierMedia } from '../data/pioneerWorldAssets';
+import { deriveCanonicalEditionNumber } from '../utils/worldCanonical';
+
+interface PrecomputedSpiralArm {
+  id: string;
+  name: string;
+  color: string;
+  softGlowColor: string;
+  labelX: number;
+  labelY: number;
+  pointsByTier: Record<PerformanceTier, Float32Array>;
+}
+
+// Precompute static logarithmic spiral arm unit-space coordinates ONCE at module load
+// (eliminates ~1,100 trig calculations and regex string allocations on every 60fps canvas frame).
+const PRECOMPUTED_SPIRAL_ARMS: PrecomputedSpiralArm[] = CONSTELLATION_ARMS.map((arm) => {
+  const buildPoints = (step: number): Float32Array => {
+    const coords: number[] = [];
+    for (let r = 240; r <= 3500; r += step) {
+      const theta = getSpiralArmAngle(arm.baseAngle, r);
+      coords.push(r * Math.cos(theta), r * Math.sin(theta));
+    }
+    return new Float32Array(coords);
+  };
+  const labelTheta = getSpiralArmAngle(arm.baseAngle, 3450);
+  return {
+    id: arm.id,
+    name: arm.name,
+    color: arm.color,
+    softGlowColor: arm.glowColor.replace(/[\d.]+\)$/, '0.025)'),
+    labelX: 3450 * Math.cos(labelTheta),
+    labelY: 3450 * Math.sin(labelTheta),
+    pointsByTier: {
+      high: buildPoints(30),
+      medium: buildPoints(42),
+      low: buildPoints(60),
+    },
+  };
+});
+
+const PRECOMPUTED_OVAL_TRACKS = OVAL_MATRIX_TRACKS.map((track) => ({
+  ...track,
+  softGlowColor: track.glowColor.replace(/[\d.]+\)$/, '0.025)'),
+}));
+
+function buildPlanetListSignature(list: PlanetSubmission[]): string {
+  return list
+    .map(
+      (p) =>
+        `${p.id}:${p.votesCount || 0}:${p.hasVoted ? 1 : 0}:${p.coordX ?? 0},${p.coordY ?? 0}:${p.renders?.hero || p.renders?.['01_main'] || ''}:${p.videoUrl || ''}:${p.adminApproved ? 1 : 0}:${p.status || ''}`
+    )
+    .join('|');
+}
+
+interface GalaxyPlanetNodeProps {
+  planet: PlanetSubmission;
+  editionNumber: number;
+  isHovered: boolean;
+  isSelected: boolean;
+  isMorphing: boolean;
+  registerNodeRef: (id: string, el: HTMLDivElement | null) => void;
+  onSelect: (planet: PlanetSubmission) => void;
+  onHoverChange: (planet: PlanetSubmission | null) => void;
+}
+
+/**
+ * Memoized Galaxy Planet Node:
+ * Prevents hovering or selecting a single planet from re-rendering every planet orb
+ * or recalculating photo cards across the entire galaxy constellation.
+ */
+const GalaxyPlanetNode: React.FC<GalaxyPlanetNodeProps> = React.memo(({
+  planet,
+  editionNumber,
+  isHovered,
+  isSelected,
+  isMorphing,
+  registerNodeRef,
+  onSelect,
+  onHoverChange,
+}) => {
+  const posX = planet.coordX ?? 0;
+  const posY = planet.coordY ?? 0;
+  if (posX === 0 && posY === 0 && planet.id !== 'akinoya-core') {
+    return null;
+  }
+
+  const isAmlemi = isFoundingPioneerPlanet(planet);
+  const isVipPioneer = isVipPioneerPlanet(planet);
+  const isPioneer = isPioneerPlanet(planet);
+  const thumbnail = useMemo(() => {
+    const cards = getPlanetPhotoCards(planet);
+    return cards[0]?.url || planet.renders?.hero || planet.renders?.['01_main'] || '';
+  }, [planet.id, planet.planetName, planet.renders?.hero, planet.renders?.['01_main']]);
+
+  return (
+    <div
+      ref={(el) => registerNodeRef(planet.id, el)}
+      onClick={(e) => {
+        e.stopPropagation();
+        onSelect(planet);
+      }}
+      onPointerEnter={() => {
+        soundManager.playTone(600, 0.025);
+        onHoverChange(planet);
+        prewarmWorldDossierMedia(planet, { includeStage: true, includeAdjacent: true });
+      }}
+      onPointerLeave={() => onHoverChange(null)}
+      className="absolute cursor-pointer group z-10 flex items-center justify-center select-none touch-manipulation rounded-full"
+      style={{
+        left: 0,
+        top: 0,
+        width: 48,
+        height: 48,
+        borderRadius: '50%',
+        WebkitBorderRadius: '50%',
+        transform: `translate3d(${posX}px, ${posY}px, 0) translate(-50%, -50%)`,
+        transition: isMorphing
+          ? 'transform 650ms cubic-bezier(0.16, 1, 0.3, 1)'
+          : 'none',
+        willChange: isMorphing ? 'transform' : 'auto',
+        backfaceVisibility: 'hidden',
+      }}
+    >
+      {/* Pioneer Status Floating Marker Above Orb */}
+      {isPioneer && (
+        <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-3 pointer-events-none whitespace-nowrap">
+          {isAmlemi ? (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 text-black font-mono font-extrabold text-[8.5px] tracking-widest uppercase shadow-[0_0_16px_rgba(251,191,36,0.65)]">
+              <span>👑 FOUNDING PIONEER · #01</span>
+            </span>
+          ) : isVipPioneer ? (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 text-black font-mono font-extrabold text-[8.5px] tracking-widest uppercase shadow-[0_0_14px_rgba(245,158,11,0.6)]">
+              <span>👑 VIP PIONEER</span>
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-950/90 border border-amber-400/60 text-amber-300 font-mono font-extrabold text-[8px] tracking-widest uppercase shadow-[0_0_12px_rgba(245,158,11,0.35)]">
+              <span>⚡ PIONEER</span>
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* 1. Radiant Pulsing Golden Halo (Ämlemi Master Anchor or Selected Planet) */}
+      {(isAmlemi || isSelected) && (
+        <div
+          className="absolute -inset-4 rounded-full bg-gradient-to-tr from-amber-500/30 via-yellow-400/20 to-transparent blur-md animate-pulse pointer-events-none"
+          style={{ borderRadius: '50%' }}
+        />
+      )}
+
+      {/* 2. Outer Counter-Clockwise Orbit Ring (Exclusively for #01 Founding Pioneer Ämlemi) */}
+      {isAmlemi && (
+        <div
+          className="absolute -inset-3.5 rounded-full border border-dashed border-amber-400/40 animate-spin-reverse pointer-events-none"
+          style={{
+            animationDuration: '28s',
+            borderRadius: '50%',
+            WebkitBorderRadius: '50%',
+            willChange: 'transform',
+          }}
+        />
+      )}
+
+      {/* 3. Single Orbit Ring Standard: Concentric Rotating Dashed Orbit Ring */}
+      <div
+        className={`absolute ${
+          isAmlemi ? '-inset-1.5' : '-inset-2.5'
+        } rounded-full border border-dashed pointer-events-none animate-spin ${
+          isAmlemi
+            ? 'border-amber-300/90 shadow-[0_0_14px_rgba(251,191,36,0.5)]'
+            : isSelected
+            ? 'border-amber-300/95 shadow-[0_0_14px_rgba(251,191,36,0.6)]'
+            : isHovered
+            ? 'border-amber-300/85 shadow-[0_0_10px_rgba(245,158,11,0.4)]'
+            : 'border-amber-400/60'
+        }`}
+        style={{
+          animationDuration: isAmlemi ? '18s' : '24s',
+          borderRadius: '50%',
+          WebkitBorderRadius: '50%',
+          willChange: 'transform',
+        }}
+      >
+        {isAmlemi && (
+          <span
+            className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-amber-300 shadow-[0_0_8px_#fbbf24]"
+            style={{ borderRadius: '50%' }}
+          />
+        )}
+      </div>
+
+      {/* Celestial Planet Orb with Glowing Solid Gold Primary Border */}
+      <div
+        className={`relative w-12 h-12 aspect-square rounded-full overflow-hidden border-2 border-amber-400 transition-all duration-300 bg-[#070c18] flex items-center justify-center shrink-0 ${
+          isAmlemi
+            ? 'shadow-[0_0_28px_rgba(245,158,11,0.8)] group-hover:scale-120'
+            : isSelected
+            ? 'scale-120 shadow-[0_0_26px_rgba(245,158,11,0.75)]'
+            : isHovered
+            ? 'scale-115 shadow-[0_0_22px_rgba(245,158,11,0.65)]'
+            : 'shadow-[0_0_18px_rgba(245,158,11,0.45)] group-hover:scale-110'
+        }`}
+        style={{
+          borderRadius: '50%',
+          WebkitBorderRadius: '50%',
+          overflow: 'hidden',
+          WebkitMaskImage: '-webkit-radial-gradient(white, black)',
+        }}
+      >
+        {thumbnail ? (
+          <WorldResponsiveImage
+            src={thumbnail}
+            alt={planet.planetName}
+            variant="orb"
+            priority={editionNumber <= 5}
+            className="w-full h-full object-cover group-hover:rotate-6 transition-transform duration-700 pointer-events-none select-none"
+            style={{
+              borderRadius: '50%',
+              WebkitBorderRadius: '50%',
+            }}
+            draggable={false}
+          />
+        ) : (
+          <div
+            className="w-full h-full bg-gradient-to-br from-amber-950 via-slate-900 to-black flex items-center justify-center"
+            style={{ borderRadius: '50%' }}
+          >
+            <Sparkles className="w-4 h-4 text-amber-300 animate-pulse" />
+          </div>
+        )}
+
+        {/* Gradient atmospheric shell */}
+        <div
+          className="absolute inset-0 bg-gradient-to-tr from-black/40 via-transparent to-white/20 pointer-events-none"
+          style={{ borderRadius: '50%' }}
+        />
+      </div>
+
+      {/* Planet Label: Positioned cleanly below orb without shifting orb center */}
+      <div className="absolute top-full left-1/2 -translate-x-1/2 mt-3 flex flex-col items-center pointer-events-none whitespace-nowrap">
+        <span className="text-xs font-display font-bold text-white tracking-wide group-hover:text-amber-300 transition-colors drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
+          {planet.planetName}
+        </span>
+
+        <span className="text-[9.5px] font-mono text-white/60 tracking-wider">
+          {formatAuthorName(planet.authorName || planet.authorUsername)}
+        </span>
+
+        <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#060c18]/90 border border-amber-400/45 shadow-[0_0_12px_rgba(251,191,36,0.28)]">
+          <span className="text-[9px] font-mono font-black text-cyan-300 drop-shadow-[0_0_6px_rgba(34,211,238,0.7)]">
+            #{editionNumber}
+          </span>
+          <span className="text-white/25 text-[8px]">·</span>
+          <span className="text-[9px] font-mono font-extrabold text-amber-300 drop-shadow-[0_0_6px_rgba(251,191,36,0.8)]">
+            ★ {planet.votesCount}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+});
+
+GalaxyPlanetNode.displayName = 'GalaxyPlanetNode';
 
 interface GalaxyNavigatorProps {
   onBackToHome: () => void;
@@ -146,15 +408,24 @@ export const GalaxyNavigator: React.FC<GalaxyNavigatorProps> = ({
   const [selectedPlanet, setSelectedPlanet] = useState<PlanetSubmission | null>(null);
   const [hoveredPlanet, setHoveredPlanet] = useState<PlanetSubmission | null>(null);
 
-  // Synchronized True Edition Rank for Selected Planet (#1 Ämlemi, #2 Felix, #3+...)
+  // Synchronized True Canonical Edition Rank Map (O(1) lookup, locked #1-#5 Pioneers, stable #6+ new worlds)
+  const editionRankById = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const p of planets) {
+      if (p?.id) {
+        map.set(p.id, deriveCanonicalEditionNumber(p, planets));
+      }
+    }
+    return map;
+  }, [planets]);
+
   const selectedPlanetEditionRank = useMemo(() => {
     if (!selectedPlanet) return undefined;
-    if (selectedPlanet.id === 'planet-amlemi-genesis-01' || selectedPlanet.planetName?.toLowerCase() === 'ämlemi') return 1;
-    if (selectedPlanet.id === 'planet-felix-test-01' || selectedPlanet.planetName?.toLowerCase() === 'felix') return 2;
-    const idx = planets.findIndex((p) => p.id === selectedPlanet.id);
-    return idx >= 0 ? idx + 1 : undefined;
-  }, [selectedPlanet, planets]);
+    return editionRankById.get(selectedPlanet.id) ?? deriveCanonicalEditionNumber(selectedPlanet, planets);
+  }, [selectedPlanet, editionRankById, planets]);
   const [isAkinoyaModalOpen, setIsAkinoyaModalOpen] = useState(false);
+  const isModalCoveredRef = useRef<boolean>(false);
+  isModalCoveredRef.current = Boolean(selectedPlanet || isAkinoyaModalOpen);
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const [isMobile, setIsMobile] = useState<boolean>(() =>
@@ -300,15 +571,11 @@ export const GalaxyNavigator: React.FC<GalaxyNavigatorProps> = ({
   latticeEdgesRef.current = latticeEdges;
 
   // Dual-Synchronized 60+ FPS Interpolation Coordinator
+  // Only initiates 650ms morph when at least one existing node actually moved > 1px (prevents thrashing on background polls)
   useEffect(() => {
     const isFirstRun = nodePositionsRef.current.size === 0;
     const now = performance.now();
-
-    if (!isFirstRun) {
-      morphStartTimeRef.current = now;
-      animatingRef.current = true;
-      setIsMorphing(true);
-    }
+    let anyNodeMoved = false;
 
     filteredPlanets.forEach((p) => {
       const targetX = p.coordX ?? 0;
@@ -316,14 +583,19 @@ export const GalaxyNavigator: React.FC<GalaxyNavigatorProps> = ({
       const existing = nodePositionsRef.current.get(p.id);
 
       if (existing && !isFirstRun) {
-        nodePositionsRef.current.set(p.id, {
-          currentX: existing.currentX,
-          currentY: existing.currentY,
-          startX: existing.currentX,
-          startY: existing.currentY,
-          targetX,
-          targetY,
-        });
+        const dx = Math.abs(existing.targetX - targetX);
+        const dy = Math.abs(existing.targetY - targetY);
+        if (dx > 1 || dy > 1) {
+          anyNodeMoved = true;
+          nodePositionsRef.current.set(p.id, {
+            currentX: existing.currentX,
+            currentY: existing.currentY,
+            startX: existing.currentX,
+            startY: existing.currentY,
+            targetX,
+            targetY,
+          });
+        }
       } else {
         nodePositionsRef.current.set(p.id, {
           currentX: targetX,
@@ -336,7 +608,10 @@ export const GalaxyNavigator: React.FC<GalaxyNavigatorProps> = ({
       }
     });
 
-    if (!isFirstRun) {
+    if (!isFirstRun && anyNodeMoved) {
+      morphStartTimeRef.current = now;
+      animatingRef.current = true;
+      setIsMorphing(true);
       const timer = setTimeout(() => {
         setIsMorphing(false);
         animatingRef.current = false;
@@ -353,6 +628,14 @@ export const GalaxyNavigator: React.FC<GalaxyNavigatorProps> = ({
 
   const planetsRef = useRef(filteredPlanets);
   planetsRef.current = filteredPlanets;
+  const amlemiNodeRef = useRef<PlanetSubmission | undefined>(undefined);
+  amlemiNodeRef.current = useMemo(
+    () =>
+      filteredPlanets.find(
+        (p) => p.id === 'planet-amlemi-genesis-01' || p.planetName === 'Ämlemi'
+      ),
+    [filteredPlanets]
+  );
   const selectedPlanetRef = useRef(selectedPlanet);
   selectedPlanetRef.current = selectedPlanet;
   const hoveredPlanetRef = useRef(hoveredPlanet);
@@ -360,6 +643,10 @@ export const GalaxyNavigator: React.FC<GalaxyNavigatorProps> = ({
 
   // DOM Node Recycling & Virtualization Refs (Direct GPU Visibility Management)
   const planetNodeRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const registerNodeRef = useCallback((id: string, el: HTMLDivElement | null) => {
+    if (el) planetNodeRefs.current.set(id, el);
+    else planetNodeRefs.current.delete(id);
+  }, []);
 
   // Multi-Touch, Inertia & Gesture Tracking Refs
   const isDraggingRef = useRef(false);
@@ -609,27 +896,44 @@ export const GalaxyNavigator: React.FC<GalaxyNavigatorProps> = ({
     };
   }, []);
 
+  // Signature cache to prevent redundant React state updates when background polls return identical worlds
+  const planetsSignatureRef = useRef<string>(buildPlanetListSignature(planets));
+
+  const applyPlanetsIfChanged = useCallback((incoming: PlanetSubmission[]) => {
+    if (!Array.isArray(incoming) || incoming.length === 0) return;
+    const nextSig = buildPlanetListSignature(incoming);
+    if (nextSig === planetsSignatureRef.current) return;
+    planetsSignatureRef.current = nextSig;
+    setPlanets(incoming);
+    // Keep currently open dossier modal live-synced (votes, newly generated trailer/renders)
+    setSelectedPlanet((prev) => {
+      if (!prev) return prev;
+      const fresh = incoming.find((p) => p.id === prev.id);
+      return fresh || prev;
+    });
+  }, []);
+
   // Fetch Supabase and local planets & setup realtime subscription
   useEffect(() => {
     let isMounted = true;
     fetchPlanetSubmissions(user?.id, user?.email).then((subs) => {
       if (isMounted && subs.length > 0) {
-        setPlanets(subs);
+        applyPlanetsIfChanged(subs);
       }
     });
 
     const unsubscribe = subscribeToPlanetSubmissions((updated) => {
       if (isMounted) {
-        setPlanets(updated);
+        applyPlanetsIfChanged(updated);
       }
     });
 
-    // Instant Map Registration: Listen for newly synthesized planets from Mill Wizard
+    // Instant Map Registration: Listen for newly synthesized planets from Mill Wizard / QR Gate
     const handleLocalUpdate = (e: any) => {
       if (!isMounted) return;
       const fresh = (e && e.detail && Array.isArray(e.detail)) ? e.detail : getStoredPlanetSubmissions();
       if (fresh.length > 0) {
-        setPlanets(fresh);
+        applyPlanetsIfChanged(fresh);
       }
     };
 
@@ -642,7 +946,16 @@ export const GalaxyNavigator: React.FC<GalaxyNavigatorProps> = ({
       window.removeEventListener('akinoya_planet_submissions_updated', handleLocalUpdate);
       window.removeEventListener('storage', handleLocalUpdate);
     };
-  }, [user?.id, user?.email]);
+  }, [user?.id, user?.email, applyPlanetsIfChanged]);
+
+  // Gently pre-warm custom newly registered live worlds on idle so orb thumbnails & dossiers open instantly
+  useEffect(() => {
+    const customLive = filteredPlanets.filter((p) => (editionRankById.get(p.id) || 1) >= 6);
+    if (customLive.length === 0) return;
+    for (const world of customLive.slice(0, 12)) {
+      prewarmWorldDossierMedia(world, { includeStage: false, includeAdjacent: false });
+    }
+  }, [filteredPlanets, editionRankById]);
 
   // Initialize rich, deep-space Starfield with adaptive density based on performance tier
   useEffect(() => {
@@ -736,6 +1049,16 @@ export const GalaxyNavigator: React.FC<GalaxyNavigatorProps> = ({
     let animId: number;
 
     const render = (time: number) => {
+      // Zero-CPU pause when tab is hidden or fullscreen dossier/core modal covers the canvas
+      if (
+        (typeof document !== 'undefined' && document.hidden) ||
+        (isModalCoveredRef.current && !cameraTargetRef.current && !animatingRef.current)
+      ) {
+        lastFrameTimestampRef.current = time;
+        animId = requestAnimationFrame(render);
+        return;
+      }
+
       // Dynamic Frame Budgeting & Adaptive Performance Monitor (Locked 60 FPS Engine)
       const frameDelta = time - lastFrameTimestampRef.current;
       lastFrameTimestampRef.current = time;
@@ -960,58 +1283,38 @@ export const GalaxyNavigator: React.FC<GalaxyNavigatorProps> = ({
 
       const activeMode = layoutModeRef.current;
 
-      // 5b. Constellation Architectural Infrastructure - Delicate Ghost Blueprint Vectors
+      // 5b. Constellation Architectural Infrastructure - Precomputed Zero-Trig Blueprint Vectors
       if (activeMode === 'spiral') {
-        const armStep = isLite ? 60 : isBalanced ? 42 : 30;
-        // 5-Arm Logarithmic Spiral Constellation Arms - Soft Ghost Blueprint Filaments
-        for (const arm of CONSTELLATION_ARMS) {
+        const activeTier = perfTierRef.current;
+        for (let a = 0; a < PRECOMPUTED_SPIRAL_ARMS.length; a++) {
+          const arm = PRECOMPUTED_SPIRAL_ARMS[a];
+          const pts = arm.pointsByTier[activeTier];
           ctx.save();
 
-          // Subtle atmospheric spiral filament glow
-          ctx.strokeStyle = arm.glowColor.replace(/[\d.]+\)$/, '0.025)');
+          // Subtle atmospheric spiral filament glow (single precomputed pass)
+          ctx.strokeStyle = arm.softGlowColor;
           ctx.lineWidth = Math.max(1.5, 2.5 * curZoom);
           ctx.beginPath();
-          let isFirst = true;
-          for (let r = 240; r <= 3500; r += armStep) {
-            const theta = getSpiralArmAngle(arm.baseAngle, r);
-            const sx = coreScreenX + r * Math.cos(theta) * curZoom;
-            const sy = coreScreenY + r * Math.sin(theta) * curZoom;
-            if (isFirst) {
-              ctx.moveTo(sx, sy);
-              isFirst = false;
-            } else {
-              ctx.lineTo(sx, sy);
-            }
+          for (let pIdx = 0; pIdx < pts.length; pIdx += 2) {
+            const sx = coreScreenX + pts[pIdx] * curZoom;
+            const sy = coreScreenY + pts[pIdx + 1] * curZoom;
+            if (pIdx === 0) ctx.moveTo(sx, sy);
+            else ctx.lineTo(sx, sy);
           }
           ctx.stroke();
 
-          // Crisp ghost-line structural filament
+          // Crisp ghost-line structural filament (reuses same precomputed vertices)
           ctx.strokeStyle = arm.color;
           ctx.globalAlpha = 0.06;
           ctx.lineWidth = 0.75;
           ctx.setLineDash([4 * curZoom, 8 * curZoom]);
-          ctx.beginPath();
-          isFirst = true;
-          for (let r = 240; r <= 3500; r += armStep) {
-            const theta = getSpiralArmAngle(arm.baseAngle, r);
-            const sx = coreScreenX + r * Math.cos(theta) * curZoom;
-            const sy = coreScreenY + r * Math.sin(theta) * curZoom;
-            if (isFirst) {
-              ctx.moveTo(sx, sy);
-              isFirst = false;
-            } else {
-              ctx.lineTo(sx, sy);
-            }
-          }
           ctx.stroke();
           ctx.setLineDash([]);
 
           // Faint Sci-Fi Arm Name Badge at outer extremity
           if (curZoom > 0.42) {
-            const labelRadius = 3450;
-            const labelTheta = getSpiralArmAngle(arm.baseAngle, labelRadius);
-            const lx = coreScreenX + labelRadius * Math.cos(labelTheta) * curZoom;
-            const ly = coreScreenY + labelRadius * Math.sin(labelTheta) * curZoom;
+            const lx = coreScreenX + arm.labelX * curZoom;
+            const ly = coreScreenY + arm.labelY * curZoom;
             ctx.font = `bold ${Math.max(8.5, Math.min(10, 9 * curZoom))}px monospace`;
             ctx.fillStyle = arm.color;
             ctx.globalAlpha = 0.3;
@@ -1026,7 +1329,8 @@ export const GalaxyNavigator: React.FC<GalaxyNavigatorProps> = ({
         const screenMargin = 120;
         const isUltra = perfTierRef.current === 'high';
 
-        for (const track of OVAL_MATRIX_TRACKS) {
+        for (let t = 0; t < PRECOMPUTED_OVAL_TRACKS.length; t++) {
+          const track = PRECOMPUTED_OVAL_TRACKS[t];
           const rx = track.a * curZoom;
           const ry = track.b * curZoom;
           if (rx < 10) continue;
@@ -1067,7 +1371,7 @@ export const GalaxyNavigator: React.FC<GalaxyNavigatorProps> = ({
 
           if (isUltra && !useSolidHairline) {
             // Subtle oval halo glow (Ultra tier only)
-            ctx.strokeStyle = track.glowColor.replace(/[\d.]+\)$/, '0.025)');
+            ctx.strokeStyle = track.softGlowColor;
             ctx.lineWidth = Math.max(1.5, 2.2 * curZoom);
             ctx.beginPath();
             ctx.ellipse(coreScreenX, coreScreenY, rx, ry, 0, 0, Math.PI * 2);
@@ -1110,9 +1414,7 @@ export const GalaxyNavigator: React.FC<GalaxyNavigatorProps> = ({
         const activeHoveredId = hoveredPlanetRef.current?.id;
         const activeSelectedId = selectedPlanetRef.current?.id;
 
-        const amlemiNode = currentPlanets.find(
-          (p) => p.id === 'planet-amlemi-genesis-01' || p.planetName === 'Ämlemi'
-        );
+        const amlemiNode = amlemiNodeRef.current;
 
         if (activeMode === 'matrix') {
           // =========================================================================
@@ -1605,13 +1907,13 @@ export const GalaxyNavigator: React.FC<GalaxyNavigatorProps> = ({
     panTo(planet.coordX ?? 0, planet.coordY ?? 0, 1.1, 850, 0);
   };
 
-  // Planet Click (ignore if user was dragging or pinching)
-  const handlePlanetClick = (planet: PlanetSubmission) => {
+  // Planet Click (ignore if user was dragging or pinching) — memoized so GalaxyPlanetNode stays strictly memoized
+  const handlePlanetClick = useCallback((planet: PlanetSubmission) => {
     if (hasMovedBeyondTapRef.current || wasMultiTouchRef.current) return;
     soundManager.playTone(680, 0.05);
     setSelectedPlanet(planet);
     panTo(planet.coordX ?? 0, planet.coordY ?? 0, Math.max(1.0, zoomRef.current), 700, 0);
-  };
+  }, [panTo]);
 
   // Äkinoya Hub Click -> Open Planet Preview / Dossier Widget
   const handleAkinoyaClick = () => {
@@ -1652,7 +1954,7 @@ export const GalaxyNavigator: React.FC<GalaxyNavigatorProps> = ({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.22, ease: 'easeOut' }}
-          className="interactive-hud-element fixed inset-0 z-[9999] w-screen h-[100dvh] flex items-center justify-center p-4 bg-[#02040a]/95 backdrop-blur-xl transform-gpu select-none"
+          className="interactive-hud-element fixed inset-0 z-[150000] w-screen h-[100dvh] flex items-center justify-center p-4 bg-[#02040a]/95 backdrop-blur-xl transform-gpu select-none"
           style={{ willChange: 'opacity' }}
           onPointerDown={(e) => e.stopPropagation()}
         >
@@ -2291,203 +2593,21 @@ export const GalaxyNavigator: React.FC<GalaxyNavigatorProps> = ({
           </div>
 
           {/* ===================================================================== */}
-          {/* 2. COMMUNITY PLANET NODES (Distributed by Deterministic Coordinates) */}
+          {/* 2. COMMUNITY PLANET NODES (Memoized & Distributed by Canonical Coords) */}
           {/* ===================================================================== */}
-          {filteredPlanets.map((planet, index) => {
-            const posX = planet.coordX ?? 0;
-            const posY = planet.coordY ?? 0;
-            if (posX === 0 && posY === 0 && planet.id !== 'akinoya-core') {
-              return null;
-            }
-
-            const isAmlemi = isFoundingPioneerPlanet(planet);
-            const isVipPioneer = isVipPioneerPlanet(planet);
-            const isPioneer = isPioneerPlanet(planet);
-            const isHovered = hoveredPlanet?.id === planet.id;
-            const isSelected = selectedPlanet?.id === planet.id;
-            const photoCards = getPlanetPhotoCards(planet);
-            const thumbnail = photoCards[0]?.url || planet.renders?.hero || '';
-            const rankNumber = index + 1;
-            const planetEditionNumber =
-              planet.id === 'planet-amlemi-genesis-01' || planet.planetName?.toLowerCase() === 'ämlemi'
-                ? 1
-                : planet.id === 'planet-felix-test-01' || planet.planetName?.toLowerCase() === 'felix'
-                ? 2
-                : (planets.findIndex((p) => p.id === planet.id) >= 0 ? planets.findIndex((p) => p.id === planet.id) + 1 : rankNumber);
-
-            return (
-              <div
-                key={planet.id}
-                ref={(el) => {
-                  if (el) planetNodeRefs.current.set(planet.id, el);
-                  else planetNodeRefs.current.delete(planet.id);
-                }}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handlePlanetClick(planet);
-                }}
-                onPointerEnter={() => {
-                  soundManager.playTone(600, 0.025);
-                  setHoveredPlanet(planet);
-                  prewarmWorldDossierMedia(planet, { includeStage: true, includeAdjacent: true });
-                }}
-                onPointerLeave={() => setHoveredPlanet(null)}
-                className="absolute cursor-pointer group z-10 flex items-center justify-center select-none touch-manipulation rounded-full"
-                style={{
-                  left: 0,
-                  top: 0,
-                  width: 48,
-                  height: 48,
-                  borderRadius: '50%',
-                  WebkitBorderRadius: '50%',
-                  transform: `translate3d(${posX}px, ${posY}px, 0) translate(-50%, -50%)`,
-                  transition: isMorphing
-                    ? 'transform 650ms cubic-bezier(0.16, 1, 0.3, 1)'
-                    : 'none',
-                  willChange: isMorphing ? 'transform' : 'auto',
-                  backfaceVisibility: 'hidden',
-                }}
-              >
-                {/* Pioneer Status Floating Marker Above Orb */}
-                {isPioneer && (
-                  <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-3 pointer-events-none whitespace-nowrap">
-                    {isAmlemi ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 text-black font-mono font-extrabold text-[8.5px] tracking-widest uppercase shadow-[0_0_16px_rgba(251,191,36,0.65)]">
-                        <span>👑 FOUNDING PIONEER · #01</span>
-                      </span>
-                    ) : isVipPioneer ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 text-black font-mono font-extrabold text-[8.5px] tracking-widest uppercase shadow-[0_0_14px_rgba(245,158,11,0.6)]">
-                        <span>👑 VIP PIONEER</span>
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-950/90 border border-amber-400/60 text-amber-300 font-mono font-extrabold text-[8px] tracking-widest uppercase shadow-[0_0_12px_rgba(245,158,11,0.35)]">
-                        <span>⚡ PIONEER</span>
-                      </span>
-                    )}
-                  </div>
-                )}
-
-                {/* 1. Radiant Pulsing Golden Halo (Ämlemi Master Anchor or Selected Planet) */}
-                {(isAmlemi || isSelected) && (
-                  <div
-                    className="absolute -inset-4 rounded-full bg-gradient-to-tr from-amber-500/30 via-yellow-400/20 to-transparent blur-md animate-pulse pointer-events-none"
-                    style={{ borderRadius: '50%' }}
-                  />
-                )}
-
-                {/* 2. Outer Counter-Clockwise Orbit Ring (Exclusively for #01 Founding Pioneer Ämlemi) */}
-                {isAmlemi && (
-                  <div
-                    className="absolute -inset-3.5 rounded-full border border-dashed border-amber-400/40 animate-spin-reverse pointer-events-none"
-                    style={{
-                      animationDuration: '28s',
-                      borderRadius: '50%',
-                      WebkitBorderRadius: '50%',
-                      willChange: 'transform',
-                    }}
-                  />
-                )}
-
-                {/* 3. Single Orbit Ring Standard: Concentric Rotating Dashed Orbit Ring */}
-                {/* For all newly generated / community planet nodes: Exactly ONE single rotating dashed orbit ring (Minimalist & Uncluttered) */}
-                <div
-                  className={`absolute ${
-                    isAmlemi ? '-inset-1.5' : '-inset-2.5'
-                  } rounded-full border border-dashed pointer-events-none animate-spin ${
-                    isAmlemi
-                      ? 'border-amber-300/90 shadow-[0_0_14px_rgba(251,191,36,0.5)]'
-                      : isSelected
-                      ? 'border-amber-300/95 shadow-[0_0_14px_rgba(251,191,36,0.6)]'
-                      : isHovered
-                      ? 'border-amber-300/85 shadow-[0_0_10px_rgba(245,158,11,0.4)]'
-                      : 'border-amber-400/60'
-                  }`}
-                  style={{
-                    animationDuration: isAmlemi ? '18s' : '24s',
-                    borderRadius: '50%',
-                    WebkitBorderRadius: '50%',
-                    willChange: 'transform',
-                  }}
-                >
-                  {/* Cardinal Satellite Pip (Exclusively for #01 Founding Pioneer Ämlemi) */}
-                  {isAmlemi && (
-                    <span
-                      className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-amber-300 shadow-[0_0_8px_#fbbf24]"
-                      style={{ borderRadius: '50%' }}
-                    />
-                  )}
-                </div>
-
-                {/* Celestial Planet Orb with Glowing Solid Gold Primary Border */}
-                <div
-                  className={`relative w-12 h-12 aspect-square rounded-full overflow-hidden border-2 border-amber-400 transition-all duration-300 bg-[#070c18] flex items-center justify-center shrink-0 ${
-                    isAmlemi
-                      ? 'shadow-[0_0_28px_rgba(245,158,11,0.8)] group-hover:scale-120'
-                      : isSelected
-                      ? 'scale-120 shadow-[0_0_26px_rgba(245,158,11,0.75)]'
-                      : isHovered
-                      ? 'scale-115 shadow-[0_0_22px_rgba(245,158,11,0.65)]'
-                      : 'shadow-[0_0_18px_rgba(245,158,11,0.45)] group-hover:scale-110'
-                  }`}
-                  style={{
-                    borderRadius: '50%',
-                    WebkitBorderRadius: '50%',
-                    overflow: 'hidden',
-                    WebkitMaskImage: '-webkit-radial-gradient(white, black)',
-                  }}
-                >
-                  {thumbnail ? (
-                    <WorldResponsiveImage
-                      src={thumbnail}
-                      alt={planet.planetName}
-                      variant="orb"
-                      priority={isPioneer}
-                      className="w-full h-full object-cover group-hover:rotate-6 transition-transform duration-700 pointer-events-none select-none"
-                      style={{
-                        borderRadius: '50%',
-                        WebkitBorderRadius: '50%',
-                      }}
-                      draggable={false}
-                    />
-                  ) : (
-                    <div
-                      className="w-full h-full bg-gradient-to-br from-amber-950 via-slate-900 to-black flex items-center justify-center"
-                      style={{ borderRadius: '50%' }}
-                    >
-                      <Sparkles className="w-4 h-4 text-amber-300 animate-pulse" />
-                    </div>
-                  )}
-
-                  {/* Gradient atmospheric shell */}
-                  <div
-                    className="absolute inset-0 bg-gradient-to-tr from-black/40 via-transparent to-white/20 pointer-events-none"
-                    style={{ borderRadius: '50%' }}
-                  />
-                </div>
-
-                {/* Planet Label: Positioned cleanly below orb without shifting orb center */}
-                <div className="absolute top-full left-1/2 -translate-x-1/2 mt-3 flex flex-col items-center pointer-events-none whitespace-nowrap">
-                  <span className="text-xs font-display font-bold text-white tracking-wide group-hover:text-amber-300 transition-colors drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
-                    {planet.planetName}
-                  </span>
-
-                  <span className="text-[9.5px] font-mono text-white/60 tracking-wider">
-                    {formatAuthorName(planet.authorName || planet.authorUsername)}
-                  </span>
-
-                  <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#060c18]/90 border border-amber-400/45 shadow-[0_0_12px_rgba(251,191,36,0.28)]">
-                    <span className="text-[9px] font-mono font-black text-cyan-300 drop-shadow-[0_0_6px_rgba(34,211,238,0.7)]">
-                      #{planetEditionNumber}
-                    </span>
-                    <span className="text-white/25 text-[8px]">·</span>
-                    <span className="text-[9px] font-mono font-extrabold text-amber-300 drop-shadow-[0_0_6px_rgba(251,191,36,0.8)]">
-                      ★ {planet.votesCount}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+          {filteredPlanets.map((planet) => (
+            <GalaxyPlanetNode
+              key={planet.id}
+              planet={planet}
+              editionNumber={editionRankById.get(planet.id) ?? 6}
+              isHovered={hoveredPlanet?.id === planet.id}
+              isSelected={selectedPlanet?.id === planet.id}
+              isMorphing={isMorphing}
+              registerNodeRef={registerNodeRef}
+              onSelect={handlePlanetClick}
+              onHoverChange={setHoveredPlanet}
+            />
+          ))}
         </div>
       </div>
 

@@ -16,7 +16,30 @@ export interface PlanetSubmissionRenders {
   '02_flora'?: string;
   '03_fauna'?: string;
   '04_atmo'?: string;
+  '04_atmosphere'?: string;
   '05_lore'?: string;
+}
+
+export interface WorldStoryCardSpec {
+  aspectRatio: '9:16';
+  resolution: '1080x1920';
+  editionNumber: number;
+  verificationCode: string;
+  badgeLabel: string;
+  shareUrl: string;
+  slotLabels: [string, string, string, string, string];
+  ready: boolean;
+}
+
+export interface WorldTrailerTemplateSpec {
+  aspectRatio: '9:16';
+  resolution: '1080x1920';
+  durationMs: number;
+  brandedOverlay: true;
+  editionNumber: number;
+  verificationCode: string;
+  badgeLabel: string;
+  ready: boolean;
 }
 
 export interface WizardAnswers {
@@ -87,7 +110,15 @@ export interface PlanetSubmission {
   pioneer_badge?: string;
   /** Set by an admin after manual review to publish the world on the public Galaxy Navigator. */
   adminApproved?: boolean;
-  status: 'SUBMITTED' | 'PUBLISHED' | 'FINALIST' | 'QUEUED';
+  isActivated?: boolean;
+  generationStatus?: string;
+  /** Deterministic sequential world edition number (#1..#5 Pioneers, #6+ registered worlds). */
+  editionNumber?: number;
+  /** Canonical 9:16 Story Verification Card specification applied uniformly to every world. */
+  storyCard?: WorldStoryCardSpec;
+  /** Canonical 9:16 Branded Trailer Template specification applied uniformly to every world. */
+  trailerTemplate?: WorldTrailerTemplateSpec;
+  status: 'SUBMITTED' | 'PUBLISHED' | 'FINALIST' | 'QUEUED' | 'LIVE_GALAXY';
   createdAt: string;
   votingDeadline: string; // 'June 30, 2027'
 }

@@ -82,6 +82,7 @@ import {
   findExistingSubmissionByAccount,
   resetUserWorldByEmail,
   getAllSubmissionRecords,
+  getSubmissionRecordByIdOrAccount,
   deployMondayBatchRecords,
   resetTestAccountData,
   getUserWorldCreationSlots,
@@ -1572,13 +1573,15 @@ apiRouter.post(['/dossier/submission', '/submission'], async (req: Request, res:
     }
 
     // Exclusive Centrale Master Sheet Sync (01_Wereldregistraties + 05_Alle_Contacten_Master)
-    const sheetSync = await upsertWorldRegistrationToMasterSheet(sub).catch((sheetErr) => {
+    const canonicalSub = result.submission || sub;
+    const sheetSync = await upsertWorldRegistrationToMasterSheet(canonicalSub).catch((sheetErr) => {
       console.warn('[API Dossier] Master Sheet sync warning:', sheetErr);
       return { success: false, error: sheetErr?.message };
     });
 
     res.status(result.success ? 200 : 400).json({
       ...result,
+      submission: canonicalSub,
       sheetSync,
       message: PRELAUNCH_MESSAGE,
     });
@@ -2010,6 +2013,139 @@ apiRouter.get(['/dossier/submissions', '/submissions'], async (_req: Request, re
     res.status(200).json({ success: true, submissions });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err?.message || 'Failed to fetch submissions' });
+  }
+});
+
+// Single-world / account-bound canonical retrieval for cross-device My Assets & direct links
+apiRouter.get(['/dossier/mine', '/dossier/submission/:id'], async (req: Request, res: Response): Promise<void> => {
+  try {
+    const id = String(req.params?.id || req.query?.id || '').trim();
+    const userId = String(req.query?.userId || req.query?.user_id || '').trim();
+    const email = String(req.query?.email || '').trim().toLowerCase();
+    const submission = getSubmissionRecordByIdOrAccount({ id, userId, email });
+    if (!submission) {
+      res.status(404).json({ success: false, submission: null, error: 'World dossier not found.' });
+      return;
+    }
+    res.status(200).json({ success: true, submission });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err?.message || 'Failed to resolve world dossier' });
+  }
+});
+
+// ─── Allowlisted Same-Origin Media Download & CORS Proxy (/api/media/proxy) ──
+// Strictly restricted to trusted HTTPS media CDNs so Canvas Story Card exports,
+// 4K Watermark exports, and direct MP4/image social downloads NEVER suffer CORS tainting
+// or raw-tab navigation failures. Never permits private IPs or non-allowlisted origins.
+const ALLOWED_MEDIA_PROXY_HOSTS: ReadonlyArray<RegExp> = [
+  /(^|\.)fal\.media$/i,
+  /(^|\.)supabase\.co$/i,
+  /(^|\.)sillowmill\.com$/i,
+  /(^|\.)vercel-storage\.com$/i,
+];
+const MAX_MEDIA_PROXY_BYTES = 60 * 1024 * 1024; // 60 MB ceiling
+
+function isAllowedMediaProxyUrl(raw: string): URL | null {
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'https:') return null;
+    if (parsed.username || parsed.password) return null;
+    const host = parsed.hostname.toLowerCase();
+    if (!ALLOWED_MEDIA_PROXY_HOSTS.some((re) => re.test(host))) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+apiRouter.get('/media/proxy', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const rawUrl = String(req.query?.url || '').trim();
+    const parsed = isAllowedMediaProxyUrl(rawUrl);
+    if (!parsed) {
+      res.status(400).json({
+        success: false,
+        error: 'Invalid or non-allowlisted media URL.',
+      });
+      return;
+    }
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    let upstream: globalThis.Response;
+    try {
+      upstream = await fetch(parsed.toString(), {
+        method: 'GET',
+        redirect: 'follow',
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timeout);
+    }
+
+    // Re-validate final URL after any CDN redirect to prevent open-redirect bypass
+    if (upstream.url && !isAllowedMediaProxyUrl(upstream.url)) {
+      res.status(403).json({ success: false, error: 'Redirected to disallowed media host.' });
+      return;
+    }
+
+    if (!upstream.ok) {
+      res.status(upstream.status).json({
+        success: false,
+        error: `Upstream media fetch failed (${upstream.status})`,
+      });
+      return;
+    }
+
+    const contentType = String(upstream.headers.get('content-type') || 'application/octet-stream');
+    if (
+      !contentType.startsWith('image/') &&
+      !contentType.startsWith('video/') &&
+      !contentType.startsWith('audio/') &&
+      !contentType.includes('octet-stream')
+    ) {
+      res.status(415).json({ success: false, error: 'Unsupported media content-type.' });
+      return;
+    }
+
+    const contentLength = Number(upstream.headers.get('content-length') || '0');
+    if (contentLength > MAX_MEDIA_PROXY_BYTES) {
+      res.status(413).json({ success: false, error: 'Media asset exceeds download proxy limit.' });
+      return;
+    }
+
+    const arrayBuf = await upstream.arrayBuffer();
+    if (arrayBuf.byteLength === 0 || arrayBuf.byteLength > MAX_MEDIA_PROXY_BYTES) {
+      res.status(arrayBuf.byteLength === 0 ? 502 : 413).json({
+        success: false,
+        error: arrayBuf.byteLength === 0 ? 'Empty media payload.' : 'Media asset exceeds download proxy limit.',
+      });
+      return;
+    }
+
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Content-Length', String(arrayBuf.byteLength));
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+
+    const wantsDownload = String(req.query?.download || '') === '1';
+    if (wantsDownload) {
+      const rawFilename = String(req.query?.filename || 'sillowmill-asset').trim();
+      const safeFilename = rawFilename
+        .replace(/[^a-zA-Z0-9._-]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 120) || 'sillowmill-asset';
+      res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}"`);
+    }
+
+    res.status(200).send(Buffer.from(arrayBuf));
+  } catch (err: any) {
+    const isAbort = err?.name === 'AbortError';
+    res.status(isAbort ? 504 : 502).json({
+      success: false,
+      error: isAbort ? 'Media download proxy timed out.' : err?.message || 'Media proxy failed.',
+    });
   }
 });
 

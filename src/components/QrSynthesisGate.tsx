@@ -761,13 +761,17 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
         return;
       }
 
+      const canonicalDossier: PlanetSubmission =
+        claimJson?.submission && claimJson.submission.id ? claimJson.submission : newDossier;
+
       if (!isPreviewMode) {
-        await savePlanetSubmission(newDossier);
+        // Authoritative backend save + Master Sheet write already succeeded inside /api/qr-synthesis-gate/claim
+        await savePlanetSubmission(canonicalDossier, { skipServerSave: true });
         try {
           await updateProfile({
-            claimed_sector: formattedName,
+            claimed_sector: canonicalDossier.planetName || formattedName,
             has_submitted_contest: true,
-            contest_submission_id: newDossier.id,
+            contest_submission_id: canonicalDossier.id,
             planet_claimed: true,
           });
         } catch {}
@@ -778,9 +782,9 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
                 planet_claimed: true,
                 can_create_planet: false,
                 existing_planet: {
-                  id: newDossier.id,
-                  planetName: formattedName,
-                  createdAt: newDossier.createdAt,
+                  id: canonicalDossier.id,
+                  planetName: canonicalDossier.planetName || formattedName,
+                  createdAt: canonicalDossier.createdAt,
                   status: 'SUBMITTED',
                 },
               }
@@ -793,7 +797,7 @@ export const QrSynthesisGate: React.FC<{ onNavigateHome?: () => void }> = ({ onN
         sessionStorage.removeItem('akinoya_worldbuild_handover');
       } catch {}
 
-      setMintedDossier(newDossier);
+      setMintedDossier(canonicalDossier);
       setShowGeneratedSoonPopup(true);
       soundManager.playUnlockChime();
     } catch (err: any) {

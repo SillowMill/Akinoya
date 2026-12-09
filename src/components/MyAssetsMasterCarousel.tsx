@@ -53,6 +53,7 @@ import {
   downloadOrShareFileBlob,
   useDynamicWorldVideo,
   LiveStoryTrailerViewport,
+  StoryCard9x16View,
   isMobileOrTabletDevice,
   getCacheBustedUrl,
   triggerDirectDownload,
@@ -60,6 +61,8 @@ import {
   prewarmTrailerFastStartBlob,
 } from './WorldStoryVerificationBadge';
 import { watermarkAndSavePhoto, renderWatermarkedPhotoBlob } from '../utils/watermarkPhoto';
+import { hasOwnWorldRenders, hasOwnWorldVideo } from '../utils/worldCanonical';
+import { sanitizeDownloadFilename } from '../utils/mediaDownload';
 
 export type MasterAssetSlideId = 'archive_4k' | 'story_card' | 'video_trailer';
 
@@ -163,178 +166,6 @@ export async function renderWatermarkedImageBlob(
   });
 }
 
-/**
- * 9:16 Official Story Verification Card view component.
- * Rendered identically on both the main carousel slide and inside the fullscreen viewer modal.
- */
-const StoryCard9x16View: React.FC<{
-  dossier: PlanetSubmission;
-  meta: ReturnType<typeof deriveWorldVerificationMeta>;
-  photoCards: ReturnType<typeof getPlanetPhotoCards>;
-  onTapToFullscreen?: () => void;
-  showFullscreenHint?: boolean;
-}> = ({ dossier, meta, photoCards, onTapToFullscreen, showFullscreenHint = false }) => {
-  const heroPhoto = photoCards[0];
-  const subPhotos = photoCards.slice(1, 5);
-
-  return (
-    <div
-      onClick={onTapToFullscreen}
-      className={`relative w-full max-w-[340px] sm:max-w-[375px] aspect-[9/16] rounded-[26px] p-3.5 sm:p-4 bg-gradient-to-b from-[#040915] via-[#060d1f] to-[#02050b] border-2 border-amber-400/60 shadow-[0_25px_70px_rgba(0,0,0,0.9),0_0_35px_rgba(245,158,11,0.22)] flex flex-col justify-between overflow-hidden select-none ${
-        onTapToFullscreen
-          ? 'cursor-pointer group active:scale-[0.99] transition-all hover:border-amber-300 hover:shadow-[0_25px_80px_rgba(245,158,11,0.35)]'
-          : ''
-      }`}
-    >
-      {/* Inner Cyan Hairline Frame */}
-      <div className="absolute inset-2 rounded-[20px] border border-cyan-400/25 pointer-events-none z-20" />
-      <div className="absolute -top-12 -right-12 w-36 h-36 bg-amber-400/15 rounded-full blur-2xl pointer-events-none" />
-      <div className="absolute -bottom-12 -left-12 w-36 h-36 bg-cyan-400/15 rounded-full blur-2xl pointer-events-none" />
-
-      {/* 1. TOP-LEVEL BRANDING HEADER */}
-      <div className="relative z-10 flex items-center justify-between gap-2 pb-2 border-b border-white/15">
-        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white/[0.06] border border-white/20 p-1.5 flex items-center justify-center shrink-0 shadow-[0_0_16px_rgba(255,255,255,0.16)]">
-            <img
-              src={sillowMillLogoUrl}
-              alt="Sillow Mill Official Logo"
-              className="w-full h-full object-contain drop-shadow-[0_0_8px_rgba(255,255,255,0.55)]"
-            />
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="text-xs sm:text-[13px] font-display font-black tracking-[0.16em] text-white uppercase leading-none truncate drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
-              SILLOW MILL
-            </div>
-            <div className="text-[7.5px] sm:text-[8px] font-mono font-extrabold text-white/90 tracking-[0.13em] uppercase mt-1 truncate">
-              CELOMILLE · ÄKINOYA UNIVERSE
-            </div>
-          </div>
-        </div>
-
-        <div className="shrink-0 min-w-[50px] sm:min-w-[58px] px-2.5 py-1 rounded-xl bg-gradient-to-br from-amber-500/30 via-yellow-500/20 to-cyan-500/20 border border-amber-300/75 flex flex-col items-center justify-center text-center shadow-[0_0_15px_rgba(251,191,36,0.35)]">
-          <span className="block text-[6.5px] font-mono font-bold uppercase tracking-widest text-amber-200/90">
-            EDITION
-          </span>
-          <span className="block text-xs sm:text-sm font-display font-black bg-gradient-to-b from-amber-100 via-amber-300 to-amber-500 bg-clip-text text-transparent leading-tight">
-            #{meta.worldNumber}
-          </span>
-        </div>
-      </div>
-
-      {/* 2. PLANET TITLE, HOLDER INFO & SECTOR SPECIFICATIONS */}
-      <div className="relative z-10 pt-1.5 pb-1.5 border-b border-cyan-400/20">
-        <div className="inline-flex items-center gap-1 text-[8px] sm:text-[8.5px] font-mono font-extrabold text-amber-300 uppercase tracking-wider">
-          <Sparkles className="w-2.5 h-2.5 text-amber-300 shrink-0" />
-          <span className="truncate">
-            {meta.isAmlemi
-              ? 'FOUNDING PIONEER · GENESIS BENCHMARK'
-              : meta.isVipPioneer
-              ? 'VIP PIONEER · 2027 ARCHIVE'
-              : meta.isPioneer
-              ? 'PIONEER 2027 · PRE-RELEASE'
-              : 'VERIFIED PLANETARY ARCHIVE'}
-          </span>
-        </div>
-        <h4 className="text-base sm:text-lg font-display font-black text-white tracking-wide uppercase truncate mt-0.5 drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)]">
-          {dossier.planetName}
-        </h4>
-        <div className="text-[8.5px] sm:text-[9px] font-mono text-white/85 truncate mt-0.5">
-          HOLDER: <strong className="text-white font-bold">{formatTitleCaseUserName(dossier.authorName)}</strong> ·{' '}
-          <span className="text-cyan-300 font-bold">{dossier.sectorId || 'SECTOR AKN-01'}</span>
-        </div>
-      </div>
-
-      {/* 3. 5-Photo Vertical Collage */}
-      <div className="relative z-10 flex-1 my-1.5 flex flex-col gap-1.5 min-h-0">
-        <div className="relative flex-[1.3] min-h-0 rounded-xl overflow-hidden border border-amber-400/55 bg-slate-950 shadow-md">
-          {heroPhoto?.url && (
-            <img
-              src={heroPhoto.url}
-              alt={heroPhoto.title}
-              className="w-full h-full object-cover"
-              loading="lazy"
-            />
-          )}
-          <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/15 to-transparent pointer-events-none" />
-          <div className="absolute top-1.5 left-2 px-1.5 py-0.5 rounded bg-black/75 border border-amber-400/40 text-[7px] font-mono font-bold text-amber-300 uppercase tracking-wider">
-            01_MAIN · ORBITAL HORIZON
-          </div>
-          <div className="absolute bottom-1.5 left-2 right-2 flex items-center justify-between gap-1">
-            <span className="text-[9.5px] font-sans font-bold text-white truncate">
-              {heroPhoto?.title || 'Orbital Horizon'}
-            </span>
-            <span className="text-[7px] font-mono text-emerald-300 bg-emerald-950/80 border border-emerald-400/40 px-1.5 py-0.2 rounded">
-              4K VERIFIED
-            </span>
-          </div>
-        </div>
-
-        <div className="flex-[1.5] grid grid-cols-2 grid-rows-2 gap-1.5 min-h-0">
-          {subPhotos.map((photo, idx) => {
-            const slotTags = ['02 · FLORA', '03 · FAUNA', '04 · CANOPY', '05 · LORE'];
-            return (
-              <div
-                key={photo.id || idx}
-                className="relative rounded-lg overflow-hidden border border-cyan-400/35 bg-slate-950 min-h-0"
-              >
-                {photo.url && (
-                  <img
-                    src={photo.url}
-                    alt={photo.title}
-                    className="w-full h-full object-cover"
-                    loading="lazy"
-                  />
-                )}
-                <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/15 to-transparent pointer-events-none" />
-                <div className="absolute bottom-1 left-1.5 right-1.5">
-                  <span className="block text-[6.5px] font-mono font-bold text-cyan-300 uppercase tracking-wider truncate">
-                    {slotTags[idx]}
-                  </span>
-                  <span className="block text-[8px] font-sans font-semibold text-white truncate">
-                    {photo.title}
-                  </span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* 4. Streamlined Minimalist Footer */}
-      <div className="relative z-10 p-2 rounded-xl bg-[#071022]/90 border border-amber-400/35 space-y-1.5">
-        <p className="text-[8px] sm:text-[8.5px] font-sans italic text-amber-100/95 line-clamp-1 leading-snug">
-          &ldquo;
-          {dossier.futurePromise ||
-            dossier.generatedLore ||
-            'Synthesized planetary archive bound to the Sillow Mill universe.'}
-          &rdquo;
-        </p>
-
-        <div className="px-2 py-1 rounded-lg bg-[#040914]/95 border border-cyan-400/35 flex items-center justify-between gap-1.5 text-[7.5px] font-mono">
-          <span className="text-cyan-300 font-bold truncate">
-            CODE: {meta.verificationCode}
-          </span>
-          <span className="text-emerald-400 font-bold shrink-0">● AUTHENTICATED</span>
-        </div>
-
-        <div className="flex items-center justify-between gap-2 pt-0.5">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <img
-              src={sillowMillLogoUrl}
-              alt="Sillow Mill Logo"
-              className="w-5 h-5 object-contain shrink-0 drop-shadow-[0_0_6px_rgba(255,255,255,0.5)]"
-            />
-            <span className="text-[7.5px] font-display font-black tracking-[0.12em] text-white uppercase truncate">
-              SILLOW MILL
-            </span>
-          </div>
-          <span className="text-[7px] font-mono text-white/60 shrink-0">sillowmill.com</span>
-        </div>
-      </div>
-    </div>
-  );
-};
-
 export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = React.memo(({
   dossier,
   editionRank,
@@ -349,6 +180,8 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
   const [isExportingTrailer, setIsExportingTrailer] = useState<boolean>(false);
   const [isCopiedCode, setIsCopiedCode] = useState<boolean>(false);
   const [isDownloadingPhoto, setIsDownloadingPhoto] = useState<boolean>(false);
+  const [isDownloadingAllPhotos, setIsDownloadingAllPhotos] = useState<boolean>(false);
+  const [savedNotice, setSavedNotice] = useState<'photo' | 'all_photos' | 'story' | 'trailer' | 'trailer_link' | null>(null);
   const [fullscreenPhoto, setFullscreenPhoto] = useState<{ url: string; title: string; category: string } | null>(null);
   const [isFullscreenModalOpen, setIsFullscreenModalOpen] = useState<boolean>(false);
   const [fullscreenSlide, setFullscreenSlide] = useState<MasterAssetSlideId>('video_trailer');
@@ -380,46 +213,14 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
 
   // Authoritative check: does this specific planet have its OWN actually generated video (never a fallback/other planet's MP4)?
   const hasOwnGeneratedWorldVideo = useMemo(() => {
-    if (isLive) return true;
-    const rawUrl = String(
-      dossier?.videoUrl ||
-        dossier?.renders?.videoUrl ||
-        dossier?.renders?.video_url ||
-        dynamicVideo.videoUrl ||
-        ''
-    ).trim();
-    if (!rawUrl) return false;
-    const lower = rawUrl.toLowerCase();
-    // Strictly block any static Pioneer / foreign planet fallback video (e.g. Ämlemi, Felix, etc.)
-    if (
-      lower.includes('amlemi_trailer') ||
-      lower.includes('felix_trailer') ||
-      lower.includes('ankrau_trailer') ||
-      lower.includes('florium_trailer') ||
-      lower.includes('sepplon_trailer') ||
-      lower.startsWith('/assets/videos/')
-    ) {
-      return false;
-    }
-    return true;
+    if (isLive && hasOwnWorldVideo(dossier, dynamicVideo.videoUrl)) return true;
+    return hasOwnWorldVideo(dossier, dynamicVideo.videoUrl);
   }, [isLive, dossier, dynamicVideo.videoUrl]);
 
   // Authoritative check: does this specific planet have its OWN generated 4K renders (or is an official live Pioneer world)?
   const hasOwnGeneratedRenders = useMemo(() => {
-    if (isLive) return true;
-    const genStatus = String(
-      (dossier as any)?.generationStatus || (dossier as any)?.generatie_status || ''
-    )
-      .trim()
-      .toLowerCase();
-    const heroUrl = String(dossier?.renders?.hero || dossier?.renders?.['01_main'] || '').trim();
-    if (!heroUrl) return false;
-    const lower = heroUrl.toLowerCase();
-    if (lower.includes('pioneer_worlds') || lower.includes('amlemi_01') || lower.includes('felix_01')) {
-      return false;
-    }
-    if (genStatus === 'klaar') return true;
-    return /^https?:\/\//i.test(heroUrl);
+    if (isLive && hasOwnWorldRenders(dossier)) return true;
+    return hasOwnWorldRenders(dossier);
   }, [isLive, dossier]);
 
   // Unified unlock gate: automatically unlocks all 3 slides & download/share actions once real generated assets exist
@@ -566,13 +367,20 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
     setIsMobileDevice(isMobileOrTabletDevice());
   }, []);
 
+  const flashSavedNotice = (key: 'photo' | 'all_photos' | 'story' | 'trailer' | 'trailer_link') => {
+    setSavedNotice(key);
+    window.setTimeout(() => {
+      setSavedNotice((prev) => (prev === key ? null : prev));
+    }, 2400);
+  };
+
   // Save High-Resolution 4K Picture with Sillow Mill Trademark Watermark to Photos (strictly locked until generated)
   const handleDownload4kPhoto = async () => {
     if (!hasOwnGeneratedRenders || !activePhoto?.url) return;
     soundManager.playTone(740, 0.06);
     setIsDownloadingPhoto(true);
-    const safePlanet = (dossier.planetName || 'akinoya-world').toLowerCase().replace(/[^a-z0-9-_]/g, '-');
-    const safeStage = activePhoto.category.toLowerCase().replace(/[^a-z0-9-_]/g, '-');
+    const safePlanet = sanitizeDownloadFilename(dossier.planetName || 'akinoya-world', 'akinoya-world');
+    const safeStage = sanitizeDownloadFilename(activePhoto.category, `slot-0${activePhotoIdx + 1}`);
     const filename = `sillowmill-${safePlanet}-4k-${safeStage}.jpg`;
     const shareTitle = `${dossier.planetName || 'Ämlemi'} — 4K Master Picture`;
     const shareText = `Verified Genesis World: ${activePhoto.title}`;
@@ -586,8 +394,46 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
         slotIndex: activePhotoIdx,
         dossier,
       });
+      flashSavedNotice('photo');
     } finally {
       setIsDownloadingPhoto(false);
+    }
+  };
+
+  // Download all 5 social-ready 4K world renders in smooth sequence
+  const handleDownloadAll5Photos = async () => {
+    if (!hasOwnGeneratedRenders || isDownloadingAllPhotos) return;
+    const available = photoCards.slice(0, 5).filter((c) => Boolean(c?.url));
+    if (available.length === 0) return;
+    soundManager.playTone(780, 0.07);
+    setIsDownloadingAllPhotos(true);
+    const safePlanet = sanitizeDownloadFilename(dossier.planetName || 'akinoya-world', 'akinoya-world');
+    try {
+      for (let i = 0; i < available.length; i++) {
+        const card = available[i];
+        const safeStage = sanitizeDownloadFilename(card.category, `slot-0${i + 1}`);
+        const filename = `sillowmill-${safePlanet}-0${i + 1}-${safeStage}.jpg`;
+        await watermarkAndSavePhoto(
+          card.url,
+          filename,
+          `${dossier.planetName} — ${card.title}`,
+          `Verified 4K Planetary Archive (${i + 1}/5)`,
+          {
+            planetName: dossier.planetName,
+            photoTitle: card.title,
+            category: card.category,
+            worldNumber: meta.worldNumber,
+            slotIndex: i,
+            dossier,
+          }
+        );
+        if (i < available.length - 1) {
+          await new Promise((r) => window.setTimeout(r, 220));
+        }
+      }
+      flashSavedNotice('all_photos');
+    } finally {
+      setIsDownloadingAllPhotos(false);
     }
   };
 
@@ -599,11 +445,12 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
     try {
       const blob = await renderWorldStoryBadgeBlob(dossier, editionRank);
       if (!blob) return;
-      const safeName = (dossier.planetName || 'akinoya-world').toLowerCase().replace(/[^a-z0-9-_]/g, '-');
+      const safeName = sanitizeDownloadFilename(dossier.planetName || 'akinoya-world', 'akinoya-world');
       const filename = `sillowmill-${safeName}-story-badge-9x16.png`;
       const shareTitle = `${dossier.planetName || 'Ämlemi'} — 9:16 Story Card`;
       const shareText = `Verified Genesis World: ${dossier.planetName || 'Ämlemi'}`;
       await downloadOrShareFileBlob(blob, filename, 'image/png', shareTitle, shareText);
+      flashSavedNotice('story');
     } finally {
       setIsExportingBadge(false);
     }
@@ -617,7 +464,7 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
     try {
       const blob = await renderWorldStoryBadgeBlob(dossier, editionRank);
       if (!blob) return;
-      const safeName = (dossier.planetName || 'akinoya-world').toLowerCase().replace(/[^a-z0-9-_]/g, '-');
+      const safeName = sanitizeDownloadFilename(dossier.planetName || 'akinoya-world', 'akinoya-world');
       const file = new File([blob], `sillowmill-${safeName}-story-9x16.png`, { type: 'image/png' });
 
       if (typeof navigator !== 'undefined' && navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -627,21 +474,43 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
           url: meta.shareUrl,
           files: [file],
         });
+        flashSavedNotice('story');
         return;
       }
 
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `sillowmill-${safeName}-story-badge-9x16.png`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      await downloadOrShareFileBlob(
+        blob,
+        `sillowmill-${safeName}-story-badge-9x16.png`,
+        'image/png',
+        `${dossier.planetName} — 9:16 Story Card`,
+        `Verified Planetary Dossier #${meta.worldNumber}: ${dossier.planetName}`
+      );
+      flashSavedNotice('story');
     } catch {
       // User cancelled share sheet
     } finally {
       setIsExportingBadge(false);
+    }
+  };
+
+  // Share Trailer Link & Verification Code (native share on mobile, instant clipboard copy on desktop)
+  const handleShareTrailerLink = async () => {
+    if (!isWorldAssetsReady) return;
+    soundManager.playTone(820, 0.06);
+    const shareTitle = `${dossier.planetName} — Sillow Mill 9:16 Planetary Trailer`;
+    const shareText = `Explore ${dossier.planetName} (#${meta.worldNumber} · ${meta.verificationCode}) in the Sillow Mill — Äkinoya Galaxy`;
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        await navigator.share({ title: shareTitle, text: shareText, url: meta.shareUrl });
+        flashSavedNotice('trailer_link');
+        return;
+      }
+      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+        await navigator.clipboard.writeText(`${shareText} — ${meta.shareUrl}`);
+        flashSavedNotice('trailer_link');
+      }
+    } catch {
+      // User dismissed share sheet
     }
   };
 
@@ -659,7 +528,7 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
 
     soundManager.playTone(740, 0.07);
     setIsExportingTrailer(true);
-    const safeName = (dossier.planetName || 'akinoya-world').toLowerCase().replace(/[^a-z0-9-_]/g, '-');
+    const safeName = sanitizeDownloadFilename(dossier.planetName || 'akinoya-world', 'akinoya-world');
 
     const filename = `sillowmill-${safeName}-9x16-trailer.mp4`;
     const shareTitle = `${dossier.planetName || 'Ämlemi'} — Sillow Mill 9:16 Trailer`;
@@ -667,6 +536,7 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
 
     try {
       await downloadOrShareVideoDirect(activeVideoUrl, filename, shareTitle, shareText, dossier, editionRank);
+      flashSavedNotice('trailer');
     } finally {
       setIsExportingTrailer(false);
     }
@@ -986,26 +856,57 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
 
                   <div className="w-full sm:w-auto flex items-center gap-2 sm:gap-2.5 shrink-0 pt-0.5 sm:pt-0">
                     {hasOwnGeneratedRenders ? (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDownload4kPhoto();
-                        }}
-                        disabled={isDownloadingPhoto}
-                        className="w-full sm:w-auto px-3 sm:px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-yellow-300 text-black font-mono text-[11px] sm:text-xs font-extrabold tracking-wide transition-all cursor-pointer flex items-center justify-center gap-1.5 sm:gap-2 shadow-[0_0_20px_rgba(245,158,11,0.35)] shrink-0 min-h-[44px] touch-manipulation whitespace-nowrap"
-                        title="Save watermarked 4K Master Picture directly to device Photos"
-                      >
-                        <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-black shrink-0" />
-                        <span className="sm:hidden">
-                          {isDownloadingPhoto ? 'Saving...' : 'Save Picture'}
-                        </span>
-                        <span className="hidden sm:inline">
-                          {isDownloadingPhoto
-                            ? 'Saving picture to Photos...'
-                            : 'Save 4K Render to Photos'}
-                        </span>
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDownload4kPhoto();
+                          }}
+                          disabled={isDownloadingPhoto || isDownloadingAllPhotos}
+                          className="flex-1 sm:flex-initial px-3 sm:px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-yellow-300 text-black font-mono text-[11px] sm:text-xs font-extrabold tracking-wide transition-all cursor-pointer flex items-center justify-center gap-1.5 sm:gap-2 shadow-[0_0_20px_rgba(245,158,11,0.35)] shrink-0 min-h-[44px] touch-manipulation whitespace-nowrap"
+                          title="Save watermarked 4K Master Picture directly to device Photos"
+                        >
+                          {savedNotice === 'photo' ? (
+                            <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-black shrink-0" />
+                          ) : (
+                            <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-black shrink-0" />
+                          )}
+                          <span className="sm:hidden">
+                            {isDownloadingPhoto ? 'Saving...' : savedNotice === 'photo' ? 'Saved!' : 'Save Picture'}
+                          </span>
+                          <span className="hidden sm:inline">
+                            {isDownloadingPhoto
+                              ? 'Saving picture to Photos...'
+                              : savedNotice === 'photo'
+                              ? 'Saved 4K Render!'
+                              : 'Save 4K Render to Photos'}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDownloadAll5Photos();
+                          }}
+                          disabled={isDownloadingAllPhotos || isDownloadingPhoto}
+                          className="px-3 py-2.5 rounded-xl bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-400/50 text-cyan-200 hover:text-white font-mono text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 shrink-0 min-h-[44px] touch-manipulation whitespace-nowrap"
+                          title="Download all 5 social-ready 4K world renders"
+                        >
+                          {savedNotice === 'all_photos' ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                          ) : (
+                            <Download className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+                          )}
+                          <span>
+                            {isDownloadingAllPhotos
+                              ? 'Saving 5/5...'
+                              : savedNotice === 'all_photos'
+                              ? 'All 5 Saved!'
+                              : 'All 5'}
+                          </span>
+                        </button>
+                      </>
                     ) : (
                       <button
                         type="button"
@@ -1262,10 +1163,16 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                           disabled={isExportingBadge}
                           className="w-full px-5 py-3.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-yellow-300 text-black font-mono text-xs font-extrabold tracking-wide transition-all cursor-pointer flex items-center justify-center gap-2.5 shadow-[0_0_25px_rgba(245,158,11,0.4)] min-h-[46px]"
                         >
-                          <Download className="w-4 h-4 text-black" />
+                          {savedNotice === 'story' ? (
+                            <Check className="w-4 h-4 text-black" />
+                          ) : (
+                            <Download className="w-4 h-4 text-black" />
+                          )}
                           <span>
                             {isExportingBadge
                               ? (isMobileDevice ? 'SAVING STORY CARD TO PHOTOS...' : 'RENDERING HIGH-RES AFFICHE...')
+                              : savedNotice === 'story'
+                              ? 'STORY CARD SAVED!'
                               : (isMobileDevice ? 'SAVE STORY CARD TO PHOTOS' : 'DOWNLOAD 9:16 STORY CARD (PNG)')}
                           </span>
                         </button>
@@ -1510,22 +1417,31 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                           disabled={isExportingTrailer}
                           className="w-full px-5 py-3.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-yellow-300 text-black font-mono text-xs font-extrabold tracking-wide transition-all cursor-pointer flex items-center justify-center gap-2.5 shadow-[0_0_25px_rgba(245,158,11,0.4)] min-h-[46px]"
                         >
-                          <Download className="w-4 h-4 text-black" />
+                          {savedNotice === 'trailer' ? (
+                            <Check className="w-4 h-4 text-black" />
+                          ) : (
+                            <Download className="w-4 h-4 text-black" />
+                          )}
                           <span>
                             {isExportingTrailer
                               ? (isMobileDevice ? 'SAVING TRAILER TO PHOTOS...' : 'CREATING MP4 VIDEO...')
+                              : savedNotice === 'trailer'
+                              ? '9:16 TRAILER SAVED!'
                               : (isMobileDevice ? 'SAVE TRAILER TO PHOTOS' : 'DOWNLOAD 9:16 MP4 TRAILER')}
                           </span>
                         </button>
 
                         <button
                           type="button"
-                          onClick={handleShareStoryBadge}
-                          disabled={isExportingBadge}
+                          onClick={handleShareTrailerLink}
                           className="w-full px-5 py-3.5 rounded-xl bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-400/50 text-cyan-200 hover:text-white font-mono text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2.5 shadow-[0_0_20px_rgba(6,182,212,0.25)] min-h-[46px]"
                         >
-                          <Share2 className="w-4 h-4 text-cyan-300" />
-                          <span>SHARE TRAILER LINK &amp; CODE</span>
+                          {savedNotice === 'trailer_link' ? (
+                            <Check className="w-4 h-4 text-emerald-400" />
+                          ) : (
+                            <Share2 className="w-4 h-4 text-cyan-300" />
+                          )}
+                          <span>{savedNotice === 'trailer_link' ? 'LINK & CODE COPIED!' : 'SHARE TRAILER LINK & CODE'}</span>
                         </button>
                       </>
                     )}
@@ -1560,7 +1476,7 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
         createPortal(
           <div
             style={{ transform: 'translate3d(0,0,0)', willChange: 'transform, opacity', overflowAnchor: 'none' }}
-            className="fixed inset-0 z-[10000] w-screen h-[100dvh] flex flex-col justify-between bg-black/95 backdrop-blur-2xl p-2.5 sm:p-5 select-none overflow-y-auto transform-gpu"
+            className="fixed inset-0 z-[150000] w-screen h-[100dvh] flex flex-col justify-between bg-black/95 backdrop-blur-2xl p-2.5 sm:p-5 select-none overflow-y-auto transform-gpu"
             onClick={() => {
               setIsFullscreenModalOpen(false);
               setFullscreenPhoto(null);

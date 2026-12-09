@@ -61,6 +61,8 @@ import {
   prewarmWorldDossierMedia,
   prewarmDossierStagePhotos,
 } from '../data/pioneerWorldAssets';
+import { sanitizeDownloadFilename } from '../utils/mediaDownload';
+import { isForeignPioneerTrailerUrl } from '../utils/worldCanonical';
 
 export interface PlanetDossierModalProps {
   planet: PlanetSubmission | null;
@@ -95,6 +97,8 @@ export const PlanetDossierModal: React.FC<PlanetDossierModalProps> = React.memo(
   const [activeTab, setActiveTab] = useState<DossierModalTab>('trailer');
   const [isZoomed, setIsZoomed] = useState<boolean>(false);
   const [isDownloading, setIsDownloading] = useState<boolean>(false);
+  const [isDownloadingAllPhotos, setIsDownloadingAllPhotos] = useState<boolean>(false);
+  const [savedToast, setSavedToast] = useState<'trailer' | 'story' | 'photo' | 'all_photos' | null>(null);
   const [isCopiedGalaxyLink, setIsCopiedGalaxyLink] = useState<boolean>(false);
   const [isCopiedCode, setIsCopiedCode] = useState<boolean>(false);
   const [isMobileDevice, setIsMobileDevice] = useState<boolean>(() =>
@@ -180,7 +184,7 @@ export const PlanetDossierModal: React.FC<PlanetDossierModalProps> = React.memo(
   );
 
   const pioneerVideo = getPioneerMasterVideoUrl(activePlanet);
-  const videoUrl =
+  const rawVideoCandidate =
     pioneerVideo ||
     dynamicVideo.videoUrl ||
     activePlanet?.videoUrl ||
@@ -188,6 +192,7 @@ export const PlanetDossierModal: React.FC<PlanetDossierModalProps> = React.memo(
     activePlanet?.renders?.video_url ||
     (activePlanet?.humanAnswers as any)?.video_url ||
     '';
+  const videoUrl = isForeignPioneerTrailerUrl(rawVideoCandidate, activePlanet) ? '' : rawVideoCandidate;
 
   // Prewarm FastStart MP4 trailer blob + responsive dossier photos for 0ms switching & saving
   useEffect(() => {
@@ -223,20 +228,25 @@ export const PlanetDossierModal: React.FC<PlanetDossierModalProps> = React.memo(
     }
   };
 
+  const flashSavedToast = (kind: 'trailer' | 'story' | 'photo' | 'all_photos') => {
+    setSavedToast(kind);
+    window.setTimeout(() => {
+      setSavedToast((prev) => (prev === kind ? null : prev));
+    }, 2400);
+  };
+
   const handleDownloadTrailer = async () => {
     if (!activePlanet) return;
     soundManager.playTone(740, 0.06);
     setIsDownloading(true);
-    const safeName = (activePlanet.planetName || 'akinoya-sector')
-      .toLowerCase()
-      .replace(/[^a-z0-9-_]/g, '-');
+    const safeName = sanitizeDownloadFilename(activePlanet.planetName || 'akinoya-sector', 'akinoya-sector');
     const filename = `sillowmill-${safeName}-9x16-trailer.mp4`;
     const shareTitle = `${activePlanet.planetName || 'Ämlemi'} — Sillow Mill 9:16 Trailer`;
     const shareText = `Verified Planetary Dossier: ${activePlanet.planetName || 'Ämlemi'}`;
 
     try {
-      const activeVideoUrl = videoUrl || '/assets/videos/amlemi_trailer.mp4';
-      await downloadOrShareVideoDirect(activeVideoUrl, filename, shareTitle, shareText, activePlanet || undefined, editionRank);
+      await downloadOrShareVideoDirect(videoUrl, filename, shareTitle, shareText, activePlanet || undefined, editionRank);
+      flashSavedToast('trailer');
     } finally {
       setIsDownloading(false);
     }
@@ -249,13 +259,12 @@ export const PlanetDossierModal: React.FC<PlanetDossierModalProps> = React.memo(
     try {
       const blob = await renderWorldStoryBadgeBlob(activePlanet, editionRank);
       if (!blob) return;
-      const safeName = (activePlanet.planetName || 'akinoya-world')
-        .toLowerCase()
-        .replace(/[^a-z0-9-_]/g, '-');
+      const safeName = sanitizeDownloadFilename(activePlanet.planetName || 'akinoya-world', 'akinoya-world');
       const filename = `sillowmill-${safeName}-story-card-9x16.png`;
       const shareTitle = `${activePlanet.planetName || 'Ämlemi'} — 9:16 Story Card`;
       const shareText = `Verified Planetary Story Card: ${activePlanet.planetName || 'Ämlemi'} (${meta?.verificationCode || ''})`;
       await downloadOrShareFileBlob(blob, filename, 'image/png', shareTitle, shareText);
+      flashSavedToast('story');
     } finally {
       setIsDownloading(false);
     }
@@ -265,8 +274,8 @@ export const PlanetDossierModal: React.FC<PlanetDossierModalProps> = React.memo(
     if (!photo?.url || !activePlanet) return;
     soundManager.playTone(740, 0.06);
     setIsDownloading(true);
-    const safePlanet = (activePlanet.planetName || 'akinoya-world').toLowerCase().replace(/[^a-z0-9-_]/g, '-');
-    const safeTitle = (photo.title || 'photo').toLowerCase().replace(/[^a-z0-9-_]/g, '-');
+    const safePlanet = sanitizeDownloadFilename(activePlanet.planetName || 'akinoya-world', 'akinoya-world');
+    const safeTitle = sanitizeDownloadFilename(photo.title || 'photo', 'photo');
     const filename = `sillowmill-${safePlanet}-${safeTitle}.jpg`;
     const shareTitle = `${activePlanet.planetName || 'Ämlemi'} — ${photo.title}`;
     const shareText = `Verified 4K Genesis World: ${photo.title}`;
@@ -276,11 +285,49 @@ export const PlanetDossierModal: React.FC<PlanetDossierModalProps> = React.memo(
         planetName: activePlanet.planetName,
         photoTitle: photo.title,
         category: photo.category,
+        worldNumber: meta?.worldNumber,
         slotIndex: typeof activeTab === 'number' ? activeTab : 0,
         dossier: activePlanet,
       });
+      flashSavedToast('photo');
     } finally {
       setIsDownloading(false);
+    }
+  };
+
+  const handleDownloadAllPhotos = async () => {
+    if (!activePlanet || isDownloadingAllPhotos) return;
+    const available = photoCards.slice(0, 5).filter((p) => Boolean(p?.url));
+    if (available.length === 0) return;
+    soundManager.playTone(780, 0.07);
+    setIsDownloadingAllPhotos(true);
+    const safePlanet = sanitizeDownloadFilename(activePlanet.planetName || 'akinoya-world', 'akinoya-world');
+    try {
+      for (let i = 0; i < available.length; i++) {
+        const photo = available[i];
+        const safeStage = sanitizeDownloadFilename(photo.category || `slot-0${i + 1}`, `slot-0${i + 1}`);
+        const filename = `sillowmill-${safePlanet}-0${i + 1}-${safeStage}.jpg`;
+        await watermarkAndSavePhoto(
+          photo.url,
+          filename,
+          `${activePlanet.planetName} — ${photo.title}`,
+          `Verified 4K Genesis World (${i + 1}/5)`,
+          {
+            planetName: activePlanet.planetName,
+            photoTitle: photo.title,
+            category: photo.category,
+            worldNumber: meta?.worldNumber,
+            slotIndex: i,
+            dossier: activePlanet,
+          }
+        );
+        if (i < available.length - 1) {
+          await new Promise((r) => window.setTimeout(r, 220));
+        }
+      }
+      flashSavedToast('all_photos');
+    } finally {
+      setIsDownloadingAllPhotos(false);
     }
   };
 
@@ -315,7 +362,7 @@ export const PlanetDossierModal: React.FC<PlanetDossierModalProps> = React.memo(
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.22, ease: 'easeOut' }}
-          className="interactive-hud-element fixed inset-0 z-[9999] w-screen h-[100dvh] flex items-center justify-center p-0 sm:p-4 lg:p-6 overflow-hidden bg-[#02040a]/95 backdrop-blur-xl transform-gpu select-none"
+          className="interactive-hud-element fixed inset-0 z-[150000] w-screen h-[100dvh] flex items-center justify-center p-0 sm:p-4 lg:p-6 overflow-hidden bg-[#02040a]/95 backdrop-blur-xl transform-gpu select-none"
           style={{ willChange: 'opacity' }}
           onPointerDown={(e) => e.stopPropagation()}
         >
@@ -555,14 +602,14 @@ export const PlanetDossierModal: React.FC<PlanetDossierModalProps> = React.memo(
                             disabled={isDownloading}
                             className="w-full py-2.5 px-4 rounded-xl font-mono text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-2 bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-yellow-300 text-black shadow-[0_0_20px_rgba(245,158,11,0.35)] cursor-pointer active:scale-95 touch-manipulation select-none"
                           >
-                            <Download className="w-3.5 h-3.5" />
+                            {savedToast === 'trailer' ? <Check className="w-3.5 h-3.5" /> : <Download className="w-3.5 h-3.5" />}
                             <span>
                               {isDownloading
                                 ? (isMobileDevice ? 'Saving Trailer...' : 'Preparing MP4...')
+                                : savedToast === 'trailer'
+                                ? 'Trailer Saved!'
                                 : (isMobileDevice
                                     ? 'Save Trailer to Photos'
-                                    : dynamicVideo.isAiVideo
-                                    ? '⬇ Download 9:16 MP4 Trailer'
                                     : '⬇ Download 9:16 MP4 Trailer')}
                             </span>
                           </button>
@@ -583,10 +630,12 @@ export const PlanetDossierModal: React.FC<PlanetDossierModalProps> = React.memo(
                           disabled={isDownloading}
                           className="w-full py-2.5 px-4 rounded-xl font-mono text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-2 bg-gradient-to-r from-cyan-400 via-sky-400 to-cyan-500 hover:from-cyan-300 hover:to-sky-300 text-black shadow-[0_0_20px_rgba(6,182,212,0.35)] cursor-pointer active:scale-95 touch-manipulation select-none"
                         >
-                          <Download className="w-3.5 h-3.5" />
+                          {savedToast === 'story' ? <Check className="w-3.5 h-3.5" /> : <Download className="w-3.5 h-3.5" />}
                           <span>
                             {isDownloading
                               ? (isMobileDevice ? 'Saving Story Card...' : 'Rendering 9:16 PNG...')
+                              : savedToast === 'story'
+                              ? 'Story Card Saved!'
                               : (isMobileDevice
                                   ? 'Save Story Card to Photos'
                                   : '⬇ Download 9:16 Story Card (PNG)')}
@@ -695,17 +744,45 @@ export const PlanetDossierModal: React.FC<PlanetDossierModalProps> = React.memo(
 
                 {/* Direct Save-to-Photos Action for 4K Photos */}
                 {isPhotoTab && currentPhoto?.url && (
-                  <div className="w-full max-w-md mx-auto flex flex-col items-center space-y-2 pt-0.5">
+                  <div className="w-full max-w-md mx-auto flex items-center gap-2 pt-0.5">
                     <button
                       type="button"
                       onClick={() => handleDownloadPhoto(currentPhoto)}
-                      disabled={isDownloading}
-                      className="w-full py-2.5 px-4 rounded-xl font-mono text-xs font-bold transition-all flex items-center justify-center gap-2 bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-yellow-300 text-black shadow-[0_0_20px_rgba(245,158,11,0.35)] cursor-pointer active:scale-95 touch-manipulation select-none"
+                      disabled={isDownloading || isDownloadingAllPhotos}
+                      className="flex-1 py-2.5 px-4 rounded-xl font-mono text-xs font-bold transition-all flex items-center justify-center gap-2 bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-yellow-300 text-black shadow-[0_0_20px_rgba(245,158,11,0.35)] cursor-pointer active:scale-95 touch-manipulation select-none"
                       title="Save picture to Photos"
                     >
-                      <Download className="w-3.5 h-3.5 text-black" />
+                      {savedToast === 'photo' ? (
+                        <Check className="w-3.5 h-3.5 text-black" />
+                      ) : (
+                        <Download className="w-3.5 h-3.5 text-black" />
+                      )}
                       <span>
-                        {isDownloading ? 'Saving picture to Photos...' : 'Save picture to Photos'}
+                        {isDownloading
+                          ? 'Saving picture...'
+                          : savedToast === 'photo'
+                          ? 'Picture Saved!'
+                          : 'Save picture to Photos'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDownloadAllPhotos}
+                      disabled={isDownloadingAllPhotos || isDownloading}
+                      className="py-2.5 px-3.5 rounded-xl font-mono text-xs font-bold transition-all flex items-center justify-center gap-1.5 bg-cyan-950/85 hover:bg-cyan-900 border border-cyan-400/50 text-cyan-200 hover:text-white cursor-pointer active:scale-95 touch-manipulation select-none shrink-0"
+                      title="Download all 5 social-ready 4K world renders"
+                    >
+                      {savedToast === 'all_photos' ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      ) : (
+                        <Download className="w-3.5 h-3.5 text-cyan-300" />
+                      )}
+                      <span>
+                        {isDownloadingAllPhotos
+                          ? 'Saving 5/5...'
+                          : savedToast === 'all_photos'
+                          ? 'All 5 Saved!'
+                          : 'All 5'}
                       </span>
                     </button>
                   </div>

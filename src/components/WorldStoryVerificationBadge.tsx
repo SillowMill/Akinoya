@@ -31,6 +31,21 @@ import {
 import { formatTitleCaseUserName, formatAuthorName } from '../utils/holder';
 import { soundManager } from '../utils/audio';
 import sillowMillLogoUrl from '../assets/images/Sillowmilllogo.png';
+import { WorldResponsiveImage } from './WorldResponsiveImage';
+import {
+  deriveCanonicalEditionNumber,
+  computeWorldVerificationCode,
+  getCanonicalWorldBadgeLabel,
+  isForeignPioneerTrailerUrl,
+  matchCanonPioneer,
+} from '../utils/worldCanonical';
+import {
+  loadCorsSafeImage,
+  fetchCorsSafeBlob,
+  triggerReliableDirectDownload,
+  saveBlobToDisk,
+  sanitizeDownloadFilename,
+} from '../utils/mediaDownload';
 
 export type StoryViewMode = 'card' | 'trailer';
 
@@ -43,92 +58,48 @@ interface WorldStoryVerificationBadgeProps {
 }
 
 /**
- * Derives a deterministic verification code & edition number for a registered world.
+ * Derives a deterministic verification code, edition number, badge label, and slot labels
+ * uniformly for EVERY registered or API-generated world.
  */
 export function deriveWorldVerificationMeta(dossier: PlanetSubmission, editionRank?: number) {
-  const isAmlemi =
-    dossier.id === 'planet-amlemi-genesis-01' ||
-    dossier.planetName?.toLowerCase() === 'ämlemi' ||
-    isFoundingPioneerPlanet(dossier);
+  const canon = matchCanonPioneer(dossier);
+  const isAmlemi = canon?.editionNumber === 1 || isFoundingPioneerPlanet(dossier);
 
-  const isFelix =
-    dossier.id === 'planet-felix-test-01' ||
-    dossier.planetName?.toLowerCase() === 'felix';
-
-  const isNathan =
-    dossier.id === 'planet-nathan-pioneer-03' ||
-    dossier.authorName?.toLowerCase().includes('nathan') ||
-    dossier.authorUsername?.toLowerCase().includes('nathan') ||
-    dossier.planetName?.toLowerCase() === 'ankrau' ||
-    dossier.planetName?.toLowerCase() === 'nathos' ||
-    dossier.planetName?.toLowerCase() === 'natharia' ||
-    dossier.planetName?.toLowerCase() === 'nathan';
-
-  const isFlorian =
-    dossier.id === 'planet-florian-pioneer-04' ||
-    dossier.authorName?.toLowerCase().includes('florian') ||
-    dossier.authorUsername?.toLowerCase().includes('florian') ||
-    dossier.planetName?.toLowerCase() === 'florium' ||
-    dossier.planetName?.toLowerCase() === 'floriana' ||
-    dossier.planetName?.toLowerCase() === 'florian';
-
-  const isSeppe =
-    dossier.id === 'planet-seppe-pioneer-05' ||
-    dossier.authorName?.toLowerCase().includes('seppe') ||
-    dossier.authorUsername?.toLowerCase().includes('seppe') ||
-    dossier.planetName?.toLowerCase() === 'sepplon' ||
-    dossier.planetName?.toLowerCase() === 'seppion' ||
-    dossier.planetName?.toLowerCase() === 'seppe';
-
-  // Check explicit edition number/index fields if present on object
-  const explicitNumber =
-    (dossier as any).worldNumber ||
-    (dossier as any).worldIndex ||
-    (dossier as any).editionNumber ||
-    (dossier as any).index;
-
-  const badge = dossier.pioneerBadge || dossier.pioneer_badge || '';
-  const badgeMatch = badge.match(/#0*(\d+)/);
-
-  let worldNumber = 1;
-  if (isAmlemi) {
-    worldNumber = 1;
-  } else if (isFelix) {
-    worldNumber = 2;
-  } else if (isNathan) {
-    worldNumber = 3;
-  } else if (isFlorian) {
-    worldNumber = 4;
-  } else if (isSeppe) {
-    worldNumber = 5;
-  } else if (editionRank && editionRank > 0) {
-    worldNumber = editionRank;
-  } else if (explicitNumber && Number(explicitNumber) > 0) {
-    worldNumber = Number(explicitNumber);
-  } else if (badgeMatch) {
-    worldNumber = parseInt(badgeMatch[1], 10);
-  } else {
-    // Dynamic sequential fallback, never random or dummy high numbers
-    worldNumber = 6;
+  let worldNumber = deriveCanonicalEditionNumber(dossier);
+  if (!canon && editionRank && Number.isFinite(editionRank) && editionRank >= 6) {
+    worldNumber = Math.floor(editionRank);
   }
-
-  // Deterministic 4-char hex suffix from planet ID + author
-  let hash = 0x41c64e6d;
-  const raw = `${dossier.id}:${dossier.planetName}:${dossier.authorName}`;
-  for (let i = 0; i < raw.length; i++) {
-    hash = Math.imul(hash ^ raw.charCodeAt(i), 0x01000193);
-  }
-  const hexSuffix = (Math.abs(hash) % 0xffff)
-    .toString(16)
-    .toUpperCase()
-    .padStart(4, '0');
 
   const paddedNum = String(worldNumber).padStart(3, '0');
-  const verificationCode = isAmlemi
-    ? 'AKN-WLD-2027-001-GENESIS'
-    : `AKN-WLD-2027-${paddedNum}-${hexSuffix}`;
+  const verificationCode = computeWorldVerificationCode(
+    dossier.id || 'planet-unknown',
+    dossier.planetName || 'Äkinoya Frontier',
+    dossier.authorName || 'Creator',
+    worldNumber
+  );
 
   const shareUrl = `https://sillowmill.com/galaxy?planet=${encodeURIComponent(dossier.id)}`;
+  const isPioneer = isPioneerPlanet(dossier);
+  const isVipPioneer = isVipPioneerPlanet(dossier);
+  const badgeLabel = getCanonicalWorldBadgeLabel({
+    ...dossier,
+    isPioneer,
+    isVipPioneer,
+  });
+
+  const slotLabels: [string, string, string, string] = [
+    '02 · FLORA',
+    '03 · FAUNA',
+    isAmlemi ? '04 · COCKPIT CANOPY' : '04 · ATMOSPHERE',
+    '05 · LORE',
+  ];
+
+  const canvasSlotLabels: [string, string, string, string] = [
+    '02 · BOTANICAL FLORA',
+    '03 · APEX FAUNA',
+    isAmlemi ? '04 · COCKPIT CANOPY' : '04 · ATMOSPHERIC TROPOSPHERE',
+    '05 · SACRED MONUMENT',
+  ];
 
   return {
     worldNumber,
@@ -136,8 +107,11 @@ export function deriveWorldVerificationMeta(dossier: PlanetSubmission, editionRa
     verificationCode,
     shareUrl,
     isAmlemi,
-    isPioneer: isPioneerPlanet(dossier),
-    isVipPioneer: isVipPioneerPlanet(dossier),
+    isPioneer,
+    isVipPioneer,
+    badgeLabel,
+    slotLabels,
+    canvasSlotLabels,
   };
 }
 
@@ -150,7 +124,7 @@ const urlCacheBustMap = new Map<string, string>();
  */
 export function getCacheBustedUrl(url: string, forceNew = false): string {
   if (!url) return '';
-  if (url.startsWith('data:') || url.startsWith('blob:')) return url;
+  if (url.startsWith('data:') || url.startsWith('blob:') || url.startsWith('/api/media/proxy')) return url;
   if (!forceNew && urlCacheBustMap.has(url)) {
     return urlCacheBustMap.get(url)!;
   }
@@ -161,26 +135,12 @@ export function getCacheBustedUrl(url: string, forceNew = false): string {
 }
 
 /**
- * Loads an image safely with crossOrigin fallback and cache-busting for Canvas rendering.
+ * Loads an image strictly CORS-clean (never tainting `<canvas>`) with transparent
+ * same-origin `/api/media/proxy` fallback for external CDNs and in-memory caching.
  */
 export function loadImageForCanvas(src: string): Promise<HTMLImageElement | null> {
-  return new Promise((resolve) => {
-    if (!src) {
-      resolve(null);
-      return;
-    }
-    const targetUrl = getCacheBustedUrl(src);
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
-    img.onerror = () => {
-      const fallback = new Image();
-      fallback.onload = () => resolve(fallback);
-      fallback.onerror = () => resolve(null);
-      fallback.src = targetUrl;
-    };
-    img.src = targetUrl;
-  });
+  if (!src) return Promise.resolve(null);
+  return loadCorsSafeImage(src);
 }
 
 function drawRoundedRect(
@@ -335,17 +295,7 @@ export async function renderWorldStoryBadgeBlob(
   const brandTextX = contentX + logoFrameSize + 26;
   ctx.fillStyle = '#fbbf24';
   ctx.font = 'bold 20px "JetBrains Mono", monospace';
-  ctx.fillText(
-    meta.isAmlemi
-      ? '★ FOUNDING PIONEER · GENESIS BENCHMARK'
-      : meta.isVipPioneer
-      ? '★ VIP PIONEER'
-      : meta.isPioneer
-      ? '★ FOUNDING PIONEER · PRE-RELEASE'
-      : '★ FOUNDING PIONEER',
-    brandTextX,
-    brandHeaderY + 36
-  );
+  ctx.fillText(`★ ${meta.badgeLabel}`, brandTextX, brandHeaderY + 36);
 
   // Unique Edition Number Badge dimensions (Top Right alongside Header)
   const badgeW = 196;
@@ -432,12 +382,7 @@ export async function renderWorldStoryBadgeBlob(
   const gap = 20;
   const cellW = (contentW - gap) / 2; // 446px
   const cellH = 262;
-  const slotLabels = [
-    '02 · BOTANICAL FLORA',
-    '03 · APEX FAUNA',
-    meta.isAmlemi ? '04 · COCKPIT CANOPY' : '04 · ATMOSPHERIC TROPOSPHERE',
-    '05 · SACRED MONUMENT',
-  ];
+  const slotLabels = meta.canvasSlotLabels;
 
   for (let i = 0; i < 4; i++) {
     const col = i % 2;
@@ -474,8 +419,16 @@ export async function renderWorldStoryBadgeBlob(
 
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 20px "Inter", sans-serif';
-    const titleText = (card?.title || slotLabels[i]).slice(0, 26);
-    ctx.fillText(titleText, cx + 18, cy + cellH - 16);
+    const rawTitle = (card?.title || slotLabels[i]).trim();
+    const maxCellTextW = cellW - 36;
+    let titleText = rawTitle;
+    if (ctx.measureText(titleText).width > maxCellTextW) {
+      while (titleText.length > 4 && ctx.measureText(`${titleText}…`).width > maxCellTextW) {
+        titleText = titleText.slice(0, -1).trimEnd();
+      }
+      titleText = `${titleText}…`;
+    }
+    ctx.fillText(titleText, cx + 18, cy + cellH - 16, maxCellTextW);
   }
 
   // 5. Lore Summary & Verification Code Box
@@ -569,7 +522,12 @@ export async function renderWorldStoryBadgeBlob(
   }
 
   return new Promise((resolve) => {
-    canvas.toBlob((blob) => resolve(blob), 'image/png', 1.0);
+    try {
+      canvas.toBlob((blob) => resolve(blob), 'image/png', 1.0);
+    } catch (err) {
+      console.warn('[StoryCard] Canvas export error:', err);
+      resolve(null);
+    }
   });
 }
 
@@ -733,13 +691,7 @@ export function createCachedTrailerOverlayCanvas(
   const contentW = W - contentX * 2;
 
   // 3. TOP WORLD METADATA BADGE
-  const pioneerText = meta.isAmlemi
-    ? '★ FOUNDING PIONEER · GENESIS BENCHMARK'
-    : meta.isVipPioneer
-    ? '★ VIP PIONEER · 9:16 TRAILER'
-    : meta.isPioneer
-    ? '★ FOUNDING PIONEER · 9:16 TRAILER'
-    : '★ FOUNDING PIONEER';
+  const pioneerText = `★ ${meta.badgeLabel}`;
 
   ctx.save();
   drawRoundedRect(ctx, contentX, Math.round(86 * s), Math.round(370 * s), Math.round(34 * s), Math.round(10 * s));
@@ -934,13 +886,7 @@ export function drawTrailerOverlay(
 
   // 3. TOP WORLD METADATA BADGE
   // Top Status Pill
-  const pioneerText = meta.isAmlemi
-    ? '★ FOUNDING PIONEER · GENESIS BENCHMARK'
-    : meta.isVipPioneer
-    ? '★ VIP PIONEER · 9:16 TRAILER'
-    : meta.isPioneer
-    ? '★ FOUNDING PIONEER · 9:16 TRAILER'
-    : '★ FOUNDING PIONEER';
+  const pioneerText = `★ ${meta.badgeLabel}`;
 
   ctx.save();
   drawRoundedRect(ctx, contentX, Math.round(86 * s), Math.round(370 * s), Math.round(34 * s), Math.round(10 * s));
@@ -1226,54 +1172,21 @@ export async function downloadOrShareFileBlob(
       }
     }
     // High-reliability mobile fallback: direct programmatic anchor click if native share is blocked or unsupported
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 2500);
+    saveBlobToDisk(blob, filename);
     return;
   }
 
   // Desktop only: direct local anchor download straight into Downloads folder
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 2500);
+  saveBlobToDisk(blob, filename);
 }
 
 /**
  * Bulletproof direct native download trigger:
- * Completely removes blocking JavaScript wrappers, heavy async blob logic, or stalling download routines.
- * Directly triggers the native system download manager on iOS, Android, and Desktop browsers.
+ * Uses same-origin proxy with `Content-Disposition: attachment` for external CDN hosts
+ * so Desktop, iOS Safari, and Android Chrome save files directly instead of opening raw tabs.
  */
 export function triggerDirectDownload(url: string, filename: string): void {
-  if (!url) return;
-  const safeUrl =
-    url.startsWith('http') || url.startsWith('/') || url.startsWith('blob:') || url.startsWith('data:')
-      ? url
-      : `/${url}`;
-
-  const a = document.createElement('a');
-  a.href = safeUrl;
-  a.download = filename;
-  a.target = '_blank';
-  a.rel = 'noopener noreferrer';
-  document.body.appendChild(a);
-  a.click();
-  setTimeout(() => {
-    try {
-      if (document.body.contains(a)) {
-        document.body.removeChild(a);
-      }
-    } catch {}
-  }, 350);
+  triggerReliableDirectDownload(url, filename);
 }
 
 /**
@@ -1302,12 +1215,14 @@ export async function prewarmTrailerFastStartBlob(
   dossier?: PlanetSubmission
 ): Promise<Blob | null> {
   const pioneerUrl = getPioneerMasterVideoUrl(dossier, true);
-  const targetUrl =
+  const rawCandidate =
     pioneerUrl ||
     videoUrl ||
     dossier?.videoUrl ||
     dossier?.renders?.videoUrl ||
-    dossier?.renders?.video_url;
+    dossier?.renders?.video_url ||
+    '';
+  const targetUrl = isForeignPioneerTrailerUrl(rawCandidate, dossier) ? '' : rawCandidate;
 
   if (!targetUrl) return null;
 
@@ -1319,10 +1234,8 @@ export async function prewarmTrailerFastStartBlob(
   // For Pioneer Worlds #1-#5, pre-fetch the pre-rendered 1080x1920 baked-in 9:16 branded master MP4
   if (pioneerUrl) {
     try {
-      const cacheBustedUrl = getCacheBustedUrl(pioneerUrl);
-      const res = await fetch(cacheBustedUrl);
-      if (!res.ok) return null;
-      const rawBlob = await res.blob();
+      const rawBlob = await fetchCorsSafeBlob(pioneerUrl);
+      if (!rawBlob) return null;
       const fastStartBlob = await optimizeMp4FastStart(rawBlob);
       brandedTrailerBlobCache.set(cacheKey, fastStartBlob);
       return fastStartBlob;
@@ -1332,13 +1245,14 @@ export async function prewarmTrailerFastStartBlob(
     }
   }
 
-  // For custom user worlds, pre-synthesize the baked-in 9:16 branded MP4 in the background
-  if (dossier) {
+  // For custom user worlds, avoid burning CPU/MediaRecorder on background mount — warm raw video blob cleanly
+  if (targetUrl) {
     try {
-      const result = await exportWorldTrailerVideoBlob(dossier, undefined, targetUrl);
-      if (result?.blob) {
-        brandedTrailerBlobCache.set(cacheKey, result.blob);
-        return result.blob;
+      const rawBlob = await fetchCorsSafeBlob(targetUrl);
+      if (rawBlob) {
+        const fastStartBlob = await optimizeMp4FastStart(rawBlob);
+        brandedTrailerBlobCache.set(cacheKey, fastStartBlob);
+        return fastStartBlob;
       }
     } catch {}
   }
@@ -1350,7 +1264,7 @@ export async function prewarmTrailerFastStartBlob(
  * Direct video download handler:
  * Instantly triggers native mobile media saving (iOS Photos / Camera Roll via Web Share sheet)
  * or direct native download without intermediate widgets or stalling loops.
- * Always exports the 1080x1920 9:16 Sillow Mill branded MP4 (never a raw unbranded video).
+ * Never falls back to another planet's trailer (e.g. Ämlemi's video).
  */
 export async function downloadOrShareVideoDirect(
   videoUrl: string,
@@ -1361,31 +1275,33 @@ export async function downloadOrShareVideoDirect(
   editionRank?: number
 ): Promise<void> {
   const isMobile = isMobileOrTabletDevice();
-  const safePlanet = (dossier?.planetName || 'akinoya-world').toLowerCase().replace(/[^a-z0-9-_]/g, '-');
+  const safePlanet = sanitizeDownloadFilename(dossier?.planetName || 'akinoya-world', 'akinoya-world');
   const safeFilename = filename || `sillowmill-${safePlanet}-9x16-trailer.mp4`;
 
-  // 1. Resolve Target Video URL (Pioneers 1-5 point strictly to pre-rendered 1080x1920 9:16 branded FastStart masters)
+  // 1. Resolve Target Video URL (never substitute Ämlemi's master video for a non-Ämlemi world!)
   const pioneerUrl = getPioneerMasterVideoUrl(dossier, true);
-  const targetUrl =
+  const rawCandidate =
     pioneerUrl ||
     videoUrl ||
     dossier?.videoUrl ||
     dossier?.renders?.videoUrl ||
     dossier?.renders?.video_url ||
-    '/assets/videos/amlemi_trailer_master.mp4';
+    '';
+  const targetUrl = isForeignPioneerTrailerUrl(rawCandidate, dossier) ? '' : rawCandidate;
 
-  const cacheKey = getTrailerCacheKey(targetUrl, dossier);
+  const cacheKey = getTrailerCacheKey(targetUrl || 'montage', dossier);
+  const brandedCacheKey = `branded_${cacheKey}`;
 
   // 2. Check in-memory faststart blob cache for 0ms instantaneous share/download
-  let videoBlob: Blob | null = brandedTrailerBlobCache.get(cacheKey) || null;
+  let videoBlob: Blob | null =
+    brandedTrailerBlobCache.get(brandedCacheKey) ||
+    (pioneerUrl ? brandedTrailerBlobCache.get(cacheKey) || null : null);
 
   // 3a. If Pioneer #1-#5 master URL is available, fetch the pre-rendered 1080x1920 baked-in 9:16 branded MP4
   if (!videoBlob && pioneerUrl) {
     try {
-      const cacheBustedUrl = getCacheBustedUrl(pioneerUrl);
-      const res = await fetch(cacheBustedUrl);
-      if (res.ok) {
-        const rawBlob = await res.blob();
+      const rawBlob = await fetchCorsSafeBlob(pioneerUrl);
+      if (rawBlob) {
         videoBlob = await optimizeMp4FastStart(rawBlob);
         brandedTrailerBlobCache.set(cacheKey, videoBlob);
       }
@@ -1394,20 +1310,36 @@ export async function downloadOrShareVideoDirect(
     }
   }
 
-  // 3b. For custom user-generated worlds (not a pre-rendered Pioneer master), bake the 9:16 branding frame into the MP4
+  // 3b. For custom user-generated worlds (not a pre-rendered Pioneer master), bake the 9:16 branding frame into the video
   if (!videoBlob && dossier) {
     try {
-      const result = await exportWorldTrailerVideoBlob(dossier, editionRank, targetUrl);
-      if (result?.blob) {
+      const result = await exportWorldTrailerVideoBlob(dossier, editionRank, targetUrl || undefined);
+      if (result?.blob && result.blob.size > 0) {
         videoBlob = result.blob;
+        brandedTrailerBlobCache.set(brandedCacheKey, videoBlob);
+      }
+    } catch {}
+  }
+
+  // 3c. If MediaRecorder was unavailable on an older device, fetch the world's own video blob CORS-safely
+  if (!videoBlob && targetUrl) {
+    try {
+      const ownRawBlob = await fetchCorsSafeBlob(targetUrl);
+      if (ownRawBlob) {
+        videoBlob = await optimizeMp4FastStart(ownRawBlob);
         brandedTrailerBlobCache.set(cacheKey, videoBlob);
       }
     } catch {}
   }
 
-  // 4. If branded blob resolved, trigger native share sheet (mobile/tablet) or instant download (desktop)
-  if (videoBlob) {
-    const file = new File([videoBlob], safeFilename, { type: 'video/mp4' });
+  // 4. If resolved blob exists, trigger native share sheet (mobile/tablet) or instant download (desktop)
+  if (videoBlob && videoBlob.size > 0) {
+    const outMime = videoBlob.type || 'video/mp4';
+    const outFilename =
+      outMime.includes('webm') && safeFilename.endsWith('.mp4')
+        ? safeFilename.replace(/\.mp4$/i, '.webm')
+        : safeFilename;
+    const file = new File([videoBlob], outFilename, { type: outMime });
     if (isMobile) {
       if (
         typeof navigator !== 'undefined' &&
@@ -1423,22 +1355,22 @@ export async function downloadOrShareVideoDirect(
           });
           return;
         } catch (err: any) {
-          if (err?.name === 'AbortError') return; // User tapped cancel on iOS native share sheet
+          if (err?.name === 'AbortError') return;
           console.warn('Mobile native share failed:', err);
         }
       }
-      // Mobile fallback: direct anchor download of the faststart branded blob
-      await downloadOrShareFileBlob(videoBlob, safeFilename, 'video/mp4', title, text);
+      await downloadOrShareFileBlob(videoBlob, outFilename, outMime, title, text);
       return;
     }
 
-    // Desktop: direct anchor download of the faststart branded blob
-    await downloadOrShareFileBlob(videoBlob, safeFilename, 'video/mp4', title, text);
+    await downloadOrShareFileBlob(videoBlob, outFilename, outMime, title, text);
     return;
   }
 
-  // 5. Ultimate browser-level direct download trigger (always falls back to a branded master MP4)
-  triggerDirectDownload(pioneerUrl || '/assets/videos/amlemi_trailer_master.mp4', safeFilename);
+  // 5. Ultimate fallback: download ONLY this world's own video URL via proxy (never another planet's video!)
+  if (pioneerUrl || targetUrl) {
+    triggerDirectDownload(pioneerUrl || targetUrl, safeFilename);
+  }
 }
 
 /**
@@ -1504,11 +1436,10 @@ export async function exportWorldTrailerVideoBlob(
 
   const exportPromise = (async (): Promise<{ blob: Blob; ext: string } | null> => {
     // Optimal Visual Fidelity & Mobile Hardware Decoding:
-    // Mobile / Tablet: 1080x1920 Full HD (9:16) with stable 6.5 Mbps bitrate (target 5-8 Mbps)
-    // Desktop: 2160x3840 4K UHD (9:16) at 16 Mbps
-    const W = isMobileOrTablet ? 1080 : 2160;
-    const H = isMobileOrTablet ? 1920 : 3840;
-    const targetBitrate = isMobileOrTablet ? 6_500_000 : 16_000_000;
+    // Smooth 1080x1920 Full HD (9:16) social-ready master across all devices (prevents 4K software encoder stutter)
+    const W = 1080;
+    const H = 1920;
+    const targetBitrate = isMobileOrTablet ? 6_500_000 : 10_000_000;
 
     const canvas = document.createElement('canvas');
     canvas.width = W;
@@ -1571,18 +1502,12 @@ export async function exportWorldTrailerVideoBlob(
         v.preload = 'auto';
         v.loop = true;
 
-        const cacheBustedVideoUrl = getCacheBustedUrl(targetVideoUrl);
-        try {
-          const response = await fetch(cacheBustedVideoUrl, { cache: 'no-store' });
-          if (response.ok) {
-            const blob = await response.blob();
-            objectUrlToRevoke = URL.createObjectURL(blob);
-            v.src = objectUrlToRevoke;
-          } else {
-            v.src = cacheBustedVideoUrl;
-          }
-        } catch {
-          v.src = cacheBustedVideoUrl;
+        const fetchedBlob = await fetchCorsSafeBlob(targetVideoUrl);
+        if (fetchedBlob) {
+          objectUrlToRevoke = URL.createObjectURL(fetchedBlob);
+          v.src = objectUrlToRevoke;
+        } else {
+          v.src = getCacheBustedUrl(targetVideoUrl);
         }
 
         await new Promise<void>((resolve) => {
@@ -1950,16 +1875,31 @@ export const LiveStoryTrailerViewport: React.FC<{
     dossier.renders?.videoUrl ||
     dossier.renders?.video_url ||
     '';
+  const safeVideoUrl = isForeignPioneerTrailerUrl(videoUrl, dossier) ? '' : videoUrl;
 
   useEffect(() => {
     let rafId = 0;
     let isCancelled = false;
+    let isInViewport = true;
     // If native MP4 video is present, skip loading images for canvas and running RAF loop
-    if (videoUrl) return;
+    if (safeVideoUrl) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
+
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== 'undefined') {
+      observer = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            isInViewport = entry.isIntersecting;
+          }
+        },
+        { threshold: 0.05 }
+      );
+      observer.observe(canvas);
+    }
 
     Promise.all([
       Promise.all(photoCards.slice(0, 5).map((c) => loadImageForCanvas(c.url))),
@@ -1971,18 +1911,20 @@ export const LiveStoryTrailerViewport: React.FC<{
 
       const renderLoop = (now: number) => {
         if (isCancelled) return;
-        const progress = ((now - start) % loopDuration) / loopDuration;
-        drawTrailerFrame(
-          ctx,
-          canvas.width,
-          canvas.height,
-          progress,
-          dossier,
-          meta,
-          photoCards,
-          loadedPhotos,
-          logoImg
-        );
+        if (isInViewport && (typeof document === 'undefined' || !document.hidden) && isPlaying !== false) {
+          const progress = ((now - start) % loopDuration) / loopDuration;
+          drawTrailerFrame(
+            ctx,
+            canvas.width,
+            canvas.height,
+            progress,
+            dossier,
+            meta,
+            photoCards,
+            loadedPhotos,
+            logoImg
+          );
+        }
         rafId = requestAnimationFrame(renderLoop);
       };
 
@@ -1991,27 +1933,28 @@ export const LiveStoryTrailerViewport: React.FC<{
 
     return () => {
       isCancelled = true;
+      observer?.disconnect();
       cancelAnimationFrame(rafId);
     };
-  }, [dossier, meta, photoCards]);
+  }, [dossier, meta, photoCards, safeVideoUrl, isPlaying]);
 
   const posterUrl = useMemo(() => photoCards[0]?.url || undefined, [photoCards[0]?.url]);
   const resolvedVideoSrc = useMemo(() => {
-    if (!videoUrl) return undefined;
+    if (!safeVideoUrl) return undefined;
     // Serve static /assets/videos/... directly so browser HTTP cache enables 0ms instant autoplay
-    if (videoUrl.startsWith('/assets/videos/') || videoUrl.startsWith('data:') || videoUrl.startsWith('blob:')) {
-      return videoUrl;
+    if (safeVideoUrl.startsWith('/assets/videos/') || safeVideoUrl.startsWith('data:') || safeVideoUrl.startsWith('blob:')) {
+      return safeVideoUrl;
     }
-    return getCacheBustedUrl(videoUrl);
-  }, [videoUrl]);
+    return getCacheBustedUrl(safeVideoUrl);
+  }, [safeVideoUrl]);
 
-  // Ensure continuous autoplay & seamless looping on mobile/tablet and desktop viewports
+  // Ensure continuous autoplay & seamless looping while visible, pausing cleanly when offscreen or paused
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !resolvedVideoSrc) return;
 
     const ensurePlaying = () => {
-      if (!video) return;
+      if (!video || isPlaying === false) return;
       video.defaultMuted = isMuted;
       video.muted = isMuted;
       video.loop = true;
@@ -2026,7 +1969,11 @@ export const LiveStoryTrailerViewport: React.FC<{
       }
     };
 
-    ensurePlaying();
+    if (isPlaying === false) {
+      video.pause();
+    } else {
+      ensurePlaying();
+    }
 
     let observer: IntersectionObserver | null = null;
     if (typeof IntersectionObserver !== 'undefined') {
@@ -2034,7 +1981,9 @@ export const LiveStoryTrailerViewport: React.FC<{
         (entries) => {
           for (const entry of entries) {
             if (entry.isIntersecting) {
-              ensurePlaying();
+              if (isPlaying !== false) ensurePlaying();
+            } else if (!video.paused) {
+              video.pause();
             }
           }
         },
@@ -2045,11 +1994,13 @@ export const LiveStoryTrailerViewport: React.FC<{
 
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
-        ensurePlaying();
+        if (isPlaying !== false) ensurePlaying();
+      } else if (!video.paused) {
+        video.pause();
       }
     };
     const onFirstTouch = () => {
-      if (video.paused) {
+      if (isPlaying !== false && video.paused) {
         ensurePlaying();
       }
     };
@@ -2062,7 +2013,7 @@ export const LiveStoryTrailerViewport: React.FC<{
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('touchstart', onFirstTouch);
     };
-  }, [resolvedVideoSrc, isMuted]);
+  }, [resolvedVideoSrc, isMuted, isPlaying]);
 
   return (
     <div
@@ -2085,7 +2036,7 @@ export const LiveStoryTrailerViewport: React.FC<{
         />
       )}
 
-      {videoUrl ? (
+      {safeVideoUrl ? (
         <div
           className="video-viewport-wrapper relative z-10 w-full h-full"
           style={{
@@ -2160,12 +2111,8 @@ export const LiveStoryTrailerViewport: React.FC<{
             onPlay={() => {
               onPlaybackStateChange?.(true);
             }}
-            onPause={(e) => {
-              // Prevent accidental pause — keep trailer looping continuously
-              const v = e.currentTarget;
-              if (v && v.paused) {
-                v.play().catch(() => {});
-              }
+            onPause={() => {
+              onPlaybackStateChange?.(false);
             }}
             style={{
               transform: 'translateZ(0)',
@@ -2199,19 +2146,13 @@ export const LiveStoryTrailerViewport: React.FC<{
             <div className="min-w-0 flex-1">
               <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/50 text-[8px] font-mono font-extrabold text-amber-300 tracking-wider uppercase">
                 <Sparkles className="w-2.5 h-2.5 text-amber-300 inline shrink-0" />
-                <span className="truncate">
-                  {meta.isAmlemi
-                    ? 'FOUNDING PIONEER'
-                    : meta.isVipPioneer
-                    ? 'VIP PIONEER'
-                    : 'FOUNDING PIONEER'}
-                </span>
+                <span className="truncate">{meta.badgeLabel}</span>
               </div>
               <div className="text-sm sm:text-base font-display font-black tracking-[0.12em] text-white uppercase drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)] mt-1 truncate">
                 {dossier.planetName || 'ÄMLEMI'}
               </div>
               <div className="text-[7.5px] font-mono font-bold text-cyan-300 mt-0.5 truncate drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
-                HOLDER: {formatTitleCaseUserName(dossier.authorName).toUpperCase()} · {dossier.sectorId || 'SECTOR AKN-01'}
+                HOLDER: {formatAuthorName(dossier.authorName).toUpperCase()} · {dossier.sectorId || 'SECTOR AKN-01'}
               </div>
             </div>
 
@@ -2364,15 +2305,7 @@ export const StoryCard9x16View: React.FC<StoryCard9x16ViewProps> = React.memo(({
           <div className="min-w-0 flex-1 overflow-hidden">
             <div className="inline-flex items-center gap-1 text-[8px] sm:text-[8.5px] font-mono font-extrabold text-amber-300 uppercase tracking-wider">
               <Sparkles className="w-2.5 h-2.5 text-amber-300 shrink-0" />
-              <span className="truncate">
-                {meta.isAmlemi
-                  ? 'FOUNDING PIONEER · GENESIS BENCHMARK'
-                  : meta.isVipPioneer
-                  ? 'VIP PIONEER'
-                  : meta.isPioneer
-                  ? 'FOUNDING PIONEER · PRE-RELEASE'
-                  : 'FOUNDING PIONEER'}
-              </span>
+              <span className="truncate">{meta.badgeLabel}</span>
             </div>
             <h4 className="text-sm sm:text-base font-display font-black text-white tracking-wide uppercase truncate leading-tight drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)] max-w-[190px] sm:max-w-[240px]">
               {dossier.planetName}
@@ -2399,12 +2332,13 @@ export const StoryCard9x16View: React.FC<StoryCard9x16ViewProps> = React.memo(({
         {/* Photo 01: Main Orbital Hero */}
         <div className="relative flex-[1.3] min-h-0 rounded-xl overflow-hidden border border-amber-400/55 bg-slate-950 shadow-md">
           {heroPhoto?.url ? (
-            <img
+            <WorldResponsiveImage
               src={heroPhoto.url}
               alt={heroPhoto.title}
+              variant="stage"
+              priority={true}
+              pictureClassName="block w-full h-full"
               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
-              loading="lazy"
-              decoding="async"
             />
           ) : (
             <div className="w-full h-full flex flex-col items-center justify-center bg-cyan-950/40 text-cyan-300">
@@ -2429,19 +2363,20 @@ export const StoryCard9x16View: React.FC<StoryCard9x16ViewProps> = React.memo(({
         {/* Photos 02 - 05: Symmetrical 2x2 Sub-Grid */}
         <div className="flex-[1.5] grid grid-cols-2 grid-rows-2 gap-1.5 min-h-0">
           {subPhotos.map((photo, idx) => {
-            const slotTags = ['02 · FLORA', '03 · FAUNA', '04 · CANOPY', '05 · LORE'];
+            const slotTags = meta.slotLabels;
             return (
               <div
                 key={photo.id || idx}
                 className="relative rounded-lg overflow-hidden border border-cyan-400/35 bg-slate-950 min-h-0 flex items-center justify-center"
               >
                 {photo.url ? (
-                  <img
+                  <WorldResponsiveImage
                     src={photo.url}
                     alt={photo.title}
+                    variant="thumb"
+                    priority={true}
+                    pictureClassName="block w-full h-full"
                     className="w-full h-full object-cover"
-                    loading="lazy"
-                    decoding="async"
                   />
                 ) : (
                   <div className="w-full h-full flex flex-col items-center justify-center bg-cyan-950/30 text-cyan-400/60 font-mono text-[7.5px] p-1 text-center">
@@ -2612,11 +2547,12 @@ export const WorldStoryVerificationBadge: React.FC<WorldStoryVerificationBadgePr
     const shareText = `Verified Planetary Dossier: ${dossier.planetName || 'Ämlemi'} (${meta.verificationCode})`;
 
     const activeVideoUrl =
+      getPioneerMasterVideoUrl(dossier) ||
       dynamicVideo.videoUrl ||
       dossier.videoUrl ||
       dossier.renders?.videoUrl ||
       dossier.renders?.video_url ||
-      '/assets/videos/amlemi_trailer.mp4';
+      '';
 
     try {
       await downloadOrShareVideoDirect(activeVideoUrl, filename, shareTitle, shareText, dossier, editionRank);
@@ -2667,9 +2603,6 @@ export const WorldStoryVerificationBadge: React.FC<WorldStoryVerificationBadgePr
       setIsExportingBadge(false);
     }
   };
-
-  const heroPhoto = photoCards[0];
-  const subPhotos = photoCards.slice(1, 5);
 
   /**
    * Reusable 9:16 Story Card & Trailer Viewport content (used both inline and in Fullscreen Viewer Modal).
@@ -2751,151 +2684,12 @@ export const WorldStoryVerificationBadge: React.FC<WorldStoryVerificationBadgePr
               transition={{ duration: 0.2 }}
               className="relative w-full h-full flex flex-col justify-between"
             >
-              {/* 1. TOP-LEVEL HEADER: FOUNDING PIONEER STATUS + PLANET NAME + HOLDER */}
-              <div className="relative z-10 flex items-start justify-between gap-3 pb-2 border-b border-cyan-400/20">
-                <div className="flex items-center gap-2.5 min-w-0 flex-1 overflow-hidden pr-1.5">
-                  <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white/[0.06] border border-amber-400/40 p-1.5 flex items-center justify-center shrink-0 shadow-[0_0_16px_rgba(251,191,36,0.2)]">
-                    <img
-                      src={sillowMillLogoUrl}
-                      alt="Sillow Mill Official Logo"
-                      className="w-full h-full object-contain drop-shadow-[0_0_8px_rgba(255,255,255,0.55)]"
-                    />
-                  </div>
-                  <div className="min-w-0 flex-1 overflow-hidden">
-                    <div className="inline-flex items-center gap-1 text-[8px] sm:text-[8.5px] font-mono font-extrabold text-amber-300 uppercase tracking-wider">
-                      <Sparkles className="w-2.5 h-2.5 text-amber-300 shrink-0" />
-                      <span className="truncate">
-                        {meta.isAmlemi
-                          ? 'FOUNDING PIONEER · GENESIS BENCHMARK'
-                          : meta.isVipPioneer
-                          ? 'VIP PIONEER'
-                          : meta.isPioneer
-                          ? 'FOUNDING PIONEER · PRE-RELEASE'
-                          : 'FOUNDING PIONEER'}
-                      </span>
-                    </div>
-                    <h4 className="text-sm sm:text-base font-display font-black text-white tracking-wide uppercase truncate leading-tight drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)] max-w-[190px] sm:max-w-[240px]">
-                      {dossier.planetName}
-                    </h4>
-                    <div className="text-[7.5px] sm:text-[8px] font-mono text-cyan-300/90 truncate">
-                      HOLDER: <strong className="text-white font-bold">{formatAuthorName(dossier.authorName)}</strong> · {dossier.sectorId || 'SECTOR AKN-01'}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Unique Numbering Badge (#1, #2, etc.) - Structurally locked with margin to prevent overlap */}
-                <div className="shrink-0 ml-auto min-w-[54px] sm:min-w-[62px] px-2.5 py-1 rounded-xl bg-gradient-to-br from-amber-500/30 via-yellow-500/20 to-cyan-500/20 border border-amber-300/75 flex flex-col items-center justify-center text-center shadow-[0_0_15px_rgba(251,191,36,0.35)] select-none">
-                  <span className="block text-[6.5px] font-mono font-bold uppercase tracking-widest text-amber-200/90">
-                    EDITION
-                  </span>
-                  <span className="block text-xs sm:text-sm font-display font-black bg-gradient-to-b from-amber-100 via-amber-300 to-amber-500 bg-clip-text text-transparent leading-tight">
-                    #{meta.worldNumber}
-                  </span>
-                </div>
-              </div>
-
-              {/* 3. Slick 5-Photo Vertical Collage */}
-              <div className="relative z-10 flex-1 my-1.5 flex flex-col gap-1.5 min-h-0">
-                {/* Photo 01: Main Orbital Hero */}
-                <div className="relative flex-[1.3] min-h-0 rounded-xl overflow-hidden border border-amber-400/55 bg-slate-950 shadow-md">
-                  {heroPhoto?.url ? (
-                    <img
-                      src={heroPhoto.url}
-                      alt={heroPhoto.title}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
-                      loading="lazy"
-                      decoding="async"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex flex-col items-center justify-center bg-cyan-950/40 text-cyan-300">
-                      <Sparkles className="w-5 h-5 animate-pulse text-cyan-400 mb-1" />
-                      <span className="text-[7.5px] font-mono tracking-wider">SYNTHESIZING 01 ORBITAL...</span>
-                    </div>
-                  )}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/15 to-transparent pointer-events-none" />
-                  <div className="absolute top-1.5 left-2 px-1.5 py-0.5 rounded bg-black/75 border border-amber-400/40 text-[7px] font-mono font-bold text-amber-300 uppercase tracking-wider">
-                    01_MAIN · ORBITAL HORIZON
-                  </div>
-                  <div className="absolute bottom-1.5 left-2 right-2 flex items-center justify-between gap-1">
-                    <span className="text-[9.5px] font-sans font-bold text-white truncate">
-                      {heroPhoto?.title || 'Orbital Horizon'}
-                    </span>
-                    <span className="text-[7px] font-mono text-emerald-300 bg-emerald-950/80 border border-emerald-400/40 px-1.5 py-0.2 rounded">
-                      {heroPhoto?.url ? '4K VERIFIED' : 'SYNCHRONIZING'}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Photos 02 - 05: Symmetrical 2x2 Sub-Grid */}
-                <div className="flex-[1.5] grid grid-cols-2 grid-rows-2 gap-1.5 min-h-0">
-                  {subPhotos.map((photo, idx) => {
-                    const slotTags = ['02 · FLORA', '03 · FAUNA', '04 · CANOPY', '05 · LORE'];
-                    return (
-                      <div
-                        key={photo.id}
-                        className="relative rounded-lg overflow-hidden border border-cyan-400/35 bg-slate-950 min-h-0 flex items-center justify-center"
-                      >
-                        {photo.url ? (
-                          <img
-                            src={photo.url}
-                            alt={photo.title}
-                            className="w-full h-full object-cover"
-                            loading="lazy"
-                            decoding="async"
-                          />
-                        ) : (
-                          <div className="w-full h-full flex flex-col items-center justify-center bg-cyan-950/30 text-cyan-400/60 font-mono text-[7.5px] p-1 text-center">
-                            <Sparkles className="w-3.5 h-3.5 text-cyan-400/60 animate-pulse mb-0.5" />
-                            <span className="truncate">{slotTags[idx]}</span>
-                          </div>
-                        )}
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/15 to-transparent pointer-events-none" />
-                        <div className="absolute bottom-1 left-1.5 right-1.5">
-                          <span className="block text-[6.5px] font-mono font-bold text-cyan-300 uppercase tracking-wider truncate">
-                            {slotTags[idx]}
-                          </span>
-                          <span className="block text-[8px] font-sans font-semibold text-white truncate">
-                            {photo.title}
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* 4. Streamlined Minimalist Footer with Bottom-Left Embedded Sillow Mill Logo & Verification Code (No QR) */}
-              <div className="relative z-10 p-2 rounded-xl bg-[#071022]/90 border border-amber-400/35 space-y-1.5">
-                <p className="text-[8px] sm:text-[8.5px] font-sans italic text-amber-100/95 line-clamp-1 leading-snug">
-                  &ldquo;
-                  {dossier.futurePromise ||
-                    dossier.generatedLore ||
-                    'Synthesized planetary archive bound to the Sillow Mill — Äkinoya universe.'}
-                  &rdquo;
-                </p>
-
-                <div className="px-2 py-1 rounded-lg bg-[#040914]/95 border border-cyan-400/35 flex items-center justify-between gap-1.5 text-[7.5px] font-mono">
-                  <span className="text-cyan-300 font-bold truncate">
-                    CODE: {meta.verificationCode}
-                  </span>
-                  <span className="text-emerald-400 font-bold shrink-0">● AUTHENTICATED</span>
-                </div>
-
-                {/* Bottom-Left Embedded Sillowmilllogo.png */}
-                <div className="flex items-center justify-between gap-2 pt-0.5">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <img
-                      src={sillowMillLogoUrl}
-                      alt="Sillow Mill Logo"
-                      className="w-5 h-5 object-contain shrink-0 drop-shadow-[0_0_6px_rgba(255,255,255,0.5)]"
-                    />
-                    <span className="text-[7.5px] font-display font-black tracking-[0.12em] text-white uppercase truncate">
-                      SILLOW MILL
-                    </span>
-                  </div>
-                  <span className="text-[7px] font-mono text-white/60 shrink-0">sillowmill.com</span>
-                </div>
-              </div>
+              <StoryCard9x16View
+                dossier={dossier}
+                meta={meta}
+                photoCards={photoCards}
+                className="!max-w-none !w-full !h-full !border-0 !p-0 !bg-none !shadow-none !rounded-none"
+              />
             </motion.div>
           )}
         </AnimatePresence>
@@ -3208,7 +3002,7 @@ export const WorldStoryVerificationBadge: React.FC<WorldStoryVerificationBadgePr
               overscrollBehavior: 'contain',
               touchAction: 'pan-y',
             }}
-            className="fixed inset-0 z-[9999] bg-black/92 backdrop-blur-2xl flex flex-col items-center justify-between p-4 sm:p-6 overflow-y-auto transform-gpu touch-pan-y-lock"
+            className="fixed inset-0 z-[150000] bg-black/92 backdrop-blur-2xl flex flex-col items-center justify-between p-4 sm:p-6 overflow-y-auto transform-gpu touch-pan-y-lock"
             onClick={() => setIsFullscreenOpen(false)}
           >
             {/* Top Modal Bar: View Switcher & Close */}

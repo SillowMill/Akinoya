@@ -98,6 +98,7 @@ import { WorldReleaseStatusBanner } from './WorldReleaseStatusBanner';
 import { PlanetCardStarfield } from './PlanetCardStarfield';
 import { TwoColumnPricingSection } from './TwoColumnPricingSection';
 import { WorldResponsiveImage } from './WorldResponsiveImage';
+import { deriveCanonicalEditionNumber } from '../utils/worldCanonical';
 import {
   preloadPioneerHeroThumbnails,
   prewarmWorldThumbnails,
@@ -929,12 +930,53 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
   const sortedCommunityPlanets = useMemo(() => {
     return [...allCommunityPlanets].sort((a, b) => (b.votesCount || 0) - (a.votesCount || 0));
   }, [allCommunityPlanets]);
+
+  // Unified browsable Pioneer + live approved worlds list:
+  // Preserves the 5 founding Pioneer worlds (#01-#05) first with live vote telemetry,
+  // and automatically appends newly approved live worlds (#06+) in identical template cards.
+  const browsableWorldsList = useMemo<PlanetSubmission[]>(() => {
+    const byId = new Map<string, PlanetSubmission>();
+    for (const p of allCommunityPlanets) {
+      if (p && p.id && !isForbiddenSubmission(p)) {
+        byId.set(p.id, p);
+      }
+    }
+    const basePioneers = INITIAL_SUBMISSIONS.slice(0, 5).map((initSub) => byId.get(initSub.id) || initSub);
+    const pioneerIds = new Set(basePioneers.map((p) => p.id));
+
+    const extraLiveWorlds = allCommunityPlanets
+      .filter(
+        (p) =>
+          p &&
+          p.id &&
+          !pioneerIds.has(p.id) &&
+          !isForbiddenSubmission(p) &&
+          isLiveGalaxyWorld(p) &&
+          !p.planetName?.toLowerCase().includes('zephyria')
+      )
+      .sort(
+        (a, b) =>
+          deriveCanonicalEditionNumber(a, allCommunityPlanets) -
+          deriveCanonicalEditionNumber(b, allCommunityPlanets)
+      );
+
+    return [...basePioneers, ...extraLiveWorlds];
+  }, [allCommunityPlanets]);
+
   const planetRank = activeWorldDossier
     ? sortedCommunityPlanets.findIndex((p) => p.id === activeWorldDossier.id) + 1
     : 1;
-  const accountBoundRank = accountBoundDossier
-    ? sortedCommunityPlanets.findIndex((p) => p.id === accountBoundDossier.id) + 1
-    : (isEstherUser ? 2 : 1);
+  const accountBoundEditionRank = useMemo(
+    () => deriveCanonicalEditionNumber(accountBoundDossier, allCommunityPlanets),
+    [accountBoundDossier, allCommunityPlanets]
+  );
+  const selectedModalEditionRank = useMemo(
+    () =>
+      selectedDossierModal
+        ? deriveCanonicalEditionNumber(selectedDossierModal, allCommunityPlanets)
+        : undefined,
+    [selectedDossierModal, allCommunityPlanets]
+  );
   const isVipMode = Boolean(
     Boolean(user || profile) && (
       isVip ||
@@ -1575,12 +1617,12 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
       const containerCenter = containerRect.left + containerRect.width / 2;
 
       const children = Array.from(container.children) as HTMLElement[];
-      let closestPioneer: (typeof INITIAL_SUBMISSIONS)[number] | null = null;
+      let closestPioneer: PlanetSubmission | null = null;
       let minDistance = Infinity;
 
       for (let index = 0; index < children.length; index++) {
         const child = children[index];
-        const pioneer = INITIAL_SUBMISSIONS[index];
+        const pioneer = browsableWorldsList[index];
         if (!pioneer || !child) continue;
         const rect = child.getBoundingClientRect();
         const childCenter = rect.left + rect.width / 2;
@@ -1598,7 +1640,7 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
         prewarmWorldDossierMedia(closestPioneer, { includeAdjacent: true });
       }
     });
-  }, [setBrowsedWorldDossier]);
+  }, [setBrowsedWorldDossier, browsableWorldsList]);
 
   // Comic & Add-on Pre-Order Checkout States (Dynamic Stripe Checkout)
   interface CheckoutProductInfo {
@@ -2892,7 +2934,9 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                       className="flex md:hidden items-stretch gap-2 overflow-x-auto snap-x snap-mandatory pt-1.5 pb-1 px-0.5 no-scrollbar scroll-smooth touch-pan-x"
                       style={{ WebkitOverflowScrolling: 'touch' }}
                     >
-                      {INITIAL_SUBMISSIONS.slice(0, 5).map((pioneer, idx) => {
+                      {browsableWorldsList.map((pioneer, idx) => {
+                        const editionNum = deriveCanonicalEditionNumber(pioneer, allCommunityPlanets);
+                        const paddedEd = String(editionNum).padStart(2, '0');
                         const isSelected =
                           activeWorldDossier?.id === pioneer.id ||
                           activeWorldDossier?.planetName?.toLowerCase() === pioneer.planetName?.toLowerCase();
@@ -2925,16 +2969,16 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                           >
                             <div className="flex items-center justify-between gap-1 w-full mb-0.5">
                               <span
-                                className={`text-[8.5px] font-mono font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded-full ${
-                                  idx === 0
+                                className={`text-[8.5px] font-mono font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded-full whitespace-nowrap shrink-0 ${
+                                  editionNum === 1
                                     ? 'bg-amber-400 text-black font-black'
                                     : 'bg-cyan-950/90 text-cyan-300 border border-cyan-400/40'
                                 }`}
                               >
-                                {idx === 0 ? '👑 #01 PIONEER' : `#0${idx + 1} PIONEER`}
+                                {editionNum === 1 ? '👑 #01 PIONEER' : `#${paddedEd} PIONEER`}
                               </span>
-                              <span className="text-[9px] font-mono text-cyan-300/80 font-bold">
-                                {pioneer.sectorId || `SEC-0${idx + 1}`}
+                              <span className="text-[9px] font-mono text-cyan-300/80 font-bold truncate">
+                                {pioneer.sectorId || `SEC-${paddedEd}`}
                               </span>
                             </div>
                             <div className="flex items-center gap-1.5 mt-0.5">
@@ -2982,9 +3026,9 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                         </span>
                       </div>
 
-                      {/* Right: 5 Non-Overlapping Interactive Status Dots */}
+                      {/* Right: Non-Overlapping Interactive Status Dots */}
                       <div className="flex items-center gap-1.5 shrink-0">
-                        {INITIAL_SUBMISSIONS.slice(0, 5).map((pioneer, idx) => {
+                        {browsableWorldsList.map((pioneer, idx) => {
                           const isSelected =
                             activeWorldDossier?.id === pioneer.id ||
                             activeWorldDossier?.planetName?.toLowerCase() === pioneer.planetName?.toLowerCase();
@@ -3016,7 +3060,9 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
 
                     {/* Desktop & Tablet Pristine Grid (>=768px): multi-card layout intact */}
                     <div className="hidden md:grid md:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3 pt-2">
-                      {INITIAL_SUBMISSIONS.slice(0, 5).map((pioneer, idx) => {
+                      {browsableWorldsList.map((pioneer, idx) => {
+                        const editionNum = deriveCanonicalEditionNumber(pioneer, allCommunityPlanets);
+                        const paddedEd = String(editionNum).padStart(2, '0');
                         const isSelected =
                           activeWorldDossier?.id === pioneer.id ||
                           activeWorldDossier?.planetName?.toLowerCase() === pioneer.planetName?.toLowerCase();
@@ -3042,16 +3088,16 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                           >
                             <div className="flex items-center justify-between gap-1 w-full mb-1">
                               <span
-                                className={`text-[9.5px] font-mono font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full ${
-                                  idx === 0
+                                className={`text-[9.5px] font-mono font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full whitespace-nowrap shrink-0 ${
+                                  editionNum === 1
                                     ? 'bg-amber-400 text-black font-black'
                                     : 'bg-cyan-950/90 text-cyan-300 border border-cyan-400/40'
                                 }`}
                               >
-                                {idx === 0 ? '👑 #01 PIONEER' : `#0${idx + 1} PIONEER`}
+                                {editionNum === 1 ? '👑 #01 PIONEER' : `#${paddedEd} PIONEER`}
                               </span>
-                              <span className="text-[9.5px] font-mono text-white/50 group-hover/card:text-cyan-300 transition-colors">
-                                {pioneer.sectorId || `SEC-0${idx + 1}`}
+                              <span className="text-[9.5px] font-mono text-white/50 group-hover/card:text-cyan-300 transition-colors truncate">
+                                {pioneer.sectorId || `SEC-${paddedEd}`}
                               </span>
                             </div>
                             <div className="flex items-center gap-2 mt-1">
@@ -3108,8 +3154,10 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                         <Globe2 className="w-4 h-4" />
                       </span>
                       <span className="text-xs font-mono font-extrabold uppercase tracking-widest text-amber-300 drop-shadow-[0_0_8px_rgba(251,191,36,0.4)]">
-                        {isGuestWorldSimulation || activeWorldDossier?.planetName === 'Ämlemi'
+                        {isFoundingPioneerPlanet(activeWorldDossier)
                           ? 'Pioneer World #1 (An Example Sector) · Ämlemi'
+                          : isGuestWorldSimulation
+                          ? `Pioneer World #${deriveCanonicalEditionNumber(activeWorldDossier, allCommunityPlanets)} · ${activeWorldDossier.planetName}`
                           : 'My Synthesized Sector · Dossier Active'}
                       </span>
                     </div>
@@ -3463,7 +3511,7 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                 {accountBoundDossier && (
                   <MyAssetsMasterCarousel
                     dossier={accountBoundDossier}
-                    editionRank={accountBoundRank > 0 ? accountBoundRank : (isEstherUser ? 2 : 1)}
+                    editionRank={accountBoundEditionRank}
                     isSimulationMode={!isEstherUser && !isOdiUser && !hasUserCreatedWorld}
                     onUnlockSimulation={() => {
                       navigateToComicEdition();
@@ -3740,6 +3788,7 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
       <PlanetDossierModal
         planet={selectedDossierModal}
         isOpen={Boolean(selectedDossierModal)}
+        editionRank={selectedModalEditionRank}
         onClose={() => setSelectedDossierModal(null)}
         onNavigateToGalaxy={(id) => {
           if (activeTab === 'my-world') {

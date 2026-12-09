@@ -3,6 +3,10 @@ import { PRELAUNCH_GENERATION_LOCKED } from '../config/prelaunch';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { getPioneerMasterVideoUrl } from '../utils/pioneer';
 import {
+  normalizeWorldSubmission,
+  normalizeWorldRenders,
+} from '../utils/worldCanonical';
+import {
   PIONEER_WORLD_ASSET_SETS,
   buildCanonicalPioneerRenders,
   getCanonicalPioneerAssetSet,
@@ -719,7 +723,7 @@ export const copyPlanetGalaxyLink = async (planetId: string): Promise<boolean> =
  * Strictly purges any wireframe sketches, minimalist outlines, or SVG data URIs.
  */
 export const isCleanPhotorealistic = (url?: string): boolean => {
-  if (!url || typeof url !== 'string' || url.length < 20) return false;
+  if (!url || typeof url !== 'string' || url.trim().length < 5) return false;
   if (url.includes('svg') || url.includes('svg+xml')) return false;
   return (
     url.startsWith('data:image/') ||
@@ -1677,14 +1681,43 @@ export const fetchPlanetSubmissions = async (voterId?: string, voterEmail?: stri
             };
           });
 
+        // Merge serverSubmissions from /api/dossier/submissions so worlds created/updated via API are never dropped
+        const mergedById = new Map<string, PlanetSubmission>();
+        for (const item of live) {
+          mergedById.set(item.id, item);
+        }
+        for (const srv of serverSubmissions) {
+          if (!srv || !srv.id || isForbiddenSubmission(srv)) continue;
+          const prev = mergedById.get(srv.id);
+          const normalizedSrv = normalizeWorldSubmission(srv as Record<string, any>, {
+            existingRecord: prev as any,
+            existingList: [...live, ...serverSubmissions],
+          });
+          const canonicalPioneerRenders = buildCanonicalPioneerRenders(normalizedSrv, {
+            videoUrl: normalizedSrv.videoUrl,
+          });
+          mergedById.set(normalizedSrv.id, {
+            ...normalizedSrv,
+            ...(canonicalPioneerRenders ? { renders: canonicalPioneerRenders } : {}),
+            votesCount:
+              serverCounts[normalizedSrv.id] !== undefined
+                ? serverCounts[normalizedSrv.id]
+                : normalizedSrv.votesCount,
+            hasVoted:
+              userVotedIds.includes(normalizedSrv.id) ||
+              hasUserVotedOnSubmission(normalizedSrv.id, effectiveVoterId, voterEmail),
+          });
+        }
+
         // Always ensure all 5 benchmark & VIP Pioneer worlds are included
         for (const initSub of INITIAL_SUBMISSIONS) {
-          if (!live.some((p) => p.id === initSub.id)) {
-            live.push(initSub);
+          if (!mergedById.has(initSub.id)) {
+            mergedById.set(initSub.id, initSub);
           }
         }
 
-        const equilibriumLive = assignEquilibriumCoordinates(live);
+        const combinedLive = Array.from(mergedById.values());
+        const equilibriumLive = assignEquilibriumCoordinates(combinedLive);
         const sortedLive = [...equilibriumLive].sort((a, b) => (b.votesCount || 0) - (a.votesCount || 0));
 
         if (typeof window !== 'undefined') {
@@ -1724,42 +1757,32 @@ export const fetchPlanetSubmissions = async (voterId?: string, voterEmail?: stri
 
   const combined = Array.from(submissionMap.values());
   const merged = combined.map((sub) => {
-    const isAmlemi = sub.id === 'planet-amlemi-genesis-01' || sub.planetName === 'Ämlemi';
-    const userVoted = userVotedIds.includes(sub.id) || hasUserVotedOnSubmission(sub.id, effectiveVoterId, voterEmail);
-    let votesCount = serverCounts[sub.id] !== undefined ? serverCounts[sub.id] : Math.max(1, sub.votesCount || 1);
-    if (isAmlemi && serverCounts[sub.id] === undefined) {
+    const normalizedSub = normalizeWorldSubmission(sub as Record<string, any>, {
+      existingList: combined,
+    });
+    const isAmlemi = normalizedSub.id === 'planet-amlemi-genesis-01' || normalizedSub.planetName === 'Ämlemi';
+    const userVoted = userVotedIds.includes(normalizedSub.id) || hasUserVotedOnSubmission(normalizedSub.id, effectiveVoterId, voterEmail);
+    let votesCount = serverCounts[normalizedSub.id] !== undefined ? serverCounts[normalizedSub.id] : Math.max(1, normalizedSub.votesCount || 1);
+    if (isAmlemi && serverCounts[normalizedSub.id] === undefined) {
       votesCount = userVoted ? 4 : 3;
     }
-    const isPreRelease = !sub.createdAt || new Date(sub.createdAt).getTime() < new Date('2027-01-09T00:00:00Z').getTime();
-    const isVip = Boolean(
-      sub.isVipPioneer ||
-      sub.is_vip_pioneer ||
-      (sub.pioneerBadge && sub.pioneerBadge.toUpperCase().includes('VIP')) ||
-      (sub.pioneer_badge && sub.pioneer_badge.toUpperCase().includes('VIP'))
-    );
-    const canonicalRenders = buildCanonicalPioneerRenders(sub);
+    const pioneerTrailer = getPioneerMasterVideoUrl(normalizedSub);
+    const resolvedVideoUrl = pioneerTrailer || normalizedSub.videoUrl || '';
+    const canonicalRenders = buildCanonicalPioneerRenders(normalizedSub, {
+      videoUrl: resolvedVideoUrl,
+    });
     return {
-      ...sub,
+      ...normalizedSub,
+      videoUrl: resolvedVideoUrl,
+      videoStatus: (resolvedVideoUrl ? 'READY' : normalizedSub.videoStatus || 'QUEUED_PENDING') as 'READY' | 'QUEUED_PENDING',
       ...(canonicalRenders ? { renders: canonicalRenders } : {}),
       votesCount,
       hasVoted: userVoted,
-      isPioneer: isAmlemi || (sub.isPioneer ?? isPreRelease),
-      isVipPioneer: isVip,
-      is_vip_pioneer: isVip,
-      pioneerBadge: isAmlemi
-        ? 'FOUNDING PIONEER · #01'
-        : isVip
-        ? 'VIP PIONEER'
-        : sub.pioneerBadge || (isPreRelease ? 'PIONEER 2027 · PRE-RELEASE' : undefined),
-      pioneer_badge: isAmlemi
-        ? 'FOUNDING PIONEER · #01'
-        : isVip
-        ? 'VIP PIONEER'
-        : sub.pioneer_badge || sub.pioneerBadge || (isPreRelease ? 'PIONEER 2027 · PRE-RELEASE' : undefined),
     };
   });
 
-  const sorted = [...merged].sort((a, b) => (b.votesCount || 0) - (a.votesCount || 0));
+  const equilibriumMerged = assignEquilibriumCoordinates(merged);
+  const sorted = [...equilibriumMerged].sort((a, b) => (b.votesCount || 0) - (a.votesCount || 0));
 
   if (typeof window !== 'undefined') {
     try {
@@ -1876,6 +1899,38 @@ export const fetchUserContestSubmission = async (
   nameOrUsername?: string
 ): Promise<PlanetSubmission | null> => {
   const localMatch = getUserContestSubmission(userId, email, nameOrUsername);
+
+  // Authoritative cross-device server lookup (/api/dossier/mine) so newly registered or
+  // API-generated worlds sync automatically even when opening My Assets on another browser/device.
+  if (userId || email) {
+    try {
+      const qs = new URLSearchParams();
+      if (userId) qs.set('userId', userId);
+      if (email) qs.set('email', email);
+      const mineRes = await fetch(`/api/dossier/mine?${qs.toString()}`);
+      if (mineRes.ok) {
+        const mineJson = await mineRes.json().catch(() => null);
+        if (mineJson?.success && mineJson.submission && !isForbiddenSubmission(mineJson.submission)) {
+          const canonical = normalizeWorldSubmission(mineJson.submission, {
+            existingRecord: localMatch as any,
+          });
+          const canonicalPioneer = buildCanonicalPioneerRenders(canonical, { videoUrl: canonical.videoUrl });
+          const finalSub: PlanetSubmission = canonicalPioneer
+            ? { ...canonical, renders: canonicalPioneer }
+            : canonical;
+          try {
+            const existing = getStoredPlanetSubmissions();
+            const updated = [finalSub, ...existing.filter((s) => s.id !== finalSub.id)];
+            localStorage.setItem(LOCAL_SUBMISSIONS_KEY, JSON.stringify(updated));
+          } catch {}
+          return finalSub;
+        }
+      }
+    } catch {
+      // Fall through cleanly to local / Supabase resolution
+    }
+  }
+
   if (localMatch) return localMatch;
 
   if (isSupabaseConfigured && (userId || email)) {
@@ -2292,69 +2347,61 @@ export const getPlanetPhotoCards = (sub: PlanetSubmission): PlanetPhotoCard[] =>
 
 // Save a new contest entry permanently to Supabase user_dossiers & localStorage in a single atomic operation
 export const savePlanetSubmission = async (
-  submission: PlanetSubmission
+  submission: PlanetSubmission,
+  options?: { skipServerSave?: boolean }
 ): Promise<{ success: boolean; submission: PlanetSubmission; error?: string }> => {
   try {
-    const videoUrl =
-      submission.videoUrl ||
-      submission.renders?.videoUrl ||
-      submission.renders?.video_url ||
-      '';
-    const sfxAudioUrl =
-      submission.sfxAudioUrl ||
-      submission.renders?.sfxAudioUrl ||
-      submission.renders?.sfx_audio_url ||
-      '';
+    const existing = getStoredPlanetSubmissions();
+    const existingRecord = existing.find((s) => s.id === submission.id) || null;
+    const normalizedRenders = normalizeWorldRenders(
+      submission.renders,
+      submission.videoUrl,
+      submission.sfxAudioUrl,
+      submission
+    );
+    const coords =
+      submission.coordX !== undefined &&
+      submission.coordY !== undefined &&
+      (submission.coordX !== 0 || submission.coordY !== 0)
+        ? {
+            x: submission.coordX,
+            y: submission.coordY,
+            sectorId: submission.sectorId || 'SECTOR ALPHA-01',
+            armId: submission.armId,
+            armName: submission.armName,
+          }
+        : submission.coord_x !== undefined &&
+          submission.coord_y !== undefined &&
+          (submission.coord_x !== 0 || submission.coord_y !== 0)
+        ? {
+            x: submission.coord_x,
+            y: submission.coord_y,
+            sectorId: submission.sectorId || 'SECTOR ALPHA-01',
+            armId: submission.armId,
+            armName: submission.armName,
+          }
+        : getDeterministicPlanetCoordinates(submission.id, submission.planetName);
 
-    const coords = (submission.coordX !== undefined && submission.coordY !== undefined)
-      ? { x: submission.coordX, y: submission.coordY, sectorId: submission.sectorId || 'SECTOR ALPHA-01', armId: submission.armId, armName: submission.armName }
-      : (submission.coord_x !== undefined && submission.coord_y !== undefined)
-      ? { x: submission.coord_x, y: submission.coord_y, sectorId: submission.sectorId || 'SECTOR ALPHA-01', armId: submission.armId, armName: submission.armName }
-      : getDeterministicPlanetCoordinates(submission.id, submission.planetName);
-
-    const isVip = Boolean(
-      submission.isVipPioneer ||
-      submission.is_vip_pioneer ||
-      (submission.pioneerBadge && submission.pioneerBadge.toUpperCase().includes('VIP')) ||
-      (submission.pioneer_badge && submission.pioneer_badge.toUpperCase().includes('VIP'))
+    const enrichedSubmission: PlanetSubmission = normalizeWorldSubmission(
+      {
+        ...submission,
+        renders: normalizedRenders,
+        videoUrl: normalizedRenders.videoUrl,
+        sfxAudioUrl: normalizedRenders.sfxAudioUrl,
+        coordX: coords.x,
+        coordY: coords.y,
+        coord_x: coords.x,
+        coord_y: coords.y,
+        sectorId: coords.sectorId,
+        armId: coords.armId,
+        armName: coords.armName,
+      },
+      { existingRecord: existingRecord as any, existingList: existing }
     );
 
-    const enrichedSubmission: PlanetSubmission = {
-      ...submission,
-      votesCount: Math.max(1, submission.votesCount || 1),
-      isPioneer: true,
-      isVipPioneer: isVip,
-      is_vip_pioneer: isVip,
-      pioneerBadge: isVip ? 'VIP PIONEER' : (submission.pioneerBadge || 'PIONEER 2027'),
-      pioneer_badge: isVip ? 'VIP PIONEER' : (submission.pioneer_badge || submission.pioneerBadge || 'PIONEER 2027'),
-      videoUrl,
-      videoStatus: videoUrl ? 'READY' : submission.videoStatus || 'QUEUED_PENDING',
-      sfxAudioUrl,
-      sfxStatus: sfxAudioUrl ? 'READY' : submission.sfxStatus || 'QUEUED_PENDING',
-      coordX: coords.x,
-      coordY: coords.y,
-      coord_x: coords.x,
-      coord_y: coords.y,
-      sectorId: coords.sectorId,
-      armId: coords.armId,
-      armName: coords.armName,
-      renders: {
-        ...submission.renders,
-        '01_main': submission.renders.hero,
-        '02_flora': submission.renders.flora,
-        '03_fauna': submission.renders.fauna,
-        '04_atmo': submission.renders.atmosphere,
-        '05_lore': submission.renders.landmark,
-        videoUrl,
-        video_url: videoUrl,
-        videoStatus: videoUrl ? 'READY' : submission.videoStatus || 'QUEUED_PENDING',
-        sfxAudioUrl,
-        sfx_audio_url: sfxAudioUrl,
-        sfxStatus: sfxAudioUrl ? 'READY' : submission.sfxStatus || 'QUEUED_PENDING',
-      },
-    };
+    const videoUrl = enrichedSubmission.videoUrl || '';
+    const isVip = Boolean(enrichedSubmission.isVipPioneer);
 
-    const existing = getStoredPlanetSubmissions();
     const updated = [enrichedSubmission, ...existing.filter((s) => s.id !== enrichedSubmission.id)];
     localStorage.setItem(LOCAL_SUBMISSIONS_KEY, JSON.stringify(updated));
 
@@ -2381,62 +2428,85 @@ export const savePlanetSubmission = async (
     }
 
     // Step 2.5: Dedicated server-side submission persistence to data/submissions_store.json
-    try {
-      await fetch('/api/dossier/submission', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(enrichedSubmission),
-      });
-    } catch (serverErr) {
-      console.warn('[Contest] Server submission save notice:', serverErr);
+    // Skipped cleanly when caller (e.g. /api/qr-synthesis-gate/claim) already saved authoritatively.
+    let finalSubmission = enrichedSubmission;
+    if (!options?.skipServerSave) {
+      try {
+        const srvRes = await fetch('/api/dossier/submission', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(enrichedSubmission),
+        });
+        const srvJson = await srvRes.json().catch(() => null);
+        if (srvRes.ok && srvJson?.submission) {
+          finalSubmission = normalizeWorldSubmission(srvJson.submission, {
+            existingRecord: enrichedSubmission as any,
+            existingList: updated,
+          });
+          const refreshed = [finalSubmission, ...updated.filter((s) => s.id !== finalSubmission.id)];
+          localStorage.setItem(LOCAL_SUBMISSIONS_KEY, JSON.stringify(refreshed));
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('akinoya_planet_submissions_updated', { detail: refreshed }));
+          }
+        }
+      } catch (serverErr) {
+        console.warn('[Contest] Server submission save notice:', serverErr);
+      }
     }
 
     // Step 3: Atomic Supabase cloud persistence (user_dossiers table: 5 photos + lore + 9:16 video_url + coordinates)
     if (isSupabaseConfigured) {
       try {
         const basePayload: Record<string, any> = {
-          id: enrichedSubmission.id,
-          user_id: enrichedSubmission.userId,
-          author_name: enrichedSubmission.authorName,
-          author_username: enrichedSubmission.authorUsername,
-          author_email: enrichedSubmission.authorEmail,
-          author_avatar_gradient: enrichedSubmission.authorAvatarGradient,
-          planet_name: enrichedSubmission.planetName,
-          atmosphere: enrichedSubmission.atmosphere,
-          flora: enrichedSubmission.flora,
-          fauna: enrichedSubmission.fauna,
-          sonic_vibe: enrichedSubmission.sonicVibe,
-          visual_aesthetic: enrichedSubmission.visualAesthetic,
-          landmark: enrichedSubmission.landmark,
-          additional_notes: enrichedSubmission.additionalNotes,
+          id: finalSubmission.id,
+          user_id: finalSubmission.userId,
+          author_name: finalSubmission.authorName,
+          author_username: finalSubmission.authorUsername,
+          author_email: finalSubmission.authorEmail,
+          author_avatar_gradient: finalSubmission.authorAvatarGradient,
+          planet_name: finalSubmission.planetName,
+          atmosphere: finalSubmission.atmosphere,
+          flora: finalSubmission.flora,
+          fauna: finalSubmission.fauna,
+          sonic_vibe: finalSubmission.sonicVibe,
+          visual_aesthetic: finalSubmission.visualAesthetic,
+          landmark: finalSubmission.landmark,
+          additional_notes: finalSubmission.additionalNotes,
           is_pioneer: true,
           is_vip_pioneer: isVip,
-          pioneer_badge: isVip ? 'VIP PIONEER' : (submission.pioneerBadge || 'PIONEER 2027'),
+          pioneer_badge: finalSubmission.pioneerBadge,
           human_answers: {
-            ...(enrichedSubmission.humanAnswers || {}),
-            biome: enrichedSubmission.biome,
-            sectorName: enrichedSubmission.sectorName,
+            ...(finalSubmission.humanAnswers || {}),
+            biome: finalSubmission.biome,
+            sectorName: finalSubmission.sectorName,
             video_url: videoUrl,
-            coord_x: coords.x,
-            coord_y: coords.y,
-            sector_id: coords.sectorId,
+            coord_x: finalSubmission.coordX,
+            coord_y: finalSubmission.coordY,
+            sector_id: finalSubmission.sectorId,
+            edition_number: finalSubmission.editionNumber,
             is_vip_pioneer: isVip,
             isVipPioneer: isVip,
-            pioneer_badge: isVip ? 'VIP PIONEER' : (submission.pioneerBadge || 'PIONEER 2027'),
+            pioneer_badge: finalSubmission.pioneerBadge,
           },
-          generated_lore: enrichedSubmission.generatedLore,
-          renders: enrichedSubmission.renders,
-          votes_count: enrichedSubmission.votesCount,
-          status: enrichedSubmission.status,
-          coord_x: coords.x,
-          coord_y: coords.y,
-          sector_id: coords.sectorId,
-          created_at: enrichedSubmission.createdAt,
+          generated_lore: finalSubmission.generatedLore,
+          renders: finalSubmission.renders,
+          votes_count: finalSubmission.votesCount,
+          status: finalSubmission.status,
+          coord_x: finalSubmission.coordX,
+          coord_y: finalSubmission.coordY,
+          sector_id: finalSubmission.sectorId,
+          created_at: finalSubmission.createdAt,
         };
 
         const { error: firstErr } = await supabase
           .from('user_dossiers')
-          .upsert({ ...basePayload, video_url: videoUrl, coord_x: coords.x, coord_y: coords.y, sector_id: coords.sectorId });
+          .upsert({
+            ...basePayload,
+            video_url: videoUrl,
+            coord_x: finalSubmission.coordX,
+            coord_y: finalSubmission.coordY,
+            sector_id: finalSubmission.sectorId,
+          });
 
         if (firstErr) {
           await supabase.from('user_dossiers').upsert(basePayload);
@@ -2446,7 +2516,7 @@ export const savePlanetSubmission = async (
       }
     }
 
-    return { success: true, submission: enrichedSubmission };
+    return { success: true, submission: finalSubmission };
   } catch (err: any) {
     console.error('[Contest] Failed to save submission:', err);
     return { success: false, submission, error: err?.message || 'Save error' };

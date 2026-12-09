@@ -533,6 +533,501 @@ var init_vipTokens2 = __esm({
   }
 });
 
+// src/utils/worldCanonical.ts
+var worldCanonical_exports = {};
+__export(worldCanonical_exports, {
+  CANON_PIONEER_EDITIONS: () => CANON_PIONEER_EDITIONS,
+  buildWorldStoryCardSpec: () => buildWorldStoryCardSpec,
+  buildWorldTrailerTemplateSpec: () => buildWorldTrailerTemplateSpec,
+  computeDeterministicWorldCoordinates: () => computeDeterministicWorldCoordinates,
+  computeWorldVerificationCode: () => computeWorldVerificationCode,
+  deriveCanonicalEditionNumber: () => deriveCanonicalEditionNumber,
+  getCanonicalWorldBadgeLabel: () => getCanonicalWorldBadgeLabel,
+  hasOwnWorldRenders: () => hasOwnWorldRenders,
+  hasOwnWorldVideo: () => hasOwnWorldVideo,
+  hashStringUnsigned: () => hashStringUnsigned,
+  isCanonPioneerIdOrName: () => isCanonPioneerIdOrName,
+  isForeignPioneerRenderUrl: () => isForeignPioneerRenderUrl,
+  isForeignPioneerTrailerUrl: () => isForeignPioneerTrailerUrl,
+  matchCanonPioneer: () => matchCanonPioneer,
+  normalizeWorldRenders: () => normalizeWorldRenders,
+  normalizeWorldSubmission: () => normalizeWorldSubmission
+});
+function hashStringUnsigned(input) {
+  let hash = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+function matchCanonPioneer(world) {
+  if (!world) return null;
+  const id = String(world.id || "").trim().toLowerCase();
+  const name = String(world.planetName || world.planet_name || "").trim().toLowerCase();
+  for (const pioneer of CANON_PIONEER_EDITIONS) {
+    if (id === pioneer.id || id === "planet-felix-vip-02" && pioneer.editionNumber === 2) {
+      return pioneer;
+    }
+    if (name && pioneer.names.includes(name)) {
+      return pioneer;
+    }
+  }
+  return null;
+}
+function isCanonPioneerIdOrName(world) {
+  return Boolean(matchCanonPioneer(world));
+}
+function isForeignPioneerTrailerUrl(url, world) {
+  const clean = String(url || "").trim().toLowerCase();
+  if (!clean) return false;
+  if (isCanonPioneerIdOrName(world)) return false;
+  return CANON_PIONEER_TRAILER_TOKENS.some((token) => clean.includes(token));
+}
+function isForeignPioneerRenderUrl(url, world) {
+  const clean = String(url || "").trim().toLowerCase();
+  if (!clean) return false;
+  if (isCanonPioneerIdOrName(world)) return false;
+  return clean.includes("pioneer_worlds/") || clean.includes("amlemi_renders/") || clean.includes("01-orbital") || clean.includes("amlemi_01") || clean.includes("felix_01");
+}
+function hasOwnWorldRenders(world) {
+  if (!world) return false;
+  if (isCanonPioneerIdOrName(world)) return true;
+  const renders = world.renders || {};
+  const hero = String(renders.hero || renders["01_main"] || "").trim();
+  if (!hero) return false;
+  if (isForeignPioneerRenderUrl(hero, world)) return false;
+  const genStatus = String(world.generationStatus || world.generatie_status || "").trim().toLowerCase();
+  if (genStatus === "klaar" || genStatus === "ready") return true;
+  return /^https?:\/\//i.test(hero) || hero.startsWith("/") || hero.startsWith("data:image/");
+}
+function hasOwnWorldVideo(world, dynamicVideoUrl) {
+  if (!world) return false;
+  if (isCanonPioneerIdOrName(world)) return true;
+  const rawUrl = String(
+    world.videoUrl || world.video_url || world.renders?.videoUrl || world.renders?.video_url || world.renders?.falVideoUrl || world.humanAnswers?.video_url || dynamicVideoUrl || ""
+  ).trim();
+  if (!rawUrl) return false;
+  if (isForeignPioneerTrailerUrl(rawUrl, world)) return false;
+  return /^https?:\/\//i.test(rawUrl) || rawUrl.startsWith("/") || rawUrl.startsWith("blob:");
+}
+function computeDeterministicWorldCoordinates(id, planetName) {
+  const canon = matchCanonPioneer({ id, planetName });
+  if (canon) {
+    return { ...canon.defaultCoords };
+  }
+  const key = `${id || "world"}:${(planetName || "sector").toLowerCase()}`;
+  const h1 = hashStringUnsigned(key);
+  const h2 = hashStringUnsigned(`r:${key}`);
+  const h3 = hashStringUnsigned(`j:${key}`);
+  const arm = SPIRAL_ARMS[h1 % SPIRAL_ARMS.length];
+  const tierIdx = h2 % SPIRAL_RADIAL_TIERS.length;
+  const baseRadius = SPIRAL_RADIAL_TIERS[tierIdx];
+  const radiusJitter = h3 % 220 - 110;
+  const radius = Math.max(520, baseRadius + radiusJitter);
+  const theta = arm.baseAngle + SPIRAL_B * Math.log(Math.max(SPIRAL_R0, radius) / SPIRAL_R0) + ((h3 >>> 8) % 24 - 12) * 0.012;
+  const x = Math.round(radius * Math.cos(theta));
+  const y = Math.round(radius * Math.sin(theta));
+  const sectorCode = String((h1 >>> 4) % 89 + 10).padStart(2, "0");
+  const armPrefix = arm.name.split(" ")[0];
+  return {
+    x: x === 0 && y === 0 ? 640 : x,
+    y,
+    sectorId: `SECTOR ${armPrefix}-${sectorCode}`,
+    armId: arm.id,
+    armName: arm.name
+  };
+}
+function deriveCanonicalEditionNumber(world, allSubmissions) {
+  if (!world) return 1;
+  const canon = matchCanonPioneer(world);
+  if (canon) return canon.editionNumber;
+  const explicitNum = Number(
+    world.editionNumber ?? world.edition_number ?? world.worldNumber ?? world.worldIndex ?? world.index ?? 0
+  );
+  if (Number.isFinite(explicitNum) && explicitNum >= 6) {
+    return Math.floor(explicitNum);
+  }
+  const badge = String(world.pioneerBadge || world.pioneer_badge || "");
+  const badgeMatch = badge.match(/#0*(\d+)/);
+  if (badgeMatch) {
+    const parsed = parseInt(badgeMatch[1], 10);
+    if (Number.isFinite(parsed) && parsed >= 6) return parsed;
+  }
+  if (allSubmissions && allSubmissions.length > 0 && world.id) {
+    const customSorted = allSubmissions.filter((item) => item && item.id && !isCanonPioneerIdOrName(item)).sort((a, b) => {
+      const ta = Date.parse(String(a.createdAt || a.created_at || "")) || 0;
+      const tb = Date.parse(String(b.createdAt || b.created_at || "")) || 0;
+      if (ta !== tb) return ta - tb;
+      return String(a.id).localeCompare(String(b.id));
+    });
+    const idx = customSorted.findIndex((item) => item.id === world.id);
+    if (idx >= 0) {
+      return 6 + idx;
+    }
+    return 6 + customSorted.length;
+  }
+  const seed = hashStringUnsigned(`${world.id || ""}:${world.planetName || world.planet_name || ""}`);
+  return 6 + seed % 94;
+}
+function computeWorldVerificationCode(id, planetName, authorName, editionNumber) {
+  const canon = matchCanonPioneer({ id, planetName });
+  if (canon?.editionNumber === 1) {
+    return "AKN-WLD-2027-001-GENESIS";
+  }
+  let hash = 1103515245;
+  const raw = `${id}:${planetName}:${authorName}`;
+  for (let i = 0; i < raw.length; i++) {
+    hash = Math.imul(hash ^ raw.charCodeAt(i), 16777619);
+  }
+  const hexSuffix = (Math.abs(hash) % 65535).toString(16).toUpperCase().padStart(4, "0");
+  const paddedNum = String(Math.max(1, editionNumber)).padStart(3, "0");
+  return `AKN-WLD-2027-${paddedNum}-${hexSuffix}`;
+}
+function getCanonicalWorldBadgeLabel(world) {
+  const canon = matchCanonPioneer(world);
+  if (canon?.editionNumber === 1) return "FOUNDING PIONEER \xB7 GENESIS BENCHMARK";
+  const badgeUpper = String(world.pioneerBadge || world.pioneer_badge || "").toUpperCase();
+  if (world.isVipPioneer || world.is_vip_pioneer || badgeUpper.includes("VIP")) {
+    return "VIP PIONEER \xB7 2027 ARCHIVE";
+  }
+  if (world.isPioneer !== false) {
+    return "PIONEER 2027 \xB7 PRE-RELEASE";
+  }
+  return "VERIFIED PLANETARY ARCHIVE";
+}
+function normalizeWorldRenders(rawRenders, topLevelVideoUrl, topLevelSfxUrl, worldRef) {
+  const src = rawRenders || {};
+  const hero = String(src.hero || src["01_main"] || src["01_Main"] || "").trim();
+  const flora = String(src.flora || src["02_flora"] || src["02_Flora"] || src.ecosystem || "").trim();
+  const fauna = String(src.fauna || src["03_fauna"] || src["03_Fauna"] || "").trim();
+  const atmosphere = String(
+    src.atmosphere || src["04_atmo"] || src["04_atmosphere"] || src["04_Atmosphere"] || ""
+  ).trim();
+  const landmark = String(src.landmark || src["05_lore"] || src["05_Lore"] || "").trim();
+  const rawVideo = String(
+    topLevelVideoUrl || src.videoUrl || src.video_url || src.falVideoUrl || ""
+  ).trim();
+  const videoUrl = isForeignPioneerTrailerUrl(rawVideo, worldRef) ? "" : rawVideo;
+  const sfxAudioUrl = String(
+    topLevelSfxUrl || src.sfxAudioUrl || src.sfx_audio_url || ""
+  ).trim();
+  return {
+    ...src,
+    hero,
+    flora,
+    fauna,
+    atmosphere,
+    landmark,
+    ecosystem: flora,
+    "01_main": hero,
+    "02_flora": flora,
+    "03_fauna": fauna,
+    "04_atmo": atmosphere,
+    "04_atmosphere": atmosphere,
+    "05_lore": landmark,
+    videoUrl,
+    video_url: videoUrl,
+    videoStatus: videoUrl ? "READY" : src.videoStatus === "READY" ? "READY" : "QUEUED_PENDING",
+    sfxAudioUrl,
+    sfx_audio_url: sfxAudioUrl,
+    sfxStatus: sfxAudioUrl ? "READY" : src.sfxStatus === "READY" ? "READY" : "QUEUED_PENDING"
+  };
+}
+function buildWorldStoryCardSpec(world, editionNumber) {
+  const id = String(world.id || "planet-unknown").trim();
+  const planetName = String(world.planetName || world.planet_name || "\xC4kinoya Frontier").trim();
+  const authorName = String(world.authorName || world.author_name || "Anonymous Creator").trim();
+  const isAmlemi = matchCanonPioneer({ id, planetName })?.editionNumber === 1;
+  const verificationCode = computeWorldVerificationCode(id, planetName, authorName, editionNumber);
+  const badgeLabel = getCanonicalWorldBadgeLabel(world);
+  return {
+    aspectRatio: "9:16",
+    resolution: "1080x1920",
+    editionNumber,
+    verificationCode,
+    badgeLabel,
+    shareUrl: `https://sillowmill.com/galaxy?planet=${encodeURIComponent(id)}`,
+    slotLabels: [
+      "01_MAIN \xB7 ORBITAL HORIZON",
+      "02 \xB7 FLORA",
+      "03 \xB7 FAUNA",
+      isAmlemi ? "04 \xB7 COCKPIT CANOPY" : "04 \xB7 ATMOSPHERE",
+      "05 \xB7 LORE"
+    ],
+    ready: hasOwnWorldRenders(world) || hasOwnWorldVideo(world)
+  };
+}
+function buildWorldTrailerTemplateSpec(world, editionNumber) {
+  const id = String(world.id || "planet-unknown").trim();
+  const planetName = String(world.planetName || world.planet_name || "\xC4kinoya Frontier").trim();
+  const authorName = String(world.authorName || world.author_name || "Anonymous Creator").trim();
+  const verificationCode = computeWorldVerificationCode(id, planetName, authorName, editionNumber);
+  const badgeLabel = getCanonicalWorldBadgeLabel(world);
+  return {
+    aspectRatio: "9:16",
+    resolution: "1080x1920",
+    durationMs: 5e3,
+    brandedOverlay: true,
+    editionNumber,
+    verificationCode,
+    badgeLabel,
+    ready: hasOwnWorldVideo(world)
+  };
+}
+function normalizeWorldSubmission(raw, options) {
+  const prev = options?.existingRecord || {};
+  const merged = { ...prev, ...raw };
+  const id = String(
+    merged.id || merged.registrationId || merged.registratie_id || `planet-${Date.now().toString(36)}`
+  ).trim();
+  const planetName = String(
+    merged.planetName || merged.planet_name || merged.worldName || merged.sectorName || "\xC4kinoya Frontier"
+  ).trim();
+  const canon = matchCanonPioneer({ id, planetName });
+  const authorEmail = String(
+    merged.authorEmail || merged.author_email || merged.email || merged.humanAnswers?.email || ""
+  ).trim().toLowerCase();
+  const authorName = String(
+    merged.authorName || merged.author_name || merged.userName || (authorEmail ? authorEmail.split("@")[0] : "Anonymous Creator")
+  ).trim();
+  const authorUsername = String(
+    merged.authorUsername || merged.author_username || authorName.toLowerCase().replace(/[^a-z0-9_]+/g, "") || "creator"
+  ).trim();
+  const userId = String(merged.userId || merged.user_id || authorEmail || `user-${id}`).trim();
+  const prevNormRenders = normalizeWorldRenders(prev.renders || {}, void 0, void 0, { id, planetName });
+  const rawNormRenders = normalizeWorldRenders(raw.renders || {}, void 0, void 0, { id, planetName });
+  const combinedRenders = {
+    ...prevNormRenders,
+    ...raw.renders || {},
+    hero: rawNormRenders.hero || prevNormRenders.hero,
+    flora: rawNormRenders.flora || prevNormRenders.flora,
+    fauna: rawNormRenders.fauna || prevNormRenders.fauna,
+    atmosphere: rawNormRenders.atmosphere || prevNormRenders.atmosphere,
+    landmark: rawNormRenders.landmark || prevNormRenders.landmark
+  };
+  delete combinedRenders["01_main"];
+  delete combinedRenders["02_flora"];
+  delete combinedRenders["03_fauna"];
+  delete combinedRenders["04_atmo"];
+  delete combinedRenders["04_atmosphere"];
+  delete combinedRenders["05_lore"];
+  const rawVideoUrl = String(
+    raw.videoUrl || raw.video_url || rawNormRenders.videoUrl || prev.videoUrl || prev.video_url || prevNormRenders.videoUrl || merged.humanAnswers?.video_url || merged.human_answers?.video_url || ""
+  ).trim();
+  const rawSfxUrl = String(
+    raw.sfxAudioUrl || raw.sfx_audio_url || rawNormRenders.sfxAudioUrl || prev.sfxAudioUrl || prev.sfx_audio_url || prevNormRenders.sfxAudioUrl || ""
+  ).trim();
+  const renders = normalizeWorldRenders(combinedRenders, rawVideoUrl, rawSfxUrl, { id, planetName });
+  const videoUrl = renders.videoUrl || "";
+  const sfxAudioUrl = renders.sfxAudioUrl || "";
+  const rawCoordX = raw.coordX ?? raw.coord_x ?? prev.coordX ?? prev.coord_x;
+  const rawCoordY = raw.coordY ?? raw.coord_y ?? prev.coordY ?? prev.coord_y;
+  const hasValidCoords = typeof rawCoordX === "number" && typeof rawCoordY === "number" && Number.isFinite(rawCoordX) && Number.isFinite(rawCoordY) && (rawCoordX !== 0 || rawCoordY !== 0);
+  const deterministicCoords = computeDeterministicWorldCoordinates(id, planetName);
+  const coordX = canon ? canon.defaultCoords.x : hasValidCoords ? rawCoordX : deterministicCoords.x;
+  const coordY = canon ? canon.defaultCoords.y : hasValidCoords ? rawCoordY : deterministicCoords.y;
+  const sectorId = String(
+    merged.sectorId || merged.sector_id || (canon ? canon.defaultCoords.sectorId : deterministicCoords.sectorId)
+  ).trim();
+  const armId = String(
+    merged.armId || merged.arm_id || (canon ? canon.defaultCoords.armId : deterministicCoords.armId)
+  ).trim();
+  const armName = String(
+    merged.armName || merged.arm_name || (canon ? canon.defaultCoords.armName : deterministicCoords.armName)
+  ).trim();
+  const createdAt = String(merged.createdAt || merged.created_at || (/* @__PURE__ */ new Date()).toISOString());
+  const parsedCreatedAt = Date.parse(createdAt);
+  const isPreRelease = Number.isNaN(parsedCreatedAt) || parsedCreatedAt < PRE_RELEASE_CUTOFF_MS;
+  const isVip = Boolean(
+    merged.isVipPioneer || merged.is_vip_pioneer || merged.humanAnswers?.is_vip_pioneer || merged.humanAnswers?.isVipPioneer || merged.human_answers?.is_vip_pioneer || String(merged.pioneerBadge || merged.pioneer_badge || "").toUpperCase().includes("VIP")
+  );
+  const editionNumber = deriveCanonicalEditionNumber(
+    {
+      ...merged,
+      id,
+      planetName,
+      createdAt
+    },
+    options?.existingList
+  );
+  const isAmlemi = canon?.editionNumber === 1;
+  const isPioneer = isAmlemi || (merged.isPioneer ?? isPreRelease);
+  const pioneerBadge = isAmlemi ? "FOUNDING PIONEER \xB7 #01" : isVip ? "VIP PIONEER" : String(
+    merged.pioneerBadge || merged.pioneer_badge || (isPreRelease ? `PIONEER 2027 \xB7 #${String(editionNumber).padStart(2, "0")}` : `EXPLORER \xB7 #${String(editionNumber).padStart(2, "0")}`)
+  );
+  const humanAnswers = {
+    ...prev.humanAnswers || prev.human_answers || {},
+    ...raw.humanAnswers || raw.human_answers || {},
+    planetName,
+    biome: merged.biome || raw.humanAnswers?.biome || prev.humanAnswers?.biome || "",
+    sectorName: merged.sectorName || raw.humanAnswers?.sectorName || planetName,
+    video_url: videoUrl || void 0,
+    coord_x: coordX,
+    coord_y: coordY,
+    sector_id: sectorId,
+    edition_number: editionNumber
+  };
+  const atmosphere = String(
+    merged.atmosphere || humanAnswers.naturalEnvironment || humanAnswers.q1 || merged.biome || "Ionized cosmic twilight atmosphere."
+  ).trim();
+  const flora = String(
+    merged.flora || humanAnswers.creativeExpression || humanAnswers.q2 || merged.biome || "Bioluminescent alien botanical flora."
+  ).trim();
+  const fauna = String(
+    merged.fauna || humanAnswers.admiredCreature || humanAnswers.q4 || "Indigenous high-altitude celestial wildlife."
+  ).trim();
+  const landmark = String(
+    merged.landmark || humanAnswers.colorPalette || humanAnswers.q3 || `Ancient Monolith of ${planetName}`
+  ).trim();
+  const futurePromise = String(
+    merged.futurePromise || merged.future_promise || humanAnswers.futurePromise || humanAnswers.lifePhilosophy || humanAnswers.q5 || ""
+  ).trim();
+  const generatedLore = String(
+    merged.generatedLore || merged.generated_lore || `${planetName} is a verified planetary sector within the Sillow Mill \u2014 \xC4kinoya universe${merged.biome ? `, shaped by ${merged.biome}` : ""}.`
+  ).trim();
+  const normalizedBase = {
+    ...merged,
+    id,
+    userId,
+    authorName,
+    authorUsername,
+    authorEmail,
+    authorAvatarGradient: String(
+      merged.authorAvatarGradient || merged.author_avatar_gradient || "from-cyan-400 to-amber-500"
+    ),
+    planetName: isAmlemi ? "\xC4mlemi" : planetName,
+    atmosphere,
+    flora,
+    fauna,
+    sonicVibe: String(merged.sonicVibe || merged.sonic_vibe || "432Hz Deep Space Harmonic Resonance"),
+    visualAesthetic: String(merged.visualAesthetic || merged.visual_aesthetic || "\xC4kinoya 4K Cinematic Sci-Fi Master"),
+    landmark,
+    additionalNotes: String(merged.additionalNotes || merged.additional_notes || ""),
+    biome: merged.biome || humanAnswers.biome || void 0,
+    customBiome: merged.customBiome || humanAnswers.customBiome || void 0,
+    sectorName: merged.sectorName || planetName,
+    humanAnswers,
+    futurePromise,
+    generatedLore,
+    renders,
+    videoUrl,
+    videoStatus: videoUrl ? "READY" : merged.videoStatus === "READY" ? "READY" : "QUEUED_PENDING",
+    sfxAudioUrl,
+    sfxStatus: sfxAudioUrl ? "READY" : merged.sfxStatus === "READY" ? "READY" : "QUEUED_PENDING",
+    coordX,
+    coordY,
+    coord_x: coordX,
+    coord_y: coordY,
+    sectorId,
+    armId,
+    armName,
+    votesCount: isAmlemi ? Math.max(3, Number(merged.votesCount ?? merged.votes_count ?? 3)) : Math.max(1, Number(merged.votesCount ?? merged.votes_count ?? 1)),
+    hasVoted: Boolean(merged.hasVoted),
+    isPioneer,
+    isVipPioneer: isVip,
+    is_vip_pioneer: isVip,
+    isSandbox: Boolean(merged.isSandbox || merged.is_sandbox),
+    pioneerBadge,
+    pioneer_badge: pioneerBadge,
+    adminApproved: Boolean(merged.adminApproved || merged.admin_approved || merged.galaxyApproved || canon),
+    isActivated: Boolean(merged.isActivated || merged.is_activated || merged.adminApproved || canon),
+    generationStatus: merged.generationStatus || merged.generatie_status || (hasOwnWorldRenders({ id, planetName, renders }) ? "Klaar" : "Wachtrij"),
+    editionNumber,
+    status: merged.status || (hasOwnWorldRenders({ id, planetName, renders }) ? "PUBLISHED" : "SUBMITTED"),
+    createdAt,
+    votingDeadline: String(merged.votingDeadline || "June 30, 2027")
+  };
+  normalizedBase.storyCard = buildWorldStoryCardSpec(normalizedBase, editionNumber);
+  normalizedBase.trailerTemplate = buildWorldTrailerTemplateSpec(normalizedBase, editionNumber);
+  return normalizedBase;
+}
+var CANON_PIONEER_EDITIONS, CANON_PIONEER_TRAILER_TOKENS, SPIRAL_ARMS, SPIRAL_RADIAL_TIERS, SPIRAL_B, SPIRAL_R0, PRE_RELEASE_CUTOFF_MS;
+var init_worldCanonical = __esm({
+  "src/utils/worldCanonical.ts"() {
+    CANON_PIONEER_EDITIONS = [
+      {
+        id: "planet-amlemi-genesis-01",
+        editionNumber: 1,
+        names: ["\xE4mlemi", "amlemi"],
+        defaultCoords: {
+          x: 243,
+          y: -176,
+          sectorId: "SECTOR AKN-01 (CAPITAL MERIDIAN)",
+          armId: "arm-0",
+          armName: "ORION MERIDIAN"
+        }
+      },
+      {
+        id: "planet-felix-test-01",
+        editionNumber: 2,
+        names: ["felix"],
+        defaultCoords: {
+          x: -180,
+          y: -240,
+          sectorId: "SECTOR CYGNUS-01 (VIP FRONTIER)",
+          armId: "arm-1",
+          armName: "CYGNUS ARC"
+        }
+      },
+      {
+        id: "planet-nathan-pioneer-03",
+        editionNumber: 3,
+        names: ["ankrau", "nathos", "natharia"],
+        defaultCoords: {
+          x: 520,
+          y: 280,
+          sectorId: "SECTOR LYRA-03 (PIONEER FRONTIER)",
+          armId: "arm-2",
+          armName: "LYRA VEIL"
+        }
+      },
+      {
+        id: "planet-florian-pioneer-04",
+        editionNumber: 4,
+        names: ["florium", "floriana"],
+        defaultCoords: {
+          x: -460,
+          y: 360,
+          sectorId: "SECTOR AQUILA-04 (PIONEER FRONTIER)",
+          armId: "arm-3",
+          armName: "AQUILA SPUR"
+        }
+      },
+      {
+        id: "planet-seppe-pioneer-05",
+        editionNumber: 5,
+        names: ["sepplon", "seppion"],
+        defaultCoords: {
+          x: 110,
+          y: -610,
+          sectorId: "SECTOR VELA-05 (PIONEER FRONTIER)",
+          armId: "arm-4",
+          armName: "VELA HORIZON"
+        }
+      }
+    ];
+    CANON_PIONEER_TRAILER_TOKENS = [
+      "amlemi_trailer",
+      "felix_trailer",
+      "ankrau_trailer",
+      "florium_trailer",
+      "sepplon_trailer"
+    ];
+    SPIRAL_ARMS = [
+      { id: "arm-0", name: "ORION MERIDIAN", baseAngle: -0.62 },
+      { id: "arm-1", name: "CYGNUS ARC", baseAngle: 0.64 },
+      { id: "arm-2", name: "LYRA VEIL", baseAngle: 1.9 },
+      { id: "arm-3", name: "AQUILA SPUR", baseAngle: 3.16 },
+      { id: "arm-4", name: "VELA HORIZON", baseAngle: 4.42 }
+    ];
+    SPIRAL_RADIAL_TIERS = [560, 1040, 1520, 2e3, 2480, 2960, 3440];
+    SPIRAL_B = 0.62;
+    SPIRAL_R0 = 300;
+    PRE_RELEASE_CUTOFF_MS = Date.parse("2027-01-09T00:00:00Z");
+  }
+});
+
 // src/server/authVoteService.ts
 var authVoteService_exports = {};
 __export(authVoteService_exports, {
@@ -542,6 +1037,7 @@ __export(authVoteService_exports, {
   deployMondayBatchRecords: () => deployMondayBatchRecords,
   findExistingSubmissionByAccount: () => findExistingSubmissionByAccount,
   getAllSubmissionRecords: () => getAllSubmissionRecords,
+  getSubmissionRecordByIdOrAccount: () => getSubmissionRecordByIdOrAccount,
   getUserByEmail: () => getUserByEmail,
   getUserByStripeCustomerId: () => getUserByStripeCustomerId,
   getUserFromSessionToken: () => getUserFromSessionToken,
@@ -766,9 +1262,11 @@ function saveSubmissionRecord(sub) {
     return { success: false, submission: sub };
   }
   _submissionsStore = loadSubmissionsStore();
+  const existingList = Object.values(_submissionsStore.submissions || {});
   const subUid = String(sub.userId || sub.user_id || "").trim();
   const subEmail = String(sub.authorEmail || sub.author_email || sub.humanAnswers?.email || "").trim().toLowerCase();
-  if (!sub.adminPreview && !sub.isPioneer) {
+  const existingById = _submissionsStore.submissions[sub.id] || null;
+  if (!sub.adminPreview && !sub.isPioneer && !existingById) {
     const existing = findExistingSubmissionByAccount(subUid, subEmail);
     if (existing && existing.id !== sub.id) {
       return {
@@ -780,25 +1278,29 @@ function saveSubmissionRecord(sub) {
       };
     }
   }
-  _submissionsStore.submissions[sub.id] = sub;
+  const normalized = normalizeWorldSubmission(sub, {
+    existingRecord: existingById,
+    existingList
+  });
+  _submissionsStore.submissions[normalized.id] = normalized;
   saveSubmissionsStore(_submissionsStore);
   _voteStore = loadVotesStore();
-  const existingVote = _voteStore.votes[sub.id];
-  const authorEmail = (sub.authorEmail || sub.humanAnswers?.email || "").trim().toLowerCase();
-  const authorUsername = (sub.authorUsername || "").trim().toLowerCase().replace(/^@/, "");
-  const authorId = sub.userId || null;
+  const existingVote = _voteStore.votes[normalized.id];
+  const authorEmail = (normalized.authorEmail || normalized.humanAnswers?.email || "").trim().toLowerCase();
+  const authorUsername = (normalized.authorUsername || "").trim().toLowerCase().replace(/^@/, "");
+  const authorId = normalized.userId || null;
   if (existingVote) {
     if (authorId) existingVote.authorId = authorId;
     if (authorEmail) existingVote.authorEmail = authorEmail;
     if (authorUsername) existingVote.authorUsername = authorUsername;
     existingVote.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
-    _voteStore.votes[sub.id] = existingVote;
+    _voteStore.votes[normalized.id] = existingVote;
   } else {
-    _voteStore.votes[sub.id] = {
-      submissionId: sub.id,
+    _voteStore.votes[normalized.id] = {
+      submissionId: normalized.id,
       voters: [],
-      baselineVotes: sub.id === "planet-amlemi-genesis-01" ? 3 : 1,
-      votesCount: sub.id === "planet-amlemi-genesis-01" ? 3 : Math.max(1, sub.votesCount || 1),
+      baselineVotes: normalized.id === "planet-amlemi-genesis-01" ? 3 : 1,
+      votesCount: normalized.id === "planet-amlemi-genesis-01" ? 3 : Math.max(1, normalized.votesCount || 1),
       authorId,
       authorEmail: authorEmail || null,
       authorUsername: authorUsername || null,
@@ -806,37 +1308,55 @@ function saveSubmissionRecord(sub) {
     };
   }
   saveVotesStore(_voteStore);
-  return { success: true, submission: sub };
+  return { success: true, submission: normalized };
 }
 function getAllSubmissionRecords() {
   _submissionsStore = loadSubmissionsStore();
-  return Object.values(_submissionsStore.submissions || {});
+  const rawList = Object.values(_submissionsStore.submissions || {});
+  return rawList.filter((item) => item && item.id).map((item) => normalizeWorldSubmission(item, { existingList: rawList }));
+}
+function getSubmissionRecordByIdOrAccount(params) {
+  const all = getAllSubmissionRecords();
+  const id = String(params.id || "").trim();
+  const uid = String(params.userId || "").trim();
+  const email = String(params.email || "").trim().toLowerCase();
+  if (id) {
+    const byId = all.find((s) => s.id === id);
+    if (byId) return byId;
+  }
+  if (uid || email) {
+    const byAccount = all.find((s) => {
+      const sUid = String(s.userId || "").trim();
+      const sEmail = String(s.authorEmail || s.humanAnswers?.email || "").trim().toLowerCase();
+      return uid && sUid && sUid === uid || email && sEmail && sEmail === email;
+    });
+    if (byAccount) return byAccount;
+  }
+  return null;
 }
 function deployMondayBatchRecords(planetIds) {
   _submissionsStore = loadSubmissionsStore();
+  const existingList = Object.values(_submissionsStore.submissions || {});
   const idSet = planetIds && planetIds.length > 0 ? new Set(planetIds.map((id) => String(id).trim())) : null;
   const deployedPlanets = [];
   const nowIso = (/* @__PURE__ */ new Date()).toISOString();
   for (const [key, sub] of Object.entries(_submissionsStore.submissions || {})) {
     const s = sub;
-    if (idSet) {
-      if (idSet.has(key) || idSet.has(s.id) || idSet.has(s.planetName)) {
-        s.adminApproved = true;
-        s.isActivated = true;
-        s.status = "LIVE_GALAXY";
-        s.deploymentBatchDate = nowIso;
-        s.batchLabel = "Monday Batch Deployment";
-        deployedPlanets.push(s);
-      }
-    } else {
-      if (!s.adminApproved) {
-        s.adminApproved = true;
-        s.isActivated = true;
-        s.status = "LIVE_GALAXY";
-        s.deploymentBatchDate = nowIso;
-        s.batchLabel = "Monday Batch Deployment";
-        deployedPlanets.push(s);
-      }
+    const shouldDeploy = idSet ? idSet.has(key) || idSet.has(s.id) || idSet.has(s.planetName) : !s.adminApproved;
+    if (shouldDeploy) {
+      const normalized = normalizeWorldSubmission(
+        {
+          ...s,
+          adminApproved: true,
+          isActivated: true,
+          status: "LIVE_GALAXY",
+          deploymentBatchDate: nowIso,
+          batchLabel: "Monday Batch Deployment"
+        },
+        { existingRecord: s, existingList }
+      );
+      _submissionsStore.submissions[key] = normalized;
+      deployedPlanets.push(normalized);
     }
   }
   if (deployedPlanets.length > 0) {
@@ -1408,6 +1928,7 @@ var init_authVoteService = __esm({
   "src/server/authVoteService.ts"() {
     init_supabase();
     init_vipTokens2();
+    init_worldCanonical();
     FOUNDING_PASS_ID = "AKN-VIP-2027-X0914";
     DATA_DIR = path.resolve(process.cwd(), "data");
     TMP_DIR = "/tmp";
@@ -5692,7 +6213,8 @@ async function syncPlanetToSupabaseAtomic(params) {
     }
     try {
       const { saveSubmissionRecord: saveSubmissionRecord2 } = await Promise.resolve().then(() => (init_authVoteService(), authVoteService_exports));
-      saveSubmissionRecord2({
+      const { normalizeWorldSubmission: normalizeWorldSubmission2 } = await Promise.resolve().then(() => (init_worldCanonical(), worldCanonical_exports));
+      const canonicalSub = normalizeWorldSubmission2({
         id: params.id,
         userId: params.userId,
         authorName: params.authorName,
@@ -5700,6 +6222,7 @@ async function syncPlanetToSupabaseAtomic(params) {
         authorEmail: params.authorEmail || "",
         authorAvatarGradient: baseRecord.author_avatar_gradient,
         planetName: params.planetName,
+        biome: params.data.biome || params.data.terrainType,
         atmosphere: baseRecord.atmosphere,
         flora: baseRecord.flora,
         fauna: baseRecord.fauna,
@@ -5707,6 +6230,7 @@ async function syncPlanetToSupabaseAtomic(params) {
         visualAesthetic: baseRecord.visual_aesthetic,
         landmark: baseRecord.landmark,
         additionalNotes: baseRecord.additional_notes,
+        futurePromise: params.data.futurePromise || params.data.foundingCreed || "",
         humanAnswers: baseRecord.human_answers,
         generatedLore: params.generatedLore,
         videoUrl,
@@ -5714,22 +6238,15 @@ async function syncPlanetToSupabaseAtomic(params) {
         sfxAudioUrl,
         sfxStatus: sfxAudioUrl ? "READY" : "QUEUED_PENDING",
         renders: enrichedRenders,
-        votesCount: 2,
+        votesCount: 1,
         isPioneer: true,
-        isVipPioneer: true,
-        pioneerBadge: "VIP PIONEER \xB7 #02",
-        pioneer_badge: "VIP PIONEER \xB7 #02",
+        isVipPioneer: Boolean(params.data.isVipPioneer || params.data.is_vip_pioneer),
+        generationStatus: "Klaar",
         status: "PUBLISHED",
-        createdAt: baseRecord.created_at,
-        coordX: 243,
-        coordY: 176,
-        coord_x: 243,
-        coord_y: 176,
-        sectorId: "SECTOR CYGNUS-00 (CORE MERIDIAN)",
-        armId: "arm-cygnus",
-        armName: "CYGNUS FILAMENT"
+        createdAt: baseRecord.created_at
       });
-      console.log(`[GeneratePlanet] Submissions store updated for "${params.planetName}" (${params.id}).`);
+      saveSubmissionRecord2(canonicalSub);
+      console.log(`[GeneratePlanet] Submissions store updated for "${canonicalSub.planetName}" (${canonicalSub.id}, #${canonicalSub.editionNumber}, ${canonicalSub.sectorId}).`);
     } catch (storeErr) {
       console.warn("[GeneratePlanet] Submissions store save notice:", storeErr);
     }
@@ -6876,7 +7393,7 @@ async function generateSingleWorldByIdentifier(options) {
       videoStatus: videoUrl ? "READY" : "QUEUED_PENDING"
     };
     const existingSub = findExistingSubmissionByAccount2(null, world.email);
-    saveSubmissionRecord2({
+    const savedRecordRes = saveSubmissionRecord2({
       ...existingSub || {
         id: world.registrationId || `PLN-${Date.now().toString(36).toUpperCase()}`,
         userId: world.email,
@@ -6887,33 +7404,78 @@ async function generateSingleWorldByIdentifier(options) {
         biome: world.biome,
         atmosphere: world.q1 || world.biome,
         flora: world.q2 || world.biome,
-        landmark: world.q3 || "",
-        fauna: world.q4 || "",
+        landmark: world.q3 || `Ancient Monolith of ${world.planetName}`,
+        fauna: world.q4 || "Indigenous alien wildlife",
         futurePromise: world.q5 || "",
+        humanAnswers: {
+          planetName: world.planetName,
+          biome: world.biome,
+          naturalEnvironment: world.q1 || "",
+          creativeExpression: world.q2 || "",
+          colorPalette: world.q3 || "",
+          admiredCreature: world.q4 || "",
+          futurePromise: world.q5 || "",
+          q1: world.q1 || "",
+          q2: world.q2 || "",
+          q3: world.q3 || "",
+          q4: world.q4 || "",
+          q5: world.q5 || "",
+          video_url: videoUrl
+        },
         sonicVibe: "432Hz Deep Space Harmonic Resonance",
         visualAesthetic: "\xC4kinoya 16:9 4K Master",
         additionalNotes: "",
         generatedLore: `${world.planetName} \u2014 ${world.biome}.`,
         votesCount: 1,
         createdAt: world.createdAt || (/* @__PURE__ */ new Date()).toISOString(),
-        votingDeadline: "2027-06-30T23:59:59Z"
+        votingDeadline: "June 30, 2027"
       },
       renders: { ...existingSub?.renders || {}, ...rendersPayload },
       videoUrl,
       videoStatus: videoUrl ? "READY" : "QUEUED_PENDING",
+      generationStatus: "Klaar",
       status: "PUBLISHED",
-      adminApproved: true
+      adminApproved: true,
+      isActivated: true
     });
+    const canonicalSaved = savedRecordRes.submission;
     const supabaseUrl3 = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
     const supabaseKey3 = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY;
-    if (supabaseUrl3 && supabaseKey3 && world.email) {
+    if (supabaseUrl3 && supabaseKey3 && canonicalSaved?.id) {
       try {
         const sb = createClient2(supabaseUrl3, supabaseKey3);
-        await sb.from("user_dossiers").update({
-          renders: rendersPayload,
-          video_url: videoUrl,
-          status: "PUBLISHED"
-        }).ilike("author_email", world.email);
+        const sbPayload = {
+          id: canonicalSaved.id,
+          user_id: canonicalSaved.userId,
+          author_name: canonicalSaved.authorName,
+          author_username: canonicalSaved.authorUsername,
+          author_email: canonicalSaved.authorEmail,
+          author_avatar_gradient: canonicalSaved.authorAvatarGradient,
+          planet_name: canonicalSaved.planetName,
+          atmosphere: canonicalSaved.atmosphere,
+          flora: canonicalSaved.flora,
+          fauna: canonicalSaved.fauna,
+          sonic_vibe: canonicalSaved.sonicVibe,
+          visual_aesthetic: canonicalSaved.visualAesthetic,
+          landmark: canonicalSaved.landmark,
+          additional_notes: canonicalSaved.additionalNotes,
+          human_answers: canonicalSaved.humanAnswers,
+          generated_lore: canonicalSaved.generatedLore,
+          renders: canonicalSaved.renders,
+          votes_count: canonicalSaved.votesCount,
+          coord_x: canonicalSaved.coordX,
+          coord_y: canonicalSaved.coordY,
+          sector_id: canonicalSaved.sectorId,
+          is_pioneer: canonicalSaved.isPioneer,
+          is_vip_pioneer: canonicalSaved.isVipPioneer,
+          pioneer_badge: canonicalSaved.pioneerBadge,
+          status: "PUBLISHED",
+          created_at: canonicalSaved.createdAt
+        };
+        const { error: upsertErr } = await sb.from("user_dossiers").upsert({ ...sbPayload, video_url: videoUrl });
+        if (upsertErr) {
+          await sb.from("user_dossiers").upsert(sbPayload);
+        }
       } catch {
       }
     }
@@ -8484,12 +9046,14 @@ apiRouter.post(["/dossier/submission", "/submission"], async (req, res) => {
       });
       return;
     }
-    const sheetSync = await upsertWorldRegistrationToMasterSheet(sub).catch((sheetErr) => {
+    const canonicalSub = result.submission || sub;
+    const sheetSync = await upsertWorldRegistrationToMasterSheet(canonicalSub).catch((sheetErr) => {
       console.warn("[API Dossier] Master Sheet sync warning:", sheetErr);
       return { success: false, error: sheetErr?.message };
     });
     res.status(result.success ? 200 : 400).json({
       ...result,
+      submission: canonicalSub,
       sheetSync,
       message: PRELAUNCH_MESSAGE
     });
@@ -8847,6 +9411,112 @@ apiRouter.get(["/dossier/submissions", "/submissions"], async (_req, res) => {
     res.status(200).json({ success: true, submissions });
   } catch (err) {
     res.status(500).json({ success: false, error: err?.message || "Failed to fetch submissions" });
+  }
+});
+apiRouter.get(["/dossier/mine", "/dossier/submission/:id"], async (req, res) => {
+  try {
+    const id = String(req.params?.id || req.query?.id || "").trim();
+    const userId = String(req.query?.userId || req.query?.user_id || "").trim();
+    const email = String(req.query?.email || "").trim().toLowerCase();
+    const submission = getSubmissionRecordByIdOrAccount({ id, userId, email });
+    if (!submission) {
+      res.status(404).json({ success: false, submission: null, error: "World dossier not found." });
+      return;
+    }
+    res.status(200).json({ success: true, submission });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err?.message || "Failed to resolve world dossier" });
+  }
+});
+var ALLOWED_MEDIA_PROXY_HOSTS = [
+  /(^|\.)fal\.media$/i,
+  /(^|\.)supabase\.co$/i,
+  /(^|\.)sillowmill\.com$/i,
+  /(^|\.)vercel-storage\.com$/i
+];
+var MAX_MEDIA_PROXY_BYTES = 60 * 1024 * 1024;
+function isAllowedMediaProxyUrl(raw) {
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "https:") return null;
+    if (parsed.username || parsed.password) return null;
+    const host = parsed.hostname.toLowerCase();
+    if (!ALLOWED_MEDIA_PROXY_HOSTS.some((re) => re.test(host))) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+apiRouter.get("/media/proxy", async (req, res) => {
+  try {
+    const rawUrl = String(req.query?.url || "").trim();
+    const parsed = isAllowedMediaProxyUrl(rawUrl);
+    if (!parsed) {
+      res.status(400).json({
+        success: false,
+        error: "Invalid or non-allowlisted media URL."
+      });
+      return;
+    }
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15e3);
+    let upstream;
+    try {
+      upstream = await fetch(parsed.toString(), {
+        method: "GET",
+        redirect: "follow",
+        signal: controller.signal
+      });
+    } finally {
+      clearTimeout(timeout);
+    }
+    if (upstream.url && !isAllowedMediaProxyUrl(upstream.url)) {
+      res.status(403).json({ success: false, error: "Redirected to disallowed media host." });
+      return;
+    }
+    if (!upstream.ok) {
+      res.status(upstream.status).json({
+        success: false,
+        error: `Upstream media fetch failed (${upstream.status})`
+      });
+      return;
+    }
+    const contentType = String(upstream.headers.get("content-type") || "application/octet-stream");
+    if (!contentType.startsWith("image/") && !contentType.startsWith("video/") && !contentType.startsWith("audio/") && !contentType.includes("octet-stream")) {
+      res.status(415).json({ success: false, error: "Unsupported media content-type." });
+      return;
+    }
+    const contentLength = Number(upstream.headers.get("content-length") || "0");
+    if (contentLength > MAX_MEDIA_PROXY_BYTES) {
+      res.status(413).json({ success: false, error: "Media asset exceeds download proxy limit." });
+      return;
+    }
+    const arrayBuf = await upstream.arrayBuffer();
+    if (arrayBuf.byteLength === 0 || arrayBuf.byteLength > MAX_MEDIA_PROXY_BYTES) {
+      res.status(arrayBuf.byteLength === 0 ? 502 : 413).json({
+        success: false,
+        error: arrayBuf.byteLength === 0 ? "Empty media payload." : "Media asset exceeds download proxy limit."
+      });
+      return;
+    }
+    res.setHeader("Content-Type", contentType);
+    res.setHeader("Content-Length", String(arrayBuf.byteLength));
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+    res.setHeader("Cache-Control", "public, max-age=86400");
+    const wantsDownload = String(req.query?.download || "") === "1";
+    if (wantsDownload) {
+      const rawFilename = String(req.query?.filename || "sillowmill-asset").trim();
+      const safeFilename = rawFilename.replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 120) || "sillowmill-asset";
+      res.setHeader("Content-Disposition", `attachment; filename="${safeFilename}"`);
+    }
+    res.status(200).send(Buffer.from(arrayBuf));
+  } catch (err) {
+    const isAbort = err?.name === "AbortError";
+    res.status(isAbort ? 504 : 502).json({
+      success: false,
+      error: isAbort ? "Media download proxy timed out." : err?.message || "Media proxy failed."
+    });
   }
 });
 apiRouter.get(["/admin/monday-batch", "/admin/batch-queue"], async (req, res) => {

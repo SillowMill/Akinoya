@@ -1542,9 +1542,12 @@ export async function syncPlanetToSupabaseAtomic(params: {
     }
 
     // Step 3a: Server-side Submissions Store persistence (data/submissions_store.json)
+    // Uses canonical normalizer inside saveSubmissionRecord (unique deterministic coordinates,
+    // sequential editionNumber, full 5-slot renders, and uniform 9:16 Story Card + Trailer template specs).
     try {
       const { saveSubmissionRecord } = await import('../src/server/authVoteService');
-      saveSubmissionRecord({
+      const { normalizeWorldSubmission } = await import('../src/utils/worldCanonical');
+      const canonicalSub = normalizeWorldSubmission({
         id: params.id,
         userId: params.userId,
         authorName: params.authorName,
@@ -1552,6 +1555,7 @@ export async function syncPlanetToSupabaseAtomic(params: {
         authorEmail: params.authorEmail || '',
         authorAvatarGradient: baseRecord.author_avatar_gradient,
         planetName: params.planetName,
+        biome: params.data.biome || params.data.terrainType,
         atmosphere: baseRecord.atmosphere,
         flora: baseRecord.flora,
         fauna: baseRecord.fauna,
@@ -1559,29 +1563,23 @@ export async function syncPlanetToSupabaseAtomic(params: {
         visualAesthetic: baseRecord.visual_aesthetic,
         landmark: baseRecord.landmark,
         additionalNotes: baseRecord.additional_notes,
+        futurePromise: params.data.futurePromise || params.data.foundingCreed || '',
         humanAnswers: baseRecord.human_answers,
         generatedLore: params.generatedLore,
-        videoUrl: videoUrl,
+        videoUrl,
         videoStatus: videoUrl ? 'READY' : 'QUEUED_PENDING',
         sfxAudioUrl,
         sfxStatus: sfxAudioUrl ? 'READY' : 'QUEUED_PENDING',
         renders: enrichedRenders,
-        votesCount: 2,
+        votesCount: 1,
         isPioneer: true,
-        isVipPioneer: true,
-        pioneerBadge: 'VIP PIONEER · #02',
-        pioneer_badge: 'VIP PIONEER · #02',
+        isVipPioneer: Boolean((params.data as any).isVipPioneer || (params.data as any).is_vip_pioneer),
+        generationStatus: 'Klaar',
         status: 'PUBLISHED',
         createdAt: baseRecord.created_at,
-        coordX: 243,
-        coordY: 176,
-        coord_x: 243,
-        coord_y: 176,
-        sectorId: 'SECTOR CYGNUS-00 (CORE MERIDIAN)',
-        armId: 'arm-cygnus',
-        armName: 'CYGNUS FILAMENT',
       });
-      console.log(`[GeneratePlanet] Submissions store updated for "${params.planetName}" (${params.id}).`);
+      saveSubmissionRecord(canonicalSub);
+      console.log(`[GeneratePlanet] Submissions store updated for "${canonicalSub.planetName}" (${canonicalSub.id}, #${canonicalSub.editionNumber}, ${canonicalSub.sectorId}).`);
     } catch (storeErr) {
       console.warn('[GeneratePlanet] Submissions store save notice:', storeErr);
     }
@@ -3283,9 +3281,9 @@ export async function generateSingleWorldByIdentifier(options?: {
       videoStatus: videoUrl ? 'READY' : 'QUEUED_PENDING',
     };
 
-    // Persist directly onto user's dossier (creating/updating local store + Supabase so My Assets displays immediately)
+    // Persist directly onto user's canonical dossier (creating/updating local store + Supabase upsert so My Assets & Galaxy Navigator display identically)
     const existingSub = findExistingSubmissionByAccount(null, world.email);
-    saveSubmissionRecord({
+    const savedRecordRes = saveSubmissionRecord({
       ...(existingSub || {
         id: world.registrationId || `PLN-${Date.now().toString(36).toUpperCase()}`,
         userId: world.email,
@@ -3296,37 +3294,81 @@ export async function generateSingleWorldByIdentifier(options?: {
         biome: world.biome,
         atmosphere: world.q1 || world.biome,
         flora: world.q2 || world.biome,
-        landmark: world.q3 || '',
-        fauna: world.q4 || '',
+        landmark: world.q3 || `Ancient Monolith of ${world.planetName}`,
+        fauna: world.q4 || 'Indigenous alien wildlife',
         futurePromise: world.q5 || '',
+        humanAnswers: {
+          planetName: world.planetName,
+          biome: world.biome,
+          naturalEnvironment: world.q1 || '',
+          creativeExpression: world.q2 || '',
+          colorPalette: world.q3 || '',
+          admiredCreature: world.q4 || '',
+          futurePromise: world.q5 || '',
+          q1: world.q1 || '',
+          q2: world.q2 || '',
+          q3: world.q3 || '',
+          q4: world.q4 || '',
+          q5: world.q5 || '',
+          video_url: videoUrl,
+        },
         sonicVibe: '432Hz Deep Space Harmonic Resonance',
         visualAesthetic: 'Äkinoya 16:9 4K Master',
         additionalNotes: '',
         generatedLore: `${world.planetName} — ${world.biome}.`,
         votesCount: 1,
         createdAt: world.createdAt || new Date().toISOString(),
-        votingDeadline: '2027-06-30T23:59:59Z',
+        votingDeadline: 'June 30, 2027',
       }),
       renders: { ...(existingSub?.renders || {}), ...rendersPayload },
       videoUrl,
       videoStatus: videoUrl ? 'READY' : 'QUEUED_PENDING',
+      generationStatus: 'Klaar',
       status: 'PUBLISHED',
       adminApproved: true,
+      isActivated: true,
     });
+    const canonicalSaved = savedRecordRes.submission;
 
     const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
     const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY;
-    if (supabaseUrl && supabaseKey && world.email) {
+    if (supabaseUrl && supabaseKey && canonicalSaved?.id) {
       try {
         const sb = createClient(supabaseUrl, supabaseKey);
-        await sb
+        const sbPayload: Record<string, any> = {
+          id: canonicalSaved.id,
+          user_id: canonicalSaved.userId,
+          author_name: canonicalSaved.authorName,
+          author_username: canonicalSaved.authorUsername,
+          author_email: canonicalSaved.authorEmail,
+          author_avatar_gradient: canonicalSaved.authorAvatarGradient,
+          planet_name: canonicalSaved.planetName,
+          atmosphere: canonicalSaved.atmosphere,
+          flora: canonicalSaved.flora,
+          fauna: canonicalSaved.fauna,
+          sonic_vibe: canonicalSaved.sonicVibe,
+          visual_aesthetic: canonicalSaved.visualAesthetic,
+          landmark: canonicalSaved.landmark,
+          additional_notes: canonicalSaved.additionalNotes,
+          human_answers: canonicalSaved.humanAnswers,
+          generated_lore: canonicalSaved.generatedLore,
+          renders: canonicalSaved.renders,
+          votes_count: canonicalSaved.votesCount,
+          coord_x: canonicalSaved.coordX,
+          coord_y: canonicalSaved.coordY,
+          sector_id: canonicalSaved.sectorId,
+          is_pioneer: canonicalSaved.isPioneer,
+          is_vip_pioneer: canonicalSaved.isVipPioneer,
+          pioneer_badge: canonicalSaved.pioneerBadge,
+          status: 'PUBLISHED',
+          created_at: canonicalSaved.createdAt,
+        };
+        const { error: upsertErr } = await sb
           .from('user_dossiers')
-          .update({
-            renders: rendersPayload,
-            video_url: videoUrl,
-            status: 'PUBLISHED',
-          })
-          .ilike('author_email', world.email);
+          .upsert({ ...sbPayload, video_url: videoUrl });
+        if (upsertErr) {
+          await sb.from('user_dossiers').upsert(sbPayload);
+        }
       } catch {}
     }
 
