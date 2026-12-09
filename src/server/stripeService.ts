@@ -8,6 +8,14 @@ import {
 } from './authVoteService';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { dispatchGelatoOrder } from './gelatoService';
+import {
+  atomicWriteFileSync,
+  invalidateDossierCaches,
+  stripeReadLimiter,
+  stripeVerifyCache,
+  stripeVerifyCoalescer,
+  withTimeout,
+} from './resilience';
 // @ts-ignore
 import {
   appendOrderShippingToGoogleSheets,
@@ -69,7 +77,35 @@ export interface ComicOrder {
   billingInterval?: string;
 }
 
-export function loadOrders(): ComicOrder[] {
+let _cachedOrders: ComicOrder[] | null = null;
+let _ordersDiskSig = '';
+let _ordersLastStatAt = 0;
+const ORDERS_STAT_COALESCE_MS = 250;
+
+function getOrdersDiskSignature(): string {
+  return [ORDERS_FILE, TMP_ORDERS_FILE]
+    .map((file) => {
+      try {
+        const st = fs.statSync(file);
+        return `${st.mtimeMs}:${st.size}`;
+      } catch {
+        return 'missing';
+      }
+    })
+    .join('|');
+}
+
+export function loadOrders(forceReload = false): ComicOrder[] {
+  const now = Date.now();
+  if (!forceReload && _cachedOrders && now - _ordersLastStatAt < ORDERS_STAT_COALESCE_MS) {
+    return _cachedOrders.slice();
+  }
+  const sig = getOrdersDiskSignature();
+  _ordersLastStatAt = now;
+  if (!forceReload && _cachedOrders && sig === _ordersDiskSig) {
+    return _cachedOrders.slice();
+  }
+
   const byId = new Map<string, ComicOrder>();
   for (const file of [ORDERS_FILE, TMP_ORDERS_FILE]) {
     try {
@@ -86,22 +122,21 @@ export function loadOrders(): ComicOrder[] {
       console.warn('[StripeService] Could not read orders file:', err);
     }
   }
-  return Array.from(byId.values());
+  _cachedOrders = Array.from(byId.values());
+  _ordersDiskSig = sig;
+  return _cachedOrders.slice();
 }
 
 export function saveOrders(orders: ComicOrder[]): void {
   const json = JSON.stringify(orders, null, 2);
   for (const file of [TMP_ORDERS_FILE, ORDERS_FILE]) {
-    try {
-      const dir = path.dirname(file);
-      if (!fs.existsSync(dir)) {
-        fs.mkdirSync(dir, { recursive: true });
-      }
-      fs.writeFileSync(file, json, 'utf-8');
-    } catch {
-      // Expected on serverless read-only project root; /tmp persists within container
-    }
+    atomicWriteFileSync(file, json);
   }
+  _cachedOrders = orders.slice();
+  _ordersDiskSig = getOrdersDiskSignature();
+  _ordersLastStatAt = Date.now();
+  invalidateDossierCaches('inventory');
+  stripeVerifyCache.clear();
 }
 
 export function isPhysicalComicOrderProduct(product?: string | null, title?: string | null): boolean {
@@ -116,6 +151,8 @@ export function isPhysicalComicOrderProduct(product?: string | null, title?: str
 /**
  * Authoritatively checks whether an email address holds a confirmed, paid physical Bingäa comic order
  * across local/serverless order logs and (when configured) Stripe Checkout Sessions directly.
+ * Uses TTL cache + in-flight request coalescing + bounded concurrency so 50+ concurrent gate checks
+ * never burst Stripe API quotas or stall.
  */
 export async function verifyPhysicalComicPurchaseViaStripe(
   email: string
@@ -123,7 +160,7 @@ export async function verifyPhysicalComicPurchaseViaStripe(
   const cleanEmail = (email || '').trim().toLowerCase();
   if (!cleanEmail) return { verified: false };
 
-  // 1. Fast check: persisted orders.json / /tmp/sillow_orders.json
+  // 1. Fast check: mtime-cached persisted orders.json / /tmp/sillow_orders.json
   const localOrders = loadOrders();
   const matchedLocal = localOrders.find(
     (o) =>
@@ -135,7 +172,7 @@ export async function verifyPhysicalComicPurchaseViaStripe(
     return { verified: true, orderId: matchedLocal.id, source: 'orders_store' };
   }
 
-  // 2. Authoritative live Stripe Checkout Session lookup (survives serverless cold starts)
+  // 2. Authoritative live Stripe Checkout Session lookup (cached + coalesced + concurrency-limited)
   const key =
     process.env.STRIPE_SECRET_KEY ||
     process.env.STRIPE_API_KEY ||
@@ -143,26 +180,39 @@ export async function verifyPhysicalComicPurchaseViaStripe(
     '';
   if (!key) return { verified: false };
 
-  try {
-    const stripe = getStripe();
-    const sessions = await stripe.checkout.sessions.list({
-      customer_details: { email: cleanEmail },
-      limit: 25,
-    });
-    for (const s of sessions.data) {
-      if (s.payment_status !== 'paid') continue;
-      const prod = s.metadata?.product || '';
-      const prodTitle = s.metadata?.product_title || '';
-      if (isPhysicalComicOrderProduct(prod, prodTitle)) {
-        markUserVerifiedComicPurchase(cleanEmail, s.id);
-        return { verified: true, orderId: s.id, source: 'stripe_live_sessions' };
-      }
-    }
-  } catch (err) {
-    console.warn('[StripeService] Stripe physical comic verification notice:', err);
-  }
+  const cached = stripeVerifyCache.get(cleanEmail);
+  if (cached) return cached;
 
-  return { verified: false };
+  return stripeVerifyCoalescer.run(cleanEmail, async () => {
+    try {
+      const result = await stripeReadLimiter.run(async () => {
+        const stripe = getStripe();
+        const sessions = await withTimeout(
+          stripe.checkout.sessions.list({
+            customer_details: { email: cleanEmail },
+            limit: 25,
+          }),
+          7000,
+          'stripe-verify-comic'
+        );
+        for (const s of sessions.data) {
+          if (s.payment_status !== 'paid') continue;
+          const prod = s.metadata?.product || '';
+          const prodTitle = s.metadata?.product_title || '';
+          if (isPhysicalComicOrderProduct(prod, prodTitle)) {
+            markUserVerifiedComicPurchase(cleanEmail, s.id);
+            return { verified: true, orderId: s.id, source: 'stripe_live_sessions' };
+          }
+        }
+        return { verified: false };
+      });
+      stripeVerifyCache.set(cleanEmail, result, result.verified ? 60000 : 15000);
+      return result;
+    } catch (err) {
+      console.warn('[StripeService] Stripe physical comic verification notice:', err);
+      return { verified: false };
+    }
+  });
 }
 
 export function getInventoryStatus() {

@@ -1028,6 +1028,381 @@ var init_worldCanonical = __esm({
   }
 });
 
+// src/server/resilience.ts
+import fs from "fs";
+import path from "path";
+async function withTimeout(promise, timeoutMs, label = "operation") {
+  let timer;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise((_resolve, reject) => {
+        timer = setTimeout(() => reject(new OperationTimeoutError(label, timeoutMs)), timeoutMs);
+      })
+    ]);
+  } finally {
+    if (timer !== void 0) clearTimeout(timer);
+  }
+}
+function isTransientHttpStatus(status) {
+  return status === 408 || status === 425 || status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
+}
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+async function fetchWithTimeoutAndRetry(url, init = {}, options) {
+  const timeoutMs = Math.max(500, options?.timeoutMs ?? 8e3);
+  const maxRetries = Math.max(0, options?.maxRetries ?? 2);
+  const baseDelayMs = Math.max(50, options?.baseDelayMs ?? 300);
+  const maxDelayMs = Math.max(baseDelayMs, options?.maxDelayMs ?? 3e3);
+  const label = options?.label || "fetch";
+  let lastError = null;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetch(url, {
+        ...init,
+        signal: controller.signal
+      });
+      if (!isTransientHttpStatus(response.status) || attempt === maxRetries) {
+        return response;
+      }
+      const retryAfterHeader = response.headers.get("retry-after");
+      const retryAfterSec = retryAfterHeader ? Number(retryAfterHeader) : NaN;
+      const computedDelay = Number.isFinite(retryAfterSec) && retryAfterSec > 0 ? Math.min(maxDelayMs, retryAfterSec * 1e3) : Math.min(maxDelayMs, baseDelayMs * Math.pow(2, attempt) + Math.floor(Math.random() * 180));
+      await response.text().catch(() => "");
+      console.warn(
+        `[Resilience:${label}] Transient HTTP ${response.status} on attempt ${attempt + 1}/${maxRetries + 1}; retrying in ${computedDelay}ms`
+      );
+      await sleep(computedDelay);
+    } catch (err) {
+      lastError = err;
+      if (attempt === maxRetries) {
+        throw err;
+      }
+      const delay = Math.min(maxDelayMs, baseDelayMs * Math.pow(2, attempt) + Math.floor(Math.random() * 180));
+      console.warn(
+        `[Resilience:${label}] Transient error (${err?.name || err?.message || "network"}) on attempt ${attempt + 1}/${maxRetries + 1}; retrying in ${delay}ms`
+      );
+      await sleep(delay);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error(`[Resilience:${label}] Request failed`);
+}
+function atomicWriteFileSync(targetFile, content) {
+  const dir = path.dirname(targetFile);
+  const tmpFile = `${targetFile}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`;
+  try {
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    fs.writeFileSync(tmpFile, content, "utf8");
+    fs.renameSync(tmpFile, targetFile);
+    return true;
+  } catch {
+    try {
+      if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
+    } catch {
+    }
+    return false;
+  }
+}
+function invalidateDossierCaches(scope = "all") {
+  if (scope === "all") {
+    dossierReadCache.clear();
+    return;
+  }
+  dossierReadCache.invalidatePrefix(`${scope}:`);
+}
+var QueueSaturatedError, OperationTimeoutError, ConcurrencyLimiter, KeyedMutex, InFlightCoalescer, TtlCache, SlidingWindowRateLimiter, dossierReadCache, dossierReadCoalescer, accountWriteMutex, mediaProxyLimiter, mediaProxyCoalescer, mediaProxyByteCache, resendApiLimiter, stripeReadLimiter, stripeVerifyCache, stripeVerifyCoalescer;
+var init_resilience = __esm({
+  "src/server/resilience.ts"() {
+    QueueSaturatedError = class extends Error {
+      constructor(name, retryAfterSeconds = 2) {
+        super(`[Resilience:${name}] Service temporarily at capacity; please retry shortly.`);
+        this.code = "QUEUE_SATURATED";
+        this.httpStatus = 503;
+        this.name = "QueueSaturatedError";
+        this.retryAfterSeconds = retryAfterSeconds;
+      }
+    };
+    OperationTimeoutError = class extends Error {
+      constructor(label, timeoutMs) {
+        super(`[Resilience:${label}] Timed out after ${timeoutMs}ms.`);
+        this.code = "OPERATION_TIMEOUT";
+        this.httpStatus = 504;
+        this.name = "OperationTimeoutError";
+      }
+    };
+    ConcurrencyLimiter = class {
+      constructor(options) {
+        this.active = 0;
+        this.totalExecuted = 0;
+        this.totalRejected = 0;
+        this.queue = [];
+        this.name = options.name;
+        this.maxConcurrent = Math.max(1, options.maxConcurrent);
+        this.maxQueue = Math.max(1, options.maxQueue ?? 100);
+        this.acquireTimeoutMs = Math.max(250, options.acquireTimeoutMs ?? 12e3);
+      }
+      acquire() {
+        if (this.active < this.maxConcurrent) {
+          this.active++;
+          return Promise.resolve();
+        }
+        if (this.queue.length >= this.maxQueue) {
+          this.totalRejected++;
+          return Promise.reject(new QueueSaturatedError(this.name, 2));
+        }
+        return new Promise((resolve, reject) => {
+          const entry = {
+            resolve,
+            reject,
+            timer: setTimeout(() => {
+              const idx = this.queue.indexOf(entry);
+              if (idx >= 0) this.queue.splice(idx, 1);
+              this.totalRejected++;
+              reject(new QueueSaturatedError(this.name, 2));
+            }, this.acquireTimeoutMs)
+          };
+          this.queue.push(entry);
+        });
+      }
+      release() {
+        this.active = Math.max(0, this.active - 1);
+        const next = this.queue.shift();
+        if (next) {
+          clearTimeout(next.timer);
+          this.active++;
+          next.resolve();
+        }
+      }
+      async run(fn) {
+        await this.acquire();
+        this.totalExecuted++;
+        try {
+          return await fn();
+        } finally {
+          this.release();
+        }
+      }
+      getStats() {
+        return {
+          name: this.name,
+          active: this.active,
+          queued: this.queue.length,
+          maxConcurrent: this.maxConcurrent,
+          maxQueue: this.maxQueue,
+          totalExecuted: this.totalExecuted,
+          totalRejected: this.totalRejected
+        };
+      }
+    };
+    KeyedMutex = class {
+      constructor() {
+        this.chains = /* @__PURE__ */ new Map();
+      }
+      async run(key, fn) {
+        const normKey = String(key || "default");
+        const prev = this.chains.get(normKey) || Promise.resolve();
+        let releaseNext;
+        const gate = new Promise((resolve) => {
+          releaseNext = resolve;
+        });
+        const tail = prev.catch(() => void 0).then(() => gate);
+        this.chains.set(normKey, tail);
+        await prev.catch(() => void 0);
+        try {
+          return await fn();
+        } finally {
+          releaseNext();
+          if (this.chains.get(normKey) === tail) {
+            this.chains.delete(normKey);
+          }
+        }
+      }
+      getActiveKeysCount() {
+        return this.chains.size;
+      }
+    };
+    InFlightCoalescer = class {
+      constructor() {
+        this.inFlight = /* @__PURE__ */ new Map();
+        this.totalCoalesced = 0;
+      }
+      async run(key, fn) {
+        const existing = this.inFlight.get(key);
+        if (existing) {
+          this.totalCoalesced++;
+          return existing;
+        }
+        let promise;
+        promise = (async () => {
+          try {
+            return await fn();
+          } finally {
+            if (this.inFlight.get(key) === promise) {
+              this.inFlight.delete(key);
+            }
+          }
+        })();
+        this.inFlight.set(key, promise);
+        return promise;
+      }
+      getStats() {
+        return {
+          inFlightCount: this.inFlight.size,
+          totalCoalesced: this.totalCoalesced
+        };
+      }
+    };
+    TtlCache = class {
+      constructor(options) {
+        this.store = /* @__PURE__ */ new Map();
+        this.currentBytes = 0;
+        this.hits = 0;
+        this.misses = 0;
+        this.maxEntries = Math.max(1, options?.maxEntries ?? 250);
+        this.maxBytes = Math.max(0, options?.maxBytes ?? 0);
+        this.defaultTtlMs = Math.max(250, options?.defaultTtlMs ?? 1e4);
+      }
+      get(key) {
+        const entry = this.store.get(key);
+        if (!entry) {
+          this.misses++;
+          return void 0;
+        }
+        if (Date.now() > entry.expiresAt) {
+          this.delete(key);
+          this.misses++;
+          return void 0;
+        }
+        this.store.delete(key);
+        this.store.set(key, entry);
+        this.hits++;
+        return entry.value;
+      }
+      set(key, value, ttlMs, sizeBytes = 0) {
+        if (this.maxBytes > 0 && sizeBytes > this.maxBytes) {
+          return;
+        }
+        if (this.store.has(key)) {
+          this.delete(key);
+        }
+        while (this.store.size >= this.maxEntries || this.maxBytes > 0 && this.currentBytes + sizeBytes > this.maxBytes && this.store.size > 0) {
+          const oldestKey = this.store.keys().next().value;
+          if (oldestKey === void 0) break;
+          this.delete(oldestKey);
+        }
+        const ttl = Math.max(250, ttlMs ?? this.defaultTtlMs);
+        this.store.set(key, {
+          value,
+          expiresAt: Date.now() + ttl,
+          sizeBytes
+        });
+        this.currentBytes += sizeBytes;
+      }
+      delete(key) {
+        const entry = this.store.get(key);
+        if (entry) {
+          this.currentBytes = Math.max(0, this.currentBytes - entry.sizeBytes);
+          this.store.delete(key);
+        }
+      }
+      invalidatePrefix(prefix) {
+        for (const key of Array.from(this.store.keys())) {
+          if (key.startsWith(prefix)) {
+            this.delete(key);
+          }
+        }
+      }
+      clear() {
+        this.store.clear();
+        this.currentBytes = 0;
+      }
+      getStats() {
+        return {
+          entries: this.store.size,
+          bytes: this.currentBytes,
+          hits: this.hits,
+          misses: this.misses
+        };
+      }
+    };
+    SlidingWindowRateLimiter = class {
+      constructor(options) {
+        this.buckets = /* @__PURE__ */ new Map();
+        this.maxRequests = Math.max(1, options.maxRequests);
+        this.windowMs = Math.max(1e3, options.windowMs);
+        this.maxTrackedKeys = Math.max(50, options.maxTrackedKeys ?? 2e3);
+      }
+      check(key) {
+        const now = Date.now();
+        const cutoff = now - this.windowMs;
+        const prev = this.buckets.get(key) || [];
+        const recent = prev.filter((ts) => ts > cutoff);
+        if (recent.length >= this.maxRequests) {
+          this.buckets.set(key, recent);
+          const oldest = recent[0] || now;
+          const retryAfterMs = Math.max(1e3, oldest + this.windowMs - now);
+          return {
+            allowed: false,
+            remaining: 0,
+            retryAfterSeconds: Math.ceil(retryAfterMs / 1e3)
+          };
+        }
+        recent.push(now);
+        this.buckets.set(key, recent);
+        if (this.buckets.size > this.maxTrackedKeys) {
+          const oldestKey = this.buckets.keys().next().value;
+          if (oldestKey) this.buckets.delete(oldestKey);
+        }
+        return {
+          allowed: true,
+          remaining: Math.max(0, this.maxRequests - recent.length),
+          retryAfterSeconds: 0
+        };
+      }
+    };
+    dossierReadCache = new TtlCache({ maxEntries: 300, defaultTtlMs: 1e4 });
+    dossierReadCoalescer = new InFlightCoalescer();
+    accountWriteMutex = new KeyedMutex();
+    mediaProxyLimiter = new ConcurrencyLimiter({
+      name: "media-proxy",
+      maxConcurrent: 12,
+      maxQueue: 80,
+      acquireTimeoutMs: 1e4
+    });
+    mediaProxyCoalescer = new InFlightCoalescer();
+    mediaProxyByteCache = new TtlCache({
+      maxEntries: 64,
+      maxBytes: 24 * 1024 * 1024,
+      // 24 MB ceiling for hot Story Card / 4K images
+      defaultTtlMs: 5 * 60 * 1e3
+    });
+    resendApiLimiter = new ConcurrencyLimiter({
+      name: "resend-email",
+      maxConcurrent: 5,
+      maxQueue: 60,
+      acquireTimeoutMs: 8e3
+    });
+    stripeReadLimiter = new ConcurrencyLimiter({
+      name: "stripe-read",
+      maxConcurrent: 6,
+      maxQueue: 60,
+      acquireTimeoutMs: 8e3
+    });
+    stripeVerifyCache = new TtlCache({
+      maxEntries: 300,
+      defaultTtlMs: 15e3
+    });
+    stripeVerifyCoalescer = new InFlightCoalescer();
+  }
+});
+
 // src/server/authVoteService.ts
 var authVoteService_exports = {};
 __export(authVoteService_exports, {
@@ -1059,16 +1434,35 @@ __export(authVoteService_exports, {
   verifyPassword: () => verifyPassword,
   verifySessionToken: () => verifySessionToken
 });
-import fs from "fs";
-import path from "path";
+import fs2 from "fs";
+import path2 from "path";
 import crypto from "crypto";
-function loadUsersStore() {
+function getCombinedDiskSignature(files) {
+  return files.map((file) => {
+    try {
+      const st = fs2.statSync(file);
+      return `${st.mtimeMs}:${st.size}`;
+    } catch {
+      return "missing";
+    }
+  }).join("|");
+}
+function loadUsersStore(forceReload = false) {
+  const now = Date.now();
+  if (!forceReload && _userStoreLoaded && now - _usersLastStatAt < STORE_STAT_COALESCE_MS) {
+    return _userStore;
+  }
+  const sig = getCombinedDiskSignature([LOCAL_USERS_FILE, TMP_USERS_FILE]);
+  _usersLastStatAt = now;
+  if (!forceReload && _userStoreLoaded && sig === _usersDiskSig) {
+    return _userStore;
+  }
   const merged = { users: {} };
   let found = false;
   for (const file of [LOCAL_USERS_FILE, TMP_USERS_FILE]) {
-    if (fs.existsSync(file)) {
+    if (fs2.existsSync(file)) {
       try {
-        const raw = fs.readFileSync(file, "utf8");
+        const raw = fs2.readFileSync(file, "utf8");
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed.users === "object") {
           Object.assign(merged.users, parsed.users);
@@ -1078,27 +1472,38 @@ function loadUsersStore() {
       }
     }
   }
-  return found ? merged : { users: {} };
+  _userStore = found ? merged : { users: {} };
+  _usersDiskSig = sig;
+  _userStoreLoaded = true;
+  return _userStore;
 }
 function saveUsersStore(store) {
   const json = JSON.stringify(store, null, 2);
   const targets = [TMP_USERS_FILE, LOCAL_USERS_FILE];
   for (const file of targets) {
-    try {
-      const dir = path.dirname(file);
-      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(file, json, "utf8");
-    } catch {
-    }
+    atomicWriteFileSync(file, json);
   }
+  _userStore = store;
+  _userStoreLoaded = true;
+  _usersDiskSig = getCombinedDiskSignature([LOCAL_USERS_FILE, TMP_USERS_FILE]);
+  _usersLastStatAt = Date.now();
 }
-function loadVotesStore() {
+function loadVotesStore(forceReload = false) {
+  const now = Date.now();
+  if (!forceReload && _voteStoreLoaded && now - _votesLastStatAt < STORE_STAT_COALESCE_MS) {
+    return _voteStore;
+  }
+  const sig = getCombinedDiskSignature([LOCAL_VOTES_FILE, TMP_VOTES_FILE]);
+  _votesLastStatAt = now;
+  if (!forceReload && _voteStoreLoaded && sig === _votesDiskSig) {
+    return _voteStore;
+  }
   const merged = { votes: {} };
   let found = false;
   for (const file of [LOCAL_VOTES_FILE, TMP_VOTES_FILE]) {
-    if (fs.existsSync(file)) {
+    if (fs2.existsSync(file)) {
       try {
-        const raw = fs.readFileSync(file, "utf8");
+        const raw = fs2.readFileSync(file, "utf8");
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed.votes === "object") {
           for (const [key, val] of Object.entries(parsed.votes)) {
@@ -1122,27 +1527,39 @@ function loadVotesStore() {
       }
     }
   }
-  return found ? merged : { votes: {} };
+  _voteStore = found ? merged : { votes: {} };
+  _votesDiskSig = sig;
+  _voteStoreLoaded = true;
+  return _voteStore;
 }
 function saveVotesStore(store) {
   const json = JSON.stringify(store, null, 2);
   const targets = [TMP_VOTES_FILE, LOCAL_VOTES_FILE];
   for (const file of targets) {
-    try {
-      const dir = path.dirname(file);
-      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(file, json, "utf8");
-    } catch {
-    }
+    atomicWriteFileSync(file, json);
   }
+  _voteStore = store;
+  _voteStoreLoaded = true;
+  _votesDiskSig = getCombinedDiskSignature([LOCAL_VOTES_FILE, TMP_VOTES_FILE]);
+  _votesLastStatAt = Date.now();
+  invalidateDossierCaches("votes");
 }
-function loadSubmissionsStore() {
+function loadSubmissionsStore(forceReload = false) {
+  const now = Date.now();
+  if (!forceReload && _submissionsStoreLoaded && now - _submissionsLastStatAt < STORE_STAT_COALESCE_MS) {
+    return _submissionsStore;
+  }
+  const sig = getCombinedDiskSignature([LOCAL_SUBMISSIONS_FILE, TMP_SUBMISSIONS_FILE]);
+  _submissionsLastStatAt = now;
+  if (!forceReload && _submissionsStoreLoaded && sig === _submissionsDiskSig) {
+    return _submissionsStore;
+  }
   const merged = { submissions: {} };
   let found = false;
   for (const file of [LOCAL_SUBMISSIONS_FILE, TMP_SUBMISSIONS_FILE]) {
-    if (fs.existsSync(file)) {
+    if (fs2.existsSync(file)) {
       try {
-        const raw = fs.readFileSync(file, "utf8");
+        const raw = fs2.readFileSync(file, "utf8");
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed.submissions === "object") {
           Object.assign(merged.submissions, parsed.submissions);
@@ -1152,19 +1569,25 @@ function loadSubmissionsStore() {
       }
     }
   }
-  return found ? merged : { submissions: {} };
+  _submissionsStore = found ? merged : { submissions: {} };
+  _submissionsDiskSig = sig;
+  _submissionsStoreLoaded = true;
+  _cachedNormalizedSubmissions = null;
+  return _submissionsStore;
 }
 function saveSubmissionsStore(store) {
   const json = JSON.stringify(store, null, 2);
   const targets = [TMP_SUBMISSIONS_FILE, LOCAL_SUBMISSIONS_FILE];
   for (const file of targets) {
-    try {
-      const dir = path.dirname(file);
-      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(file, json, "utf8");
-    } catch {
-    }
+    atomicWriteFileSync(file, json);
   }
+  _submissionsStore = store;
+  _submissionsStoreLoaded = true;
+  _submissionsRevision++;
+  _submissionsDiskSig = getCombinedDiskSignature([LOCAL_SUBMISSIONS_FILE, TMP_SUBMISSIONS_FILE]);
+  _submissionsLastStatAt = Date.now();
+  _cachedNormalizedSubmissions = null;
+  invalidateDossierCaches("submissions");
 }
 function resetTestAccountData(email = "hanna.meers@gmail.com") {
   const normEmail = email.toLowerCase().trim();
@@ -1312,8 +1735,17 @@ function saveSubmissionRecord(sub) {
 }
 function getAllSubmissionRecords() {
   _submissionsStore = loadSubmissionsStore();
+  if (_cachedNormalizedSubmissions && _cachedNormalizedSubmissions.revision === _submissionsRevision && _cachedNormalizedSubmissions.diskSig === _submissionsDiskSig) {
+    return _cachedNormalizedSubmissions.list;
+  }
   const rawList = Object.values(_submissionsStore.submissions || {});
-  return rawList.filter((item) => item && item.id).map((item) => normalizeWorldSubmission(item, { existingList: rawList }));
+  const normalizedList = rawList.filter((item) => item && item.id).map((item) => normalizeWorldSubmission(item, { existingList: rawList }));
+  _cachedNormalizedSubmissions = {
+    revision: _submissionsRevision,
+    diskSig: _submissionsDiskSig,
+    list: normalizedList
+  };
+  return normalizedList;
 }
 function getSubmissionRecordByIdOrAccount(params) {
   const all = getAllSubmissionRecords();
@@ -1923,31 +2355,47 @@ function getVotesSummary(voterId, voterEmail, persistentVoterId) {
   }
   return { votesCountByDossier, userVotedIds };
 }
-var FOUNDING_PASS_ID, DATA_DIR, TMP_DIR, LOCAL_USERS_FILE, TMP_USERS_FILE, LOCAL_VOTES_FILE, TMP_VOTES_FILE, LOCAL_SUBMISSIONS_FILE, TMP_SUBMISSIONS_FILE, SESSION_SECRET, _userStore, _voteStore, _submissionsStore;
+var FOUNDING_PASS_ID, DATA_DIR, TMP_DIR, LOCAL_USERS_FILE, TMP_USERS_FILE, LOCAL_VOTES_FILE, TMP_VOTES_FILE, LOCAL_SUBMISSIONS_FILE, TMP_SUBMISSIONS_FILE, SESSION_SECRET, STORE_STAT_COALESCE_MS, _usersDiskSig, _usersLastStatAt, _votesDiskSig, _votesLastStatAt, _submissionsDiskSig, _submissionsLastStatAt, _submissionsRevision, _cachedNormalizedSubmissions, _userStoreLoaded, _voteStoreLoaded, _submissionsStoreLoaded, _userStore, _voteStore, _submissionsStore;
 var init_authVoteService = __esm({
   "src/server/authVoteService.ts"() {
     init_supabase();
     init_vipTokens2();
     init_worldCanonical();
+    init_resilience();
     FOUNDING_PASS_ID = "AKN-VIP-2027-X0914";
-    DATA_DIR = path.resolve(process.cwd(), "data");
+    DATA_DIR = path2.resolve(process.cwd(), "data");
     TMP_DIR = "/tmp";
-    LOCAL_USERS_FILE = path.join(DATA_DIR, "auth_users.json");
-    TMP_USERS_FILE = path.join(TMP_DIR, "sillow_auth_users.json");
-    LOCAL_VOTES_FILE = path.join(DATA_DIR, "votes_store.json");
-    TMP_VOTES_FILE = path.join(TMP_DIR, "sillow_votes_store.json");
-    LOCAL_SUBMISSIONS_FILE = path.join(DATA_DIR, "submissions_store.json");
-    TMP_SUBMISSIONS_FILE = path.join(TMP_DIR, "sillow_submissions_store.json");
-    if (!fs.existsSync(DATA_DIR)) {
+    LOCAL_USERS_FILE = path2.join(DATA_DIR, "auth_users.json");
+    TMP_USERS_FILE = path2.join(TMP_DIR, "sillow_auth_users.json");
+    LOCAL_VOTES_FILE = path2.join(DATA_DIR, "votes_store.json");
+    TMP_VOTES_FILE = path2.join(TMP_DIR, "sillow_votes_store.json");
+    LOCAL_SUBMISSIONS_FILE = path2.join(DATA_DIR, "submissions_store.json");
+    TMP_SUBMISSIONS_FILE = path2.join(TMP_DIR, "sillow_submissions_store.json");
+    if (!fs2.existsSync(DATA_DIR)) {
       try {
-        fs.mkdirSync(DATA_DIR, { recursive: true });
+        fs2.mkdirSync(DATA_DIR, { recursive: true });
       } catch {
       }
     }
     SESSION_SECRET = process.env.AUTH_SECRET || process.env.STRIPE_SECRET_KEY || "sillow-mill-akinoya-secure-session-secret-2027";
-    _userStore = loadUsersStore();
-    _voteStore = loadVotesStore();
-    _submissionsStore = loadSubmissionsStore();
+    STORE_STAT_COALESCE_MS = 250;
+    _usersDiskSig = "";
+    _usersLastStatAt = 0;
+    _votesDiskSig = "";
+    _votesLastStatAt = 0;
+    _submissionsDiskSig = "";
+    _submissionsLastStatAt = 0;
+    _submissionsRevision = 0;
+    _cachedNormalizedSubmissions = null;
+    _userStoreLoaded = false;
+    _voteStoreLoaded = false;
+    _submissionsStoreLoaded = false;
+    _userStore = { users: {} };
+    _voteStore = { votes: {} };
+    _submissionsStore = { submissions: {} };
+    _userStore = loadUsersStore(true);
+    _voteStore = loadVotesStore(true);
+    _submissionsStore = loadSubmissionsStore(true);
   }
 });
 
@@ -1974,6 +2422,7 @@ __export(googleSheetsSync_exports, {
   findSingleWorldRowInMasterSheet: () => findSingleWorldRowInMasterSheet,
   findWorldRegistrationByEmailInMasterSheet: () => findWorldRegistrationByEmailInMasterSheet,
   getAccessToken: () => getAccessToken,
+  getMasterSheetResilienceStats: () => getMasterSheetResilienceStats,
   listPendingWallpapersFromMasterSheet: () => listPendingWallpapersFromMasterSheet,
   listReadyUnnotifiedWorldsFromMasterSheet: () => listReadyUnnotifiedWorldsFromMasterSheet,
   markWorldNotificationSentInMasterSheet: () => markWorldNotificationSentInMasterSheet,
@@ -1990,8 +2439,8 @@ __export(googleSheetsSync_exports, {
   upsertWallpaperPackToMasterSheet: () => upsertWallpaperPackToMasterSheet,
   upsertWorldRegistrationToMasterSheet: () => upsertWorldRegistrationToMasterSheet
 });
-import fs2 from "fs";
-import path2 from "path";
+import fs3 from "fs";
+import path3 from "path";
 import crypto2 from "crypto";
 function computeSegmentType(dateInput, explicitSegment) {
   if (explicitSegment && String(explicitSegment).trim()) {
@@ -2006,6 +2455,162 @@ function computeSegmentType(dateInput, explicitSegment) {
 }
 function isAdminResetStatus(statusStr) {
   return String(statusStr || "").trim().toLowerCase().startsWith("gereset");
+}
+function _sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+function _isRetryableSheetsStatus(status, errText = "") {
+  if (status === 408 || status === 429 || status === 500 || status === 502 || status === 503 || status === 504) {
+    return true;
+  }
+  const lower = String(errText || "").toLowerCase();
+  return lower.includes("quota") || lower.includes("rate_limit") || lower.includes("rate limit") || lower.includes("resource_exhausted") || lower.includes("backend error") || lower.includes("internal error");
+}
+function _acquireSheetsSlot() {
+  if (_sheetsActive < MAX_SHEETS_CONCURRENT) {
+    _sheetsActive++;
+    return Promise.resolve();
+  }
+  if (_sheetsWaitQueue.length >= MAX_SHEETS_QUEUE) {
+    _sheetsTotalRejected++;
+    return Promise.reject(new Error("SHEETS_QUEUE_SATURATED"));
+  }
+  return new Promise((resolve, reject) => {
+    const entry = {
+      resolve,
+      reject,
+      timer: setTimeout(() => {
+        const idx = _sheetsWaitQueue.indexOf(entry);
+        if (idx >= 0) _sheetsWaitQueue.splice(idx, 1);
+        _sheetsTotalRejected++;
+        reject(new Error("SHEETS_QUEUE_TIMEOUT"));
+      }, SHEETS_ACQUIRE_TIMEOUT_MS)
+    };
+    _sheetsWaitQueue.push(entry);
+  });
+}
+function _releaseSheetsSlot() {
+  _sheetsActive = Math.max(0, _sheetsActive - 1);
+  const next = _sheetsWaitQueue.shift();
+  if (next) {
+    clearTimeout(next.timer);
+    _sheetsActive++;
+    next.resolve();
+  }
+}
+async function _runWithSheetsLimiter(fn) {
+  await _acquireSheetsSlot();
+  _sheetsTotalRequests++;
+  try {
+    return await fn();
+  } finally {
+    _releaseSheetsSlot();
+  }
+}
+async function withTabWriteLock(tabName, fn) {
+  const key = String(tabName || "default");
+  const prev = _tabWriteChains.get(key) || Promise.resolve();
+  let releaseNext;
+  const gate = new Promise((resolve) => {
+    releaseNext = resolve;
+  });
+  const tail = prev.catch(() => void 0).then(() => gate);
+  _tabWriteChains.set(key, tail);
+  await prev.catch(() => void 0);
+  try {
+    return await fn();
+  } finally {
+    releaseNext();
+    if (_tabWriteChains.get(key) === tail) {
+      _tabWriteChains.delete(key);
+    }
+  }
+}
+async function withWriteIdempotency(key, fn) {
+  if (!key) return fn();
+  const existing = _writeIdempotencyInFlight.get(key);
+  if (existing) {
+    return existing;
+  }
+  const promise = (async () => {
+    try {
+      return await fn();
+    } finally {
+      if (_writeIdempotencyInFlight.get(key) === promise) {
+        _writeIdempotencyInFlight.delete(key);
+      }
+    }
+  })();
+  _writeIdempotencyInFlight.set(key, promise);
+  return promise;
+}
+function invalidateSheetReadCacheForTab(tabName) {
+  if (!tabName) {
+    _sheetReadCache.clear();
+    return;
+  }
+  const prefix = `${tabName}!`;
+  for (const key of Array.from(_sheetReadCache.keys())) {
+    if (key.includes(prefix)) {
+      _sheetReadCache.delete(key);
+    }
+  }
+}
+async function _fetchGoogleWithRetry(url, init = {}, label = "sheets") {
+  const maxRetries = 2;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), SHEETS_HTTP_TIMEOUT_MS);
+    try {
+      const res = await fetch(url, { ...init, signal: controller.signal });
+      if (res.ok || attempt === maxRetries) {
+        return res;
+      }
+      const errText = await res.text().catch(() => "");
+      if (res.status === 401 && attempt === 0) {
+        _cachedAccessToken = null;
+        _tokenExpiresAt = 0;
+        return new Response(errText, { status: 401, statusText: "Unauthorized" });
+      }
+      if (!_isRetryableSheetsStatus(res.status, errText)) {
+        return new Response(errText, { status: res.status, statusText: res.statusText });
+      }
+      _sheetsTotalRetries++;
+      const delayMs = Math.min(2500, 350 * Math.pow(2, attempt) + Math.floor(Math.random() * 200));
+      console.warn(
+        `[MasterSheet:${label}] Transient HTTP ${res.status} (attempt ${attempt + 1}/${maxRetries + 1}); backing off ${delayMs}ms`
+      );
+      await _sleep(delayMs);
+    } catch (err) {
+      if (attempt === maxRetries) {
+        throw err;
+      }
+      _sheetsTotalRetries++;
+      const delayMs = Math.min(2500, 350 * Math.pow(2, attempt) + Math.floor(Math.random() * 200));
+      console.warn(
+        `[MasterSheet:${label}] Network/timeout (${err?.name || err?.message}) on attempt ${attempt + 1}/${maxRetries + 1}; retrying in ${delayMs}ms`
+      );
+      await _sleep(delayMs);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  throw new Error(`SHEETS_FETCH_EXHAUSTED:${label}`);
+}
+function getMasterSheetResilienceStats() {
+  return {
+    activeRequests: _sheetsActive,
+    queuedRequests: _sheetsWaitQueue.length,
+    maxConcurrent: MAX_SHEETS_CONCURRENT,
+    activeTabLocks: _tabWriteChains.size,
+    readCacheEntries: _sheetReadCache.size,
+    inFlightReads: _sheetReadInFlight.size,
+    totalRequests: _sheetsTotalRequests,
+    totalRetries: _sheetsTotalRetries,
+    totalRejected: _sheetsTotalRejected,
+    cacheHits: _sheetsCacheHits,
+    coalescedReads: _sheetsCoalescedReads
+  };
 }
 function sanitizePrivateKey(rawKey) {
   if (!rawKey) return "";
@@ -2040,13 +2645,17 @@ async function getServiceAccountAccessToken(clientEmail, privateKey) {
       grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
       assertion: jwt
     });
-    const res = await fetch("https://oauth2.googleapis.com/token", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: params
-    });
+    const res = await _fetchGoogleWithRetry(
+      "https://oauth2.googleapis.com/token",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: params
+      },
+      "sa-oauth"
+    );
     if (!res.ok) {
-      const errText = await res.text();
+      const errText = await res.text().catch(() => "");
       console.warn("[MasterSheet] Service account auth failed:", res.status, errText);
       return null;
     }
@@ -2067,15 +2676,15 @@ function getOAuthCredentials() {
   let refreshToken = cleanEnvValue(process.env.GOOGLE_SHEETS_REFRESH_TOKEN);
   if (!clientId || !clientSecret || !refreshToken) {
     const envFiles = [
-      path2.resolve(process.cwd(), ".env.vercel"),
-      path2.resolve(process.cwd(), ".env.production.local"),
-      path2.resolve(process.cwd(), ".env.local"),
-      path2.resolve(process.cwd(), ".env")
+      path3.resolve(process.cwd(), ".env.vercel"),
+      path3.resolve(process.cwd(), ".env.production.local"),
+      path3.resolve(process.cwd(), ".env.local"),
+      path3.resolve(process.cwd(), ".env")
     ];
     for (const envPath of envFiles) {
       try {
-        if (fs2.existsSync(envPath)) {
-          const content = fs2.readFileSync(envPath, "utf8");
+        if (fs3.existsSync(envPath)) {
+          const content = fs3.readFileSync(envPath, "utf8");
           for (const line of content.split(/\r?\n/)) {
             const match = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
             if (!match) continue;
@@ -2094,50 +2703,65 @@ function getOAuthCredentials() {
   return { clientId, clientSecret, refreshToken };
 }
 async function getAccessToken() {
+  if (process.env.DISABLE_GOOGLE_SHEETS_SYNC === "true") {
+    return null;
+  }
   const now = Date.now();
   if (_cachedAccessToken && now < _tokenExpiresAt - 6e4) {
     return _cachedAccessToken;
   }
-  const clientEmail = cleanEnvValue(process.env.GOOGLE_SHEETS_CLIENT_EMAIL);
-  const privateKey = process.env.GOOGLE_SHEETS_PRIVATE_KEY;
-  if (clientEmail && privateKey) {
-    const saAuth = await getServiceAccountAccessToken(clientEmail, privateKey);
-    if (saAuth?.accessToken) {
-      _cachedAccessToken = saAuth.accessToken;
-      _tokenExpiresAt = now + saAuth.expiresIn * 1e3;
+  if (_inFlightTokenPromise) {
+    return _inFlightTokenPromise;
+  }
+  _inFlightTokenPromise = (async () => {
+    try {
+      const clientEmail = cleanEnvValue(process.env.GOOGLE_SHEETS_CLIENT_EMAIL);
+      const privateKey = process.env.GOOGLE_SHEETS_PRIVATE_KEY;
+      if (clientEmail && privateKey) {
+        const saAuth = await getServiceAccountAccessToken(clientEmail, privateKey);
+        if (saAuth?.accessToken) {
+          _cachedAccessToken = saAuth.accessToken;
+          _tokenExpiresAt = Date.now() + saAuth.expiresIn * 1e3;
+          return _cachedAccessToken;
+        }
+      }
+      const { clientId, clientSecret, refreshToken } = getOAuthCredentials();
+      if (!clientId || !clientSecret || !refreshToken) {
+        console.warn("[MasterSheet] Missing Google Sheets OAuth credentials.");
+        return null;
+      }
+      const params = new URLSearchParams({
+        client_id: clientId,
+        client_secret: clientSecret,
+        refresh_token: refreshToken,
+        grant_type: "refresh_token"
+      });
+      const res = await _fetchGoogleWithRetry(
+        "https://oauth2.googleapis.com/token",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: params
+        },
+        "oauth-refresh"
+      );
+      if (!res.ok) {
+        const errText = await res.text().catch(() => "");
+        console.warn("[MasterSheet] OAuth token refresh failed:", res.status, errText);
+        return null;
+      }
+      const data = await res.json();
+      _cachedAccessToken = data.access_token;
+      _tokenExpiresAt = Date.now() + (data.expires_in || 3600) * 1e3;
       return _cachedAccessToken;
-    }
-  }
-  const { clientId, clientSecret, refreshToken } = getOAuthCredentials();
-  if (!clientId || !clientSecret || !refreshToken) {
-    console.warn("[MasterSheet] Missing Google Sheets OAuth credentials.");
-    return null;
-  }
-  try {
-    const params = new URLSearchParams({
-      client_id: clientId,
-      client_secret: clientSecret,
-      refresh_token: refreshToken,
-      grant_type: "refresh_token"
-    });
-    const res = await fetch("https://oauth2.googleapis.com/token", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: params
-    });
-    if (!res.ok) {
-      const errText = await res.text();
-      console.warn("[MasterSheet] OAuth token refresh failed:", res.status, errText);
+    } catch (err) {
+      console.warn("[MasterSheet] OAuth refresh exception:", err?.message || err);
       return null;
+    } finally {
+      _inFlightTokenPromise = null;
     }
-    const data = await res.json();
-    _cachedAccessToken = data.access_token;
-    _tokenExpiresAt = now + (data.expires_in || 3600) * 1e3;
-    return _cachedAccessToken;
-  } catch (err) {
-    console.warn("[MasterSheet] OAuth refresh exception:", err);
-    return null;
-  }
+  })();
+  return _inFlightTokenPromise;
 }
 function getTargetSpreadsheetId() {
   return cleanEnvValue(process.env.GOOGLE_SHEETS_SPREADSHEET_ID) || CENTRALE_MASTER_SPREADSHEET_ID;
@@ -2159,45 +2783,99 @@ function safeCell(val, fallback = "") {
   }
   return s || fallback;
 }
-async function sheetsGetValues(range, valueRenderOption = "UNFORMATTED_VALUE") {
-  const token = await getAccessToken();
-  if (!token) return { ok: false, error: "NO_ACCESS_TOKEN", values: [] };
+async function sheetsGetValues(range, valueRenderOption = "UNFORMATTED_VALUE", options = {}) {
+  const bypassCache = Boolean(options?.bypassCache);
   const spreadsheetId = getTargetSpreadsheetId();
-  const url = `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(range)}?valueRenderOption=${valueRenderOption}`;
-  const res = await fetch(url, {
-    headers: { Authorization: `Bearer ${token}` }
-  });
-  if (!res.ok) {
-    const errText = await res.text();
-    console.warn(`[MasterSheet] GET ${range} failed:`, res.status, errText);
-    return { ok: false, status: res.status, error: errText, values: [] };
+  const cacheKey = `${spreadsheetId}:${range}:${valueRenderOption}`;
+  if (!bypassCache) {
+    const cached = _sheetReadCache.get(cacheKey);
+    if (cached && Date.now() < cached.expiresAt) {
+      _sheetsCacheHits++;
+      return cached.value;
+    }
+    const inFlight = _sheetReadInFlight.get(cacheKey);
+    if (inFlight) {
+      _sheetsCoalescedReads++;
+      return inFlight;
+    }
   }
-  const data = await res.json();
-  return { ok: true, values: Array.isArray(data.values) ? data.values : [] };
+  const execute = async () => {
+    try {
+      const token = await getAccessToken();
+      if (!token) return { ok: false, error: "NO_ACCESS_TOKEN", values: [] };
+      const url = `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(range)}?valueRenderOption=${valueRenderOption}`;
+      const res = await _runWithSheetsLimiter(
+        () => _fetchGoogleWithRetry(
+          url,
+          { headers: { Authorization: `Bearer ${token}` } },
+          `GET:${range.split("!")[0]}`
+        )
+      );
+      if (!res.ok) {
+        const errText = await res.text().catch(() => "");
+        console.warn(`[MasterSheet] GET ${range} failed:`, res.status, errText.slice(0, 220));
+        return { ok: false, status: res.status, error: errText || `HTTP_${res.status}`, values: [] };
+      }
+      const data = await res.json();
+      const result = { ok: true, values: Array.isArray(data.values) ? data.values : [] };
+      _sheetReadCache.set(cacheKey, { value: result, expiresAt: Date.now() + SHEETS_READ_CACHE_TTL_MS });
+      return result;
+    } catch (err) {
+      console.warn(`[MasterSheet] GET ${range} exception:`, err?.message || err);
+      return { ok: false, error: err?.message || "SHEETS_GET_ERROR", values: [] };
+    }
+  };
+  if (bypassCache) {
+    return execute();
+  }
+  const promise = execute().finally(() => {
+    if (_sheetReadInFlight.get(cacheKey) === promise) {
+      _sheetReadInFlight.delete(cacheKey);
+    }
+  });
+  _sheetReadInFlight.set(cacheKey, promise);
+  return promise;
 }
 async function sheetsBatchUpdateValues(dataEntries, valueInputOption = "USER_ENTERED") {
-  const token = await getAccessToken();
-  if (!token) return { ok: false, error: "NO_ACCESS_TOKEN" };
-  const spreadsheetId = getTargetSpreadsheetId();
-  const url = `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values:batchUpdate`;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify({
-      valueInputOption,
-      data: dataEntries
-    })
-  });
-  if (!res.ok) {
-    const errText = await res.text();
-    console.warn("[MasterSheet] batchUpdate failed:", res.status, errText);
-    return { ok: false, status: res.status, error: errText };
+  try {
+    const token = await getAccessToken();
+    if (!token) return { ok: false, error: "NO_ACCESS_TOKEN" };
+    const spreadsheetId = getTargetSpreadsheetId();
+    const url = `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values:batchUpdate`;
+    const res = await _runWithSheetsLimiter(
+      () => _fetchGoogleWithRetry(
+        url,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            valueInputOption,
+            data: dataEntries
+          })
+        },
+        "batchUpdate"
+      )
+    );
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      console.warn("[MasterSheet] batchUpdate failed:", res.status, errText.slice(0, 220));
+      return { ok: false, status: res.status, error: errText || `HTTP_${res.status}` };
+    }
+    const data = await res.json();
+    const touchedTabs = new Set(
+      (dataEntries || []).map((entry) => String(entry?.range || "").split("!")[0]).filter(Boolean)
+    );
+    for (const tab of touchedTabs) {
+      invalidateSheetReadCacheForTab(tab);
+    }
+    return { ok: true, data };
+  } catch (err) {
+    console.warn("[MasterSheet] batchUpdate exception:", err?.message || err);
+    return { ok: false, error: err?.message || "SHEETS_BATCH_UPDATE_ERROR" };
   }
-  const data = await res.json();
-  return { ok: true, data };
 }
 async function upsertContactToMasterSheet({
   contactId,
@@ -2212,60 +2890,68 @@ async function upsertContactToMasterSheet({
   const normEmail = normalizeEmail(email);
   if (!normEmail) return { success: false, skipped: true, reason: "MISSING_EMAIL" };
   const bronType = String(sourceType || CONTACT_SOURCES.WORLD).trim();
-  const read = await sheetsGetValues(`${MASTER_TABS.CONTACTS}!A9:H5000`);
-  if (!read.ok) return { success: false, error: read.error };
-  const rows = read.values;
-  let targetRow = -1;
-  let existingId = "";
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i] || [];
-    const rEmail = normalizeEmail(row[3]);
-    const rBron = String(row[4] || "").trim();
-    if (rEmail === normEmail && rBron === bronType) {
-      targetRow = 9 + i;
-      existingId = String(row[0] || "").trim();
-      break;
-    }
-  }
-  if (targetRow === -1) {
-    let firstEmptyIdx = rows.length;
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i] || [];
-      if (!String(row[0] || "").trim() && !String(row[3] || "").trim()) {
-        firstEmptyIdx = i;
-        break;
+  const idempotencyKey = `contact:${normEmail}:${bronType}:${String(status || "Actief").trim()}`;
+  return withWriteIdempotency(
+    idempotencyKey,
+    () => withTabWriteLock(MASTER_TABS.CONTACTS, async () => {
+      const read = await sheetsGetValues(`${MASTER_TABS.CONTACTS}!A9:H5000`, "UNFORMATTED_VALUE", {
+        bypassCache: true
+      });
+      if (!read.ok) return { success: false, error: read.error };
+      const rows = read.values;
+      let targetRow = -1;
+      let existingId = "";
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i] || [];
+        const rEmail = normalizeEmail(row[3]);
+        const rBron = String(row[4] || "").trim();
+        if (rEmail === normEmail && rBron === bronType) {
+          targetRow = 9 + i;
+          existingId = String(row[0] || "").trim();
+          break;
+        }
       }
-    }
-    targetRow = 9 + firstEmptyIdx;
-  }
-  const finalId = existingId || contactId || `CNT-${Date.now().toString(36).toUpperCase()}`;
-  const resolvedSegment = computeSegmentType(date, segmentType);
-  const rowValues = [
-    safeCell(finalId),
-    formatReadableTimestamp(date),
-    safeCell(name || normEmail.split("@")[0]),
-    normEmail,
-    bronType,
-    safeCell(productOrPlanet || "-"),
-    safeCell(status || "Actief"),
-    safeCell(resolvedSegment)
-  ];
-  const write = await sheetsBatchUpdateValues([
-    {
-      range: `${MASTER_TABS.CONTACTS}!A${targetRow}:H${targetRow}`,
-      values: [rowValues]
-    }
-  ]);
-  return {
-    success: write.ok,
-    spreadsheetId: getTargetSpreadsheetId(),
-    tab: MASTER_TABS.CONTACTS,
-    rowNumber: targetRow,
-    contactId: finalId,
-    segmentType: resolvedSegment,
-    deduplicated: Boolean(existingId),
-    error: write.error
-  };
+      if (targetRow === -1) {
+        let firstEmptyIdx = rows.length;
+        for (let i = 0; i < rows.length; i++) {
+          const row = rows[i] || [];
+          if (!String(row[0] || "").trim() && !String(row[3] || "").trim()) {
+            firstEmptyIdx = i;
+            break;
+          }
+        }
+        targetRow = 9 + firstEmptyIdx;
+      }
+      const finalId = existingId || contactId || `CNT-${Date.now().toString(36).toUpperCase()}`;
+      const resolvedSegment = computeSegmentType(date, segmentType);
+      const rowValues = [
+        safeCell(finalId),
+        formatReadableTimestamp(date),
+        safeCell(name || normEmail.split("@")[0]),
+        normEmail,
+        bronType,
+        safeCell(productOrPlanet || "-"),
+        safeCell(status || "Actief"),
+        safeCell(resolvedSegment)
+      ];
+      const write = await sheetsBatchUpdateValues([
+        {
+          range: `${MASTER_TABS.CONTACTS}!A${targetRow}:H${targetRow}`,
+          values: [rowValues]
+        }
+      ]);
+      return {
+        success: write.ok,
+        spreadsheetId: getTargetSpreadsheetId(),
+        tab: MASTER_TABS.CONTACTS,
+        rowNumber: targetRow,
+        contactId: finalId,
+        segmentType: resolvedSegment,
+        deduplicated: Boolean(existingId),
+        error: write.error
+      };
+    })
+  );
 }
 function getBiomeFallbackProfile(primaryBiome, customBiome = "") {
   const hay = `${primaryBiome || ""} ${customBiome || ""}`.toLowerCase();
@@ -2445,43 +3131,51 @@ async function findSingleWorldRowInMasterSheet({ registratieId = "", email = "" 
 async function markWorldResetByAdminInMasterSheet(email, reason = "Admin reset op verzoek") {
   const normEmail = normalizeEmail(email);
   if (!normEmail) return { success: false, error: "MISSING_EMAIL", resetRows: [] };
-  const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:Z1000`);
-  if (!read.ok) return { success: false, error: read.error, resetRows: [] };
-  const updates = [];
-  const resetRows = [];
-  const stamp = formatReadableTimestamp();
-  for (let i = 0; i < read.values.length; i++) {
-    const row = read.values[i] || [];
-    const rEmail = normalizeEmail(row[3]);
-    const rStatus = String(row[20] || "").trim();
-    if (rEmail === normEmail && !isAdminResetStatus(rStatus)) {
-      const r = 2 + i;
-      const existingNote = String(row[24] || "").trim();
-      const note = existingNote ? `${existingNote} | Reset ${stamp}: ${reason}` : `Reset ${stamp}: ${reason}`;
-      const seg = String(row[25] || computeSegmentType(row[1]));
-      updates.push({
-        range: `${MASTER_TABS.WORLDS}!U${r}:U${r}`,
-        values: [["Gereset (Admin)"]]
-      });
-      updates.push({
-        range: `${MASTER_TABS.WORLDS}!Y${r}:Z${r}`,
-        values: [[safeCell(note), safeCell(seg)]]
-      });
-      resetRows.push({ rowNumber: r, registrationId: String(row[0] || ""), planetName: String(row[5] || "") });
+  const lockResult = await withTabWriteLock(MASTER_TABS.WORLDS, async () => {
+    const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:Z1000`, "UNFORMATTED_VALUE", {
+      bypassCache: true
+    });
+    if (!read.ok) return { success: false, error: read.error, resetRows: [] };
+    const updates = [];
+    const resetRows = [];
+    const stamp = formatReadableTimestamp();
+    for (let i = 0; i < read.values.length; i++) {
+      const row = read.values[i] || [];
+      const rEmail = normalizeEmail(row[3]);
+      const rStatus = String(row[20] || "").trim();
+      if (rEmail === normEmail && !isAdminResetStatus(rStatus)) {
+        const r = 2 + i;
+        const existingNote = String(row[24] || "").trim();
+        const note = existingNote ? `${existingNote} | Reset ${stamp}: ${reason}` : `Reset ${stamp}: ${reason}`;
+        const seg = String(row[25] || computeSegmentType(row[1]));
+        updates.push({
+          range: `${MASTER_TABS.WORLDS}!U${r}:U${r}`,
+          values: [["Gereset (Admin)"]]
+        });
+        updates.push({
+          range: `${MASTER_TABS.WORLDS}!Y${r}:Z${r}`,
+          values: [[safeCell(note), safeCell(seg)]]
+        });
+        resetRows.push({ rowNumber: r, registrationId: String(row[0] || ""), planetName: String(row[5] || "") });
+      }
     }
-  }
-  if (updates.length > 0) {
-    const write = await sheetsBatchUpdateValues(updates);
-    if (!write.ok) return { success: false, error: write.error, resetRows: [] };
+    if (updates.length > 0) {
+      const write = await sheetsBatchUpdateValues(updates);
+      if (!write.ok) return { success: false, error: write.error, resetRows: [] };
+    }
+    return { success: true, resetRows, timestamp: stamp };
+  });
+  if (!lockResult.success) {
+    return lockResult;
   }
   await upsertContactToMasterSheet({
     email: normEmail,
     sourceType: CONTACT_SOURCES.WORLD,
-    productOrPlanet: resetRows[0]?.planetName || "World Reset",
+    productOrPlanet: lockResult.resetRows[0]?.planetName || "World Reset",
     status: "Gereset (Admin)"
   }).catch(() => {
   });
-  return { success: true, resetRows, timestamp: stamp };
+  return lockResult;
 }
 async function upsertWorldRegistrationToMasterSheet(record = {}) {
   const ha = record.humanAnswers || record.answers || {};
@@ -2489,125 +3183,134 @@ async function upsertWorldRegistrationToMasterSheet(record = {}) {
   const registrationId = String(
     record.registrationId || record.id || record.submissionId || `PLN-${Date.now().toString(36).toUpperCase()}`
   ).trim();
-  const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:Z1000`);
-  if (!read.ok) {
-    return { success: false, error: read.error || "SHEET_READ_FAILED" };
-  }
-  const rows = read.values;
-  let targetRow = -1;
-  let existingRow = null;
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i] || [];
-    const rId = String(row[0] || "").trim();
-    const rEmail = normalizeEmail(row[3]);
-    const rStatus = String(row[20] || "").trim();
-    if (isAdminResetStatus(rStatus)) continue;
-    if (registrationId && rId === registrationId || normEmail && rEmail === normEmail) {
-      targetRow = 2 + i;
-      existingRow = row;
-      break;
-    }
-  }
-  if (targetRow === -1) {
-    let firstEmptyIdx = -1;
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i] || [];
-      if (!String(row[0] || "").trim() && !String(row[3] || "").trim()) {
-        firstEmptyIdx = i;
-        break;
+  const idempotencyKey = normEmail ? `world:${normEmail}` : `world:${registrationId}`;
+  return withWriteIdempotency(idempotencyKey, async () => {
+    const primary = await withTabWriteLock(MASTER_TABS.WORLDS, async () => {
+      const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:Z1000`, "UNFORMATTED_VALUE", {
+        bypassCache: true
+      });
+      if (!read.ok) {
+        return { success: false, error: read.error || "SHEET_READ_FAILED" };
       }
+      const rows = read.values;
+      let targetRow = -1;
+      let existingRow = null;
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i] || [];
+        const rId = String(row[0] || "").trim();
+        const rEmail = normalizeEmail(row[3]);
+        const rStatus = String(row[20] || "").trim();
+        if (isAdminResetStatus(rStatus)) continue;
+        if (registrationId && rId === registrationId || normEmail && rEmail === normEmail) {
+          targetRow = 2 + i;
+          existingRow = row;
+          break;
+        }
+      }
+      if (targetRow === -1) {
+        let firstEmptyIdx = -1;
+        for (let i = 0; i < rows.length; i++) {
+          const row = rows[i] || [];
+          if (!String(row[0] || "").trim() && !String(row[3] || "").trim()) {
+            firstEmptyIdx = i;
+            break;
+          }
+        }
+        targetRow = firstEmptyIdx >= 0 ? 2 + firstEmptyIdx : 2 + rows.length;
+      }
+      if (targetRow > 1e3) {
+        console.warn(`[MasterSheet] 01_Wereldregistraties reached row ${targetRow} (>1000).`);
+      }
+      const finalId = existingRow && String(existingRow[0] || "").trim() || registrationId;
+      const authorName = record.userName || record.authorName || record.fullName || record.name || existingRow && existingRow[2] || (normEmail ? normEmail.split("@")[0] : "Pioneer Architect");
+      const extracted = extractFiveWorldAnswers(record, existingRow);
+      const { planetName, primaryBiome, q1, q2, q3, q4, q5 } = extracted;
+      const prompts = buildWorldPromptsForSheet({
+        planetName,
+        primaryBiome,
+        q1,
+        q2,
+        q3,
+        q4,
+        q5
+      });
+      const segmentType = computeSegmentType(
+        record.createdAt || record.timestamp || existingRow && existingRow[1],
+        record.segmentType || existingRow && existingRow[25]
+      );
+      const accessType = record.comicOrderId || record.orderRef || (record.claimSource === "verified_comic_purchase" ? "Verified Physical Comic" : record.claimSource === "qr_open_early_access" ? segmentType : record.accessType || existingRow && existingRow[4] || segmentType);
+      const gateLabel = record.gate || record.status || (record.claimSource === "verified_comic_purchase" ? "QR Synthesis Gate \xB7 Physical Comic" : `QR Synthesis Gate \xB7 ${segmentType}`);
+      const existingGenStatus = existingRow ? String(existingRow[20] || "").trim() : "";
+      const generationStatus = record.generationStatus || (existingGenStatus === "Klaar" ? "Klaar" : existingGenStatus || "Wacht op generatie");
+      const existingFotos = existingRow ? String(existingRow[21] || "").trim() : "";
+      const existingVideo = existingRow ? String(existingRow[22] || "").trim() : "";
+      const existingNotif = existingRow ? String(existingRow[23] || "").trim() : "";
+      const existingCostNote = existingRow ? String(existingRow[24] || "").trim() : "";
+      const fotoUrls = record.fotoUrls || existingFotos || "";
+      const videoUrl = record.videoUrl || existingVideo || "";
+      const notifMail = record.notificationMail || (existingNotif.toUpperCase().startsWith("JA") ? existingNotif : "NEE");
+      const costNote = record.costNote || existingCostNote || "Wacht op handmatige 1-planeet generatie (na 9 jan 2027)";
+      const fullRowAtoZ = [
+        safeCell(finalId),
+        existingRow && String(existingRow[1] || "").trim() || formatReadableTimestamp(record.createdAt || record.timestamp),
+        safeCell(authorName),
+        normEmail,
+        safeCell(accessType),
+        safeCell(planetName),
+        safeCell(primaryBiome),
+        safeCell(gateLabel),
+        safeCell(q1),
+        safeCell(q2),
+        safeCell(q3),
+        safeCell(q4),
+        safeCell(q5),
+        safeCell(prompts.compositePhotoPrompt),
+        safeCell(prompts.prompt01MainPlanetView),
+        safeCell(prompts.prompt02ElementalCore),
+        safeCell(prompts.prompt03AtmosphericPalette),
+        safeCell(prompts.prompt04FaunaFloraSanctuary),
+        safeCell(prompts.prompt05LoreCreedMonument),
+        safeCell(prompts.promptVideo16x9DroneFlight),
+        safeCell(generationStatus),
+        safeCell(fotoUrls),
+        safeCell(videoUrl),
+        safeCell(notifMail),
+        safeCell(costNote),
+        safeCell(segmentType)
+      ];
+      const write = await sheetsBatchUpdateValues([
+        { range: `${MASTER_TABS.WORLDS}!A${targetRow}:Z${targetRow}`, values: [fullRowAtoZ] }
+      ]);
+      return {
+        success: write.ok,
+        spreadsheetId: getTargetSpreadsheetId(),
+        tab: MASTER_TABS.WORLDS,
+        rowNumber: targetRow,
+        registrationId: finalId,
+        authorName,
+        planetName,
+        biome: primaryBiome,
+        answers: { q1, q2, q3, q4, q5 },
+        prompts,
+        generationStatus,
+        segmentType,
+        costNote,
+        deduplicated: Boolean(existingRow),
+        error: write.error
+      };
+    });
+    if (primary.success && normEmail) {
+      await upsertContactToMasterSheet({
+        name: primary.authorName,
+        email: normEmail,
+        sourceType: CONTACT_SOURCES.WORLD,
+        productOrPlanet: primary.planetName,
+        status: primary.generationStatus,
+        segmentType: primary.segmentType
+      }).catch((e) => console.warn("[MasterSheet] Contact sync warning (world):", e?.message));
     }
-    targetRow = firstEmptyIdx >= 0 ? 2 + firstEmptyIdx : 2 + rows.length;
-  }
-  if (targetRow > 1e3) {
-    console.warn(`[MasterSheet] 01_Wereldregistraties reached row ${targetRow} (>1000).`);
-  }
-  const finalId = existingRow && String(existingRow[0] || "").trim() || registrationId;
-  const authorName = record.userName || record.authorName || record.fullName || record.name || existingRow && existingRow[2] || (normEmail ? normEmail.split("@")[0] : "Pioneer Architect");
-  const extracted = extractFiveWorldAnswers(record, existingRow);
-  const { planetName, primaryBiome, q1, q2, q3, q4, q5 } = extracted;
-  const prompts = buildWorldPromptsForSheet({
-    planetName,
-    primaryBiome,
-    q1,
-    q2,
-    q3,
-    q4,
-    q5
+    return primary;
   });
-  const segmentType = computeSegmentType(
-    record.createdAt || record.timestamp || existingRow && existingRow[1],
-    record.segmentType || existingRow && existingRow[25]
-  );
-  const accessType = record.comicOrderId || record.orderRef || (record.claimSource === "verified_comic_purchase" ? "Verified Physical Comic" : record.claimSource === "qr_open_early_access" ? segmentType : record.accessType || existingRow && existingRow[4] || segmentType);
-  const gateLabel = record.gate || record.status || (record.claimSource === "verified_comic_purchase" ? "QR Synthesis Gate \xB7 Physical Comic" : `QR Synthesis Gate \xB7 ${segmentType}`);
-  const existingGenStatus = existingRow ? String(existingRow[20] || "").trim() : "";
-  const generationStatus = record.generationStatus || (existingGenStatus === "Klaar" ? "Klaar" : existingGenStatus || "Wacht op generatie");
-  const existingFotos = existingRow ? String(existingRow[21] || "").trim() : "";
-  const existingVideo = existingRow ? String(existingRow[22] || "").trim() : "";
-  const existingNotif = existingRow ? String(existingRow[23] || "").trim() : "";
-  const existingCostNote = existingRow ? String(existingRow[24] || "").trim() : "";
-  const fotoUrls = record.fotoUrls || existingFotos || "";
-  const videoUrl = record.videoUrl || existingVideo || "";
-  const notifMail = record.notificationMail || (existingNotif.toUpperCase().startsWith("JA") ? existingNotif : "NEE");
-  const costNote = record.costNote || existingCostNote || "Wacht op handmatige 1-planeet generatie (na 9 jan 2027)";
-  const fullRowAtoZ = [
-    safeCell(finalId),
-    existingRow && String(existingRow[1] || "").trim() || formatReadableTimestamp(record.createdAt || record.timestamp),
-    safeCell(authorName),
-    normEmail,
-    safeCell(accessType),
-    safeCell(planetName),
-    safeCell(primaryBiome),
-    safeCell(gateLabel),
-    safeCell(q1),
-    safeCell(q2),
-    safeCell(q3),
-    safeCell(q4),
-    safeCell(q5),
-    safeCell(prompts.compositePhotoPrompt),
-    safeCell(prompts.prompt01MainPlanetView),
-    safeCell(prompts.prompt02ElementalCore),
-    safeCell(prompts.prompt03AtmosphericPalette),
-    safeCell(prompts.prompt04FaunaFloraSanctuary),
-    safeCell(prompts.prompt05LoreCreedMonument),
-    safeCell(prompts.promptVideo16x9DroneFlight),
-    safeCell(generationStatus),
-    safeCell(fotoUrls),
-    safeCell(videoUrl),
-    safeCell(notifMail),
-    safeCell(costNote),
-    safeCell(segmentType)
-  ];
-  const write = await sheetsBatchUpdateValues([
-    { range: `${MASTER_TABS.WORLDS}!A${targetRow}:Z${targetRow}`, values: [fullRowAtoZ] }
-  ]);
-  if (write.ok && normEmail) {
-    await upsertContactToMasterSheet({
-      name: authorName,
-      email: normEmail,
-      sourceType: CONTACT_SOURCES.WORLD,
-      productOrPlanet: planetName,
-      status: generationStatus,
-      segmentType
-    }).catch((e) => console.warn("[MasterSheet] Contact sync warning (world):", e?.message));
-  }
-  return {
-    success: write.ok,
-    spreadsheetId: getTargetSpreadsheetId(),
-    tab: MASTER_TABS.WORLDS,
-    rowNumber: targetRow,
-    registrationId: finalId,
-    planetName,
-    biome: primaryBiome,
-    answers: { q1, q2, q3, q4, q5 },
-    prompts,
-    generationStatus,
-    segmentType,
-    costNote,
-    deduplicated: Boolean(existingRow),
-    error: write.error
-  };
 }
 async function readQueuedWorldsFromMasterSheet(limit = 5) {
   const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:Z1000`, "FORMATTED_VALUE");
@@ -2661,12 +3364,15 @@ async function updateWorldGenerationResultInMasterSheet(rowNumber, { status = "K
   }
   const serializedUrls = Array.isArray(fotoUrls) ? fotoUrls.filter(Boolean).join("\n") : String(fotoUrls || "");
   const notifCell = notificationLabel || (notificationSent ? `JA (${formatReadableTimestamp()})` : "NEE");
-  const write = await sheetsBatchUpdateValues([
-    {
-      range: `${MASTER_TABS.WORLDS}!U${rowNumber}:Y${rowNumber}`,
-      values: [[safeCell(status), safeCell(serializedUrls), safeCell(videoUrl), safeCell(notifCell), safeCell(costNote)]]
-    }
-  ]);
+  const write = await withTabWriteLock(
+    MASTER_TABS.WORLDS,
+    () => sheetsBatchUpdateValues([
+      {
+        range: `${MASTER_TABS.WORLDS}!U${rowNumber}:Y${rowNumber}`,
+        values: [[safeCell(status), safeCell(serializedUrls), safeCell(videoUrl), safeCell(notifCell), safeCell(costNote)]]
+      }
+    ])
+  );
   if (write.ok && email) {
     await upsertContactToMasterSheet({
       name: authorName,
@@ -2744,75 +3450,84 @@ async function upsertWallpaperPackToMasterSheet({
 } = {}) {
   const normEmail = normalizeEmail(email);
   if (!normEmail) return { success: false, error: "MISSING_EMAIL" };
-  const read = await sheetsGetValues(`${MASTER_TABS.WALLPAPERS}!A2:M2000`);
-  if (!read.ok) return { success: false, error: read.error };
-  const rows = read.values;
-  let targetRow = -1;
-  let existingRow = null;
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i] || [];
-    const rId = String(row[0] || "").trim();
-    const rEmail = normalizeEmail(row[3]);
-    const rPack = String(row[5] || "").trim();
-    if (requestId && rId === requestId || rEmail === normEmail && (!rPack || rPack.toLowerCase() === String(packName).toLowerCase())) {
-      targetRow = 2 + i;
-      existingRow = row;
-      break;
-    }
-  }
-  if (targetRow === -1) {
-    let firstEmptyIdx = rows.length;
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i] || [];
-      if (!String(row[0] || "").trim() && !String(row[3] || "").trim()) {
-        firstEmptyIdx = i;
-        break;
+  const idempotencyKey = `wallpaper:${normEmail}:${String(packName).trim().toLowerCase()}`;
+  return withWriteIdempotency(idempotencyKey, async () => {
+    const primary = await withTabWriteLock(MASTER_TABS.WALLPAPERS, async () => {
+      const read = await sheetsGetValues(`${MASTER_TABS.WALLPAPERS}!A2:M2000`, "UNFORMATTED_VALUE", {
+        bypassCache: true
+      });
+      if (!read.ok) return { success: false, error: read.error };
+      const rows = read.values;
+      let targetRow = -1;
+      let existingRow = null;
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i] || [];
+        const rId = String(row[0] || "").trim();
+        const rEmail = normalizeEmail(row[3]);
+        const rPack = String(row[5] || "").trim();
+        if (requestId && rId === requestId || rEmail === normEmail && (!rPack || rPack.toLowerCase() === String(packName).toLowerCase())) {
+          targetRow = 2 + i;
+          existingRow = row;
+          break;
+        }
       }
+      if (targetRow === -1) {
+        let firstEmptyIdx = rows.length;
+        for (let i = 0; i < rows.length; i++) {
+          const row = rows[i] || [];
+          if (!String(row[0] || "").trim() && !String(row[3] || "").trim()) {
+            firstEmptyIdx = i;
+            break;
+          }
+        }
+        targetRow = 2 + firstEmptyIdx;
+      }
+      const existingStatus = existingRow ? String(existingRow[7] || "").trim() : "";
+      const alreadySent = existingStatus.toLowerCase().startsWith("verzonden");
+      const finalId = existingRow && String(existingRow[0] || "").trim() || requestId || `WP-${Date.now().toString(36).toUpperCase()}`;
+      const finalStatus = alreadySent ? existingStatus : dispatchStatus;
+      const finalName = customerName || existingRow && existingRow[2] || normEmail.split("@")[0];
+      const rowValues = [
+        safeCell(finalId),
+        existingRow && String(existingRow[1] || "").trim() || formatReadableTimestamp(timestamp),
+        safeCell(finalName),
+        normEmail,
+        safeCell(requestType),
+        safeCell(packName),
+        safeCell(resolutionFormat),
+        safeCell(finalStatus),
+        safeCell(mailerIntegration),
+        safeCell(existingRow && existingRow[9] || downloadOpened),
+        Number(existingRow && existingRow[10] || downloadCount) || 0,
+        safeCell(existingRow && existingRow[11] || expiryDate),
+        safeCell(campaignRef)
+      ];
+      const write = await sheetsBatchUpdateValues([
+        { range: `${MASTER_TABS.WALLPAPERS}!A${targetRow}:M${targetRow}`, values: [rowValues] }
+      ]);
+      return {
+        success: write.ok,
+        spreadsheetId: getTargetSpreadsheetId(),
+        tab: MASTER_TABS.WALLPAPERS,
+        rowNumber: targetRow,
+        requestId: finalId,
+        finalName,
+        alreadySent,
+        status: finalStatus,
+        error: write.error
+      };
+    });
+    if (primary.success) {
+      await upsertContactToMasterSheet({
+        name: primary.finalName,
+        email: normEmail,
+        sourceType: CONTACT_SOURCES.WALLPAPER,
+        productOrPlanet: packName,
+        status: primary.status
+      }).catch((e) => console.warn("[MasterSheet] Contact sync warning (wallpaper):", e?.message));
     }
-    targetRow = 2 + firstEmptyIdx;
-  }
-  const existingStatus = existingRow ? String(existingRow[7] || "").trim() : "";
-  const alreadySent = existingStatus.toLowerCase().startsWith("verzonden");
-  const finalId = existingRow && String(existingRow[0] || "").trim() || requestId || `WP-${Date.now().toString(36).toUpperCase()}`;
-  const finalStatus = alreadySent ? existingStatus : dispatchStatus;
-  const finalName = customerName || existingRow && existingRow[2] || normEmail.split("@")[0];
-  const rowValues = [
-    safeCell(finalId),
-    existingRow && String(existingRow[1] || "").trim() || formatReadableTimestamp(timestamp),
-    safeCell(finalName),
-    normEmail,
-    safeCell(requestType),
-    safeCell(packName),
-    safeCell(resolutionFormat),
-    safeCell(finalStatus),
-    safeCell(mailerIntegration),
-    safeCell(existingRow && existingRow[9] || downloadOpened),
-    Number(existingRow && existingRow[10] || downloadCount) || 0,
-    safeCell(existingRow && existingRow[11] || expiryDate),
-    safeCell(campaignRef)
-  ];
-  const write = await sheetsBatchUpdateValues([
-    { range: `${MASTER_TABS.WALLPAPERS}!A${targetRow}:M${targetRow}`, values: [rowValues] }
-  ]);
-  if (write.ok) {
-    await upsertContactToMasterSheet({
-      name: finalName,
-      email: normEmail,
-      sourceType: CONTACT_SOURCES.WALLPAPER,
-      productOrPlanet: packName,
-      status: finalStatus
-    }).catch((e) => console.warn("[MasterSheet] Contact sync warning (wallpaper):", e?.message));
-  }
-  return {
-    success: write.ok,
-    spreadsheetId: getTargetSpreadsheetId(),
-    tab: MASTER_TABS.WALLPAPERS,
-    rowNumber: targetRow,
-    requestId: finalId,
-    alreadySent,
-    status: finalStatus,
-    error: write.error
-  };
+    return primary;
+  });
 }
 async function updateWallpaperDispatchStatusInMasterSheet(rowNumber, { status, mailerIntegration = "Resend API", email = "", customerName = "", packName = "" } = {}) {
   if (!rowNumber || rowNumber < 2) return { success: false, error: "INVALID_ROW_NUMBER" };
@@ -2864,118 +3579,129 @@ async function upsertAccountingSaleToMasterSheet(sale = {}) {
   const orderId = String(sale.orderId || sale.id || `ORD-${Date.now().toString(36).toUpperCase()}`).trim();
   const paymentIntentRef = String(sale.paymentIntentId || sale.invoiceRef || "").trim();
   const normEmail = normalizeEmail(sale.email || sale.customerEmail || "");
-  const read = await sheetsGetValues(`${MASTER_TABS.ACCOUNTING}!A2:W500`);
-  if (!read.ok) return { success: false, error: read.error };
-  const rows = read.values;
-  let targetRow = -1;
-  let existingRow = null;
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i] || [];
-    const rOrderId = String(row[0] || "").trim();
-    const rPi = String(row[19] || "").trim();
-    if (orderId && rOrderId === orderId || paymentIntentRef && rPi === paymentIntentRef && !orderId.startsWith("REFUND-")) {
-      targetRow = 2 + i;
-      existingRow = row;
-      break;
-    }
-  }
-  if (targetRow === -1) {
-    let firstEmptyIdx = -1;
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i] || [];
-      if (!String(row[0] || "").trim() && !String(row[3] || "").trim()) {
-        firstEmptyIdx = i;
-        break;
+  const idempotencyKey = `sale:${orderId || paymentIntentRef}`;
+  return withWriteIdempotency(idempotencyKey, async () => {
+    const primary = await withTabWriteLock(MASTER_TABS.ACCOUNTING, async () => {
+      const read = await sheetsGetValues(`${MASTER_TABS.ACCOUNTING}!A2:W500`, "UNFORMATTED_VALUE", {
+        bypassCache: true
+      });
+      if (!read.ok) return { success: false, error: read.error };
+      const rows = read.values;
+      let targetRow = -1;
+      let existingRow = null;
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i] || [];
+        const rOrderId = String(row[0] || "").trim();
+        const rPi = String(row[19] || "").trim();
+        if (orderId && rOrderId === orderId || paymentIntentRef && rPi === paymentIntentRef && !orderId.startsWith("REFUND-")) {
+          targetRow = 2 + i;
+          existingRow = row;
+          break;
+        }
       }
+      if (targetRow === -1) {
+        let firstEmptyIdx = -1;
+        for (let i = 0; i < rows.length; i++) {
+          const row = rows[i] || [];
+          if (!String(row[0] || "").trim() && !String(row[3] || "").trim()) {
+            firstEmptyIdx = i;
+            break;
+          }
+        }
+        targetRow = firstEmptyIdx >= 0 ? 2 + firstEmptyIdx : 2 + rows.length;
+      }
+      if (targetRow >= 501) {
+        console.error("[MasterSheet] 03_Boekhouding_Verkopen reached Row 500 capacity; refusing to touch Row 501 totals.");
+        return { success: false, error: "ACCOUNTING_TAB_CAPACITY_REACHED" };
+      }
+      const customerName = sale.customerName || sale.name || (normEmail ? normEmail.split("@")[0] : "Customer");
+      const country = String(sale.country || "BE").trim().toUpperCase();
+      const productDesc = String(sale.productTitle || sale.productDescription || sale.productType || "Sillow Mill Product").trim();
+      const rawSku = String(sale.sku || sale.product || "").trim().toLowerCase();
+      const isBook = sale.isBook === true || rawSku.includes("comic") || rawSku.includes("book") || rawSku.includes("bingaa") || productDesc.toLowerCase().includes("comic") || productDesc.toLowerCase().includes("graphic novel") || productDesc.toLowerCase().includes("boek");
+      const isMembership = rawSku.includes("membership") || rawSku.includes("annual") || productDesc.toLowerCase().includes("membership") || productDesc.toLowerCase().includes("annual");
+      const rawRequestedCat = String(sale.category || "").trim().toLowerCase();
+      let category;
+      if (rawRequestedCat === "fysiek boek" || rawRequestedCat === "boek / fysiek" || isBook) {
+        category = "Fysiek Boek";
+      } else if (rawRequestedCat === "membership" || isMembership) {
+        category = "Membership";
+      } else {
+        category = isBook ? "Fysiek Boek" : "Membership";
+      }
+      const sku = sale.skuCode || (isBook ? "SIL-BK-BINGAA-01" : "SM-ANNUAL-PASS");
+      const quantity = Number(sale.quantity ?? 1) || 1;
+      const grossAmountEur = Number(Number(sale.grossAmountEur ?? sale.amount ?? 0).toFixed(2));
+      const vatRate = 0.21;
+      const netAmountEur = Number((grossAmountEur / (1 + vatRate)).toFixed(2));
+      const vatAmountEur = Number((grossAmountEur - netAmountEur).toFixed(2));
+      const stripeFeeEur = typeof sale.stripeFeeEur === "number" ? Number(sale.stripeFeeEur.toFixed(2)) : grossAmountEur > 0 ? Number((grossAmountEur * 0.015 + 0.25).toFixed(2)) : 0;
+      const podCostEur = typeof sale.podCostEur === "number" ? Number(sale.podCostEur.toFixed(2)) : isBook && grossAmountEur > 0 ? Number((Number(process.env.GELATO_DEFAULT_UNIT_COST_EUR) || 6.5).toFixed(2)) : 0;
+      const paymentMethod = String(sale.paymentMethod || "Stripe").trim();
+      const fulfillmentStatus = String(
+        sale.fulfillmentStatus || (isBook ? "Betaald / In Production" : "Betaald / Digitaal")
+      ).trim();
+      const qrActivation = String(
+        sale.qrActivation || (isBook && grossAmountEur > 0 ? "JA \u2014 Comic QR Unlocked" : "NEE")
+      ).trim();
+      const shippingAddress = String(sale.shippingAddress || existingRow && existingRow[22] || "").trim();
+      const colsAtoK = [
+        safeCell(orderId),
+        existingRow && String(existingRow[1] || "").trim() || formatReadableTimestamp(sale.date || sale.timestamp),
+        safeCell(customerName),
+        normEmail,
+        safeCell(country),
+        safeCell(sku),
+        safeCell(productDesc),
+        safeCell(category),
+        quantity,
+        grossAmountEur,
+        vatRate
+      ];
+      const colsNtoO = [stripeFeeEur, podCostEur];
+      const colsStoW = [
+        safeCell(paymentMethod),
+        safeCell(paymentIntentRef || orderId),
+        safeCell(fulfillmentStatus),
+        safeCell(qrActivation),
+        safeCell(shippingAddress)
+      ];
+      const write = await sheetsBatchUpdateValues([
+        { range: `${MASTER_TABS.ACCOUNTING}!A${targetRow}:K${targetRow}`, values: [colsAtoK] },
+        { range: `${MASTER_TABS.ACCOUNTING}!N${targetRow}:O${targetRow}`, values: [colsNtoO] },
+        { range: `${MASTER_TABS.ACCOUNTING}!S${targetRow}:W${targetRow}`, values: [colsStoW] }
+      ]);
+      return {
+        success: write.ok,
+        spreadsheetId: getTargetSpreadsheetId(),
+        tab: MASTER_TABS.ACCOUNTING,
+        rowNumber: targetRow,
+        orderId,
+        customerName,
+        productDesc,
+        fulfillmentStatus,
+        category,
+        grossAmountEur,
+        netAmountEur,
+        vatAmountEur,
+        vatRate,
+        stripeFeeEur,
+        podCostEur,
+        deduplicated: Boolean(existingRow),
+        error: write.error
+      };
+    });
+    if (primary.success && normEmail) {
+      await upsertContactToMasterSheet({
+        name: primary.customerName,
+        email: normEmail,
+        sourceType: CONTACT_SOURCES.SALE,
+        productOrPlanet: primary.productDesc,
+        status: primary.fulfillmentStatus
+      }).catch((e) => console.warn("[MasterSheet] Contact sync warning (sale):", e?.message));
     }
-    targetRow = firstEmptyIdx >= 0 ? 2 + firstEmptyIdx : 2 + rows.length;
-  }
-  if (targetRow >= 501) {
-    console.error("[MasterSheet] 03_Boekhouding_Verkopen reached Row 500 capacity; refusing to touch Row 501 totals.");
-    return { success: false, error: "ACCOUNTING_TAB_CAPACITY_REACHED" };
-  }
-  const customerName = sale.customerName || sale.name || (normEmail ? normEmail.split("@")[0] : "Customer");
-  const country = String(sale.country || "BE").trim().toUpperCase();
-  const productDesc = String(sale.productTitle || sale.productDescription || sale.productType || "Sillow Mill Product").trim();
-  const rawSku = String(sale.sku || sale.product || "").trim().toLowerCase();
-  const isBook = sale.isBook === true || rawSku.includes("comic") || rawSku.includes("book") || rawSku.includes("bingaa") || productDesc.toLowerCase().includes("comic") || productDesc.toLowerCase().includes("graphic novel") || productDesc.toLowerCase().includes("boek");
-  const isMembership = rawSku.includes("membership") || rawSku.includes("annual") || productDesc.toLowerCase().includes("membership") || productDesc.toLowerCase().includes("annual");
-  const rawRequestedCat = String(sale.category || "").trim().toLowerCase();
-  let category;
-  if (rawRequestedCat === "fysiek boek" || rawRequestedCat === "boek / fysiek" || isBook) {
-    category = "Fysiek Boek";
-  } else if (rawRequestedCat === "membership" || isMembership) {
-    category = "Membership";
-  } else {
-    category = isBook ? "Fysiek Boek" : "Membership";
-  }
-  const sku = sale.skuCode || (isBook ? "SIL-BK-BINGAA-01" : "SM-ANNUAL-PASS");
-  const quantity = Number(sale.quantity ?? 1) || 1;
-  const grossAmountEur = Number(Number(sale.grossAmountEur ?? sale.amount ?? 0).toFixed(2));
-  const vatRate = 0.21;
-  const netAmountEur = Number((grossAmountEur / (1 + vatRate)).toFixed(2));
-  const vatAmountEur = Number((grossAmountEur - netAmountEur).toFixed(2));
-  const stripeFeeEur = typeof sale.stripeFeeEur === "number" ? Number(sale.stripeFeeEur.toFixed(2)) : grossAmountEur > 0 ? Number((grossAmountEur * 0.015 + 0.25).toFixed(2)) : 0;
-  const podCostEur = typeof sale.podCostEur === "number" ? Number(sale.podCostEur.toFixed(2)) : isBook && grossAmountEur > 0 ? Number((Number(process.env.GELATO_DEFAULT_UNIT_COST_EUR) || 6.5).toFixed(2)) : 0;
-  const paymentMethod = String(sale.paymentMethod || "Stripe").trim();
-  const fulfillmentStatus = String(
-    sale.fulfillmentStatus || (isBook ? "Betaald / In Production" : "Betaald / Digitaal")
-  ).trim();
-  const qrActivation = String(
-    sale.qrActivation || (isBook && grossAmountEur > 0 ? "JA \u2014 Comic QR Unlocked" : "NEE")
-  ).trim();
-  const shippingAddress = String(sale.shippingAddress || existingRow && existingRow[22] || "").trim();
-  const colsAtoK = [
-    safeCell(orderId),
-    existingRow && String(existingRow[1] || "").trim() || formatReadableTimestamp(sale.date || sale.timestamp),
-    safeCell(customerName),
-    normEmail,
-    safeCell(country),
-    safeCell(sku),
-    safeCell(productDesc),
-    safeCell(category),
-    quantity,
-    grossAmountEur,
-    vatRate
-  ];
-  const colsNtoO = [stripeFeeEur, podCostEur];
-  const colsStoW = [
-    safeCell(paymentMethod),
-    safeCell(paymentIntentRef || orderId),
-    safeCell(fulfillmentStatus),
-    safeCell(qrActivation),
-    safeCell(shippingAddress)
-  ];
-  const write = await sheetsBatchUpdateValues([
-    { range: `${MASTER_TABS.ACCOUNTING}!A${targetRow}:K${targetRow}`, values: [colsAtoK] },
-    { range: `${MASTER_TABS.ACCOUNTING}!N${targetRow}:O${targetRow}`, values: [colsNtoO] },
-    { range: `${MASTER_TABS.ACCOUNTING}!S${targetRow}:W${targetRow}`, values: [colsStoW] }
-  ]);
-  if (write.ok && normEmail) {
-    await upsertContactToMasterSheet({
-      name: customerName,
-      email: normEmail,
-      sourceType: CONTACT_SOURCES.SALE,
-      productOrPlanet: productDesc,
-      status: fulfillmentStatus
-    }).catch((e) => console.warn("[MasterSheet] Contact sync warning (sale):", e?.message));
-  }
-  return {
-    success: write.ok,
-    spreadsheetId: getTargetSpreadsheetId(),
-    tab: MASTER_TABS.ACCOUNTING,
-    rowNumber: targetRow,
-    orderId,
-    category,
-    grossAmountEur,
-    netAmountEur,
-    vatAmountEur,
-    vatRate,
-    stripeFeeEur,
-    podCostEur,
-    deduplicated: Boolean(existingRow),
-    error: write.error
-  };
+    return primary;
+  });
 }
 async function cleanupMasterSheetTestRows(markerSubstring) {
   const marker = String(markerSubstring || "").trim().toLowerCase();
@@ -3092,25 +3818,29 @@ async function appendOrderShippingToGoogleSheets(orderData = {}) {
 async function updateMondayBatchDeploymentInSheets(identifiers = [], batchLabel = "") {
   const idSet = new Set((identifiers || []).map((v) => String(v || "").trim().toLowerCase()).filter(Boolean));
   if (idSet.size === 0) return { success: true, updated: 0 };
-  const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:Z1000`);
-  if (!read.ok) return { success: false, error: read.error };
-  const updates = [];
-  for (let i = 0; i < read.values.length; i++) {
-    const row = read.values[i] || [];
-    const rId = String(row[0] || "").trim().toLowerCase();
-    const rEmail = normalizeEmail(row[3]);
-    const rPlanet = String(row[5] || "").trim().toLowerCase();
-    if (idSet.has(rId) || idSet.has(rEmail) || idSet.has(rPlanet)) {
-      const r = 2 + i;
-      updates.push({
-        range: `${MASTER_TABS.WORLDS}!U${r}:U${r}`,
-        values: [[batchLabel || "Klaar"]]
-      });
+  return withTabWriteLock(MASTER_TABS.WORLDS, async () => {
+    const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:Z1000`, "UNFORMATTED_VALUE", {
+      bypassCache: true
+    });
+    if (!read.ok) return { success: false, error: read.error };
+    const updates = [];
+    for (let i = 0; i < read.values.length; i++) {
+      const row = read.values[i] || [];
+      const rId = String(row[0] || "").trim().toLowerCase();
+      const rEmail = normalizeEmail(row[3]);
+      const rPlanet = String(row[5] || "").trim().toLowerCase();
+      if (idSet.has(rId) || idSet.has(rEmail) || idSet.has(rPlanet)) {
+        const r = 2 + i;
+        updates.push({
+          range: `${MASTER_TABS.WORLDS}!U${r}:U${r}`,
+          values: [[batchLabel || "Klaar"]]
+        });
+      }
     }
-  }
-  if (updates.length === 0) return { success: true, updated: 0 };
-  const write = await sheetsBatchUpdateValues(updates);
-  return { success: write.ok, updated: updates.length, error: write.error };
+    if (updates.length === 0) return { success: true, updated: 0 };
+    const write = await sheetsBatchUpdateValues(updates);
+    return { success: write.ok, updated: updates.length, error: write.error };
+  });
 }
 async function syncPassClaimToGoogleSheets(passId, holderName, holderEmail = "") {
   if (!holderEmail) return { success: true, skipped: true };
@@ -3146,7 +3876,7 @@ async function syncSubscriberRowToGoogleSheets({ email, fullName, worldName } = 
     status: "Actief"
   });
 }
-var CENTRALE_MASTER_SPREADSHEET_ID, SPREADSHEET_ID, WHITELIST_SPREADSHEET_ID, PRELAUNCH_SPREADSHEET_ID, ORDERS_SHIPPING_SPREADSHEET_ID, MASTER_TABS, CONTACT_SOURCES, OFFICIAL_RELEASE_CUTOFF_ISO, _cachedAccessToken, _tokenExpiresAt, BIOME_FALLBACK_PROFILES;
+var CENTRALE_MASTER_SPREADSHEET_ID, SPREADSHEET_ID, WHITELIST_SPREADSHEET_ID, PRELAUNCH_SPREADSHEET_ID, ORDERS_SHIPPING_SPREADSHEET_ID, MASTER_TABS, CONTACT_SOURCES, OFFICIAL_RELEASE_CUTOFF_ISO, _cachedAccessToken, _tokenExpiresAt, _inFlightTokenPromise, MAX_SHEETS_CONCURRENT, MAX_SHEETS_QUEUE, SHEETS_ACQUIRE_TIMEOUT_MS, SHEETS_HTTP_TIMEOUT_MS, SHEETS_READ_CACHE_TTL_MS, _sheetsActive, _sheetsTotalRequests, _sheetsTotalRetries, _sheetsTotalRejected, _sheetsCacheHits, _sheetsCoalescedReads, _sheetsWaitQueue, _tabWriteChains, _sheetReadCache, _sheetReadInFlight, _writeIdempotencyInFlight, BIOME_FALLBACK_PROFILES;
 var init_googleSheetsSync = __esm({
   "api/nfc/_googleSheetsSync.js"() {
     CENTRALE_MASTER_SPREADSHEET_ID = process.env.GOOGLE_SHEETS_SPREADSHEET_ID || "1n_bJyZPepcw7toPN4O43OE9wOrfazp-oFR5M0CPogA4";
@@ -3169,6 +3899,23 @@ var init_googleSheetsSync = __esm({
     OFFICIAL_RELEASE_CUTOFF_ISO = "2027-01-09T00:00:00Z";
     _cachedAccessToken = null;
     _tokenExpiresAt = 0;
+    _inFlightTokenPromise = null;
+    MAX_SHEETS_CONCURRENT = 4;
+    MAX_SHEETS_QUEUE = 80;
+    SHEETS_ACQUIRE_TIMEOUT_MS = 1e4;
+    SHEETS_HTTP_TIMEOUT_MS = 8e3;
+    SHEETS_READ_CACHE_TTL_MS = 8e3;
+    _sheetsActive = 0;
+    _sheetsTotalRequests = 0;
+    _sheetsTotalRetries = 0;
+    _sheetsTotalRejected = 0;
+    _sheetsCacheHits = 0;
+    _sheetsCoalescedReads = 0;
+    _sheetsWaitQueue = [];
+    _tabWriteChains = /* @__PURE__ */ new Map();
+    _sheetReadCache = /* @__PURE__ */ new Map();
+    _sheetReadInFlight = /* @__PURE__ */ new Map();
+    _writeIdempotencyInFlight = /* @__PURE__ */ new Map();
     BIOME_FALLBACK_PROFILES = [
       {
         match: ["bioluminescent", "crystal", "forest", "canopy", "\u{1F344}"],
@@ -3573,20 +4320,31 @@ async function dispatchViaResendApi(payload) {
     };
   }
   try {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        from,
-        to: [recipient],
-        ...payload.replyTo ? { reply_to: payload.replyTo } : {},
-        subject: payload.subject,
-        html: payload.html
-      })
-    });
+    const res = await resendApiLimiter.run(
+      () => fetchWithTimeoutAndRetry(
+        "https://api.resend.com/emails",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            from,
+            to: [recipient],
+            ...payload.replyTo ? { reply_to: payload.replyTo } : {},
+            subject: payload.subject,
+            html: payload.html
+          })
+        },
+        {
+          timeoutMs: 7e3,
+          maxRetries: 2,
+          baseDelayMs: 350,
+          label: "resend-email"
+        }
+      )
+    );
     if (!res.ok) {
       const errText = await res.text().catch(() => "");
       return {
@@ -3956,6 +4714,7 @@ async function sendWorldReadyEmail(params) {
 var STATIC_WEBSITE_FALLBACK_IMAGE_PATTERNS, sendWorldReadyNotificationEmail;
 var init_resendEmailService = __esm({
   "src/server/resendEmailService.ts"() {
+    init_resilience();
     STATIC_WEBSITE_FALLBACK_IMAGE_PATTERNS = [
       /sillowmill\.com\/(assets|images)\//i,
       /\/assets\/amlemi_renders\//i,
@@ -4052,8 +4811,8 @@ function isQrOpenEarlyAccessActive(nowMs = Date.now()) {
 init_authVoteService();
 init_supabase();
 import Stripe from "stripe";
-import fs3 from "fs";
-import path3 from "path";
+import fs4 from "fs";
+import path4 from "path";
 import dotenv2 from "dotenv";
 
 // src/server/gelatoService.ts
@@ -4188,6 +4947,7 @@ async function dispatchGelatoOrder(params) {
 }
 
 // src/server/stripeService.ts
+init_resilience();
 init_googleSheetsSync();
 dotenv2.config();
 var _stripeInstance = null;
@@ -4204,15 +4964,38 @@ function getStripe() {
   });
   return _stripeInstance;
 }
-var ORDERS_FILE = path3.resolve(process.cwd(), "data/orders.json");
+var ORDERS_FILE = path4.resolve(process.cwd(), "data/orders.json");
 var TMP_ORDERS_FILE = "/tmp/sillow_orders.json";
 var INITIAL_WAVE_INVENTORY = 100;
-function loadOrders() {
+var _cachedOrders = null;
+var _ordersDiskSig = "";
+var _ordersLastStatAt = 0;
+var ORDERS_STAT_COALESCE_MS = 250;
+function getOrdersDiskSignature() {
+  return [ORDERS_FILE, TMP_ORDERS_FILE].map((file) => {
+    try {
+      const st = fs4.statSync(file);
+      return `${st.mtimeMs}:${st.size}`;
+    } catch {
+      return "missing";
+    }
+  }).join("|");
+}
+function loadOrders(forceReload = false) {
+  const now = Date.now();
+  if (!forceReload && _cachedOrders && now - _ordersLastStatAt < ORDERS_STAT_COALESCE_MS) {
+    return _cachedOrders.slice();
+  }
+  const sig = getOrdersDiskSignature();
+  _ordersLastStatAt = now;
+  if (!forceReload && _cachedOrders && sig === _ordersDiskSig) {
+    return _cachedOrders.slice();
+  }
   const byId = /* @__PURE__ */ new Map();
   for (const file of [ORDERS_FILE, TMP_ORDERS_FILE]) {
     try {
-      if (fs3.existsSync(file)) {
-        const data = fs3.readFileSync(file, "utf-8");
+      if (fs4.existsSync(file)) {
+        const data = fs4.readFileSync(file, "utf-8");
         const parsed = JSON.parse(data);
         if (Array.isArray(parsed)) {
           for (const order of parsed) {
@@ -4224,20 +5007,20 @@ function loadOrders() {
       console.warn("[StripeService] Could not read orders file:", err);
     }
   }
-  return Array.from(byId.values());
+  _cachedOrders = Array.from(byId.values());
+  _ordersDiskSig = sig;
+  return _cachedOrders.slice();
 }
 function saveOrders(orders) {
   const json = JSON.stringify(orders, null, 2);
   for (const file of [TMP_ORDERS_FILE, ORDERS_FILE]) {
-    try {
-      const dir = path3.dirname(file);
-      if (!fs3.existsSync(dir)) {
-        fs3.mkdirSync(dir, { recursive: true });
-      }
-      fs3.writeFileSync(file, json, "utf-8");
-    } catch {
-    }
+    atomicWriteFileSync(file, json);
   }
+  _cachedOrders = orders.slice();
+  _ordersDiskSig = getOrdersDiskSignature();
+  _ordersLastStatAt = Date.now();
+  invalidateDossierCaches("inventory");
+  stripeVerifyCache.clear();
 }
 function isPhysicalComicOrderProduct(product, title) {
   const prod = (product || "").trim().toLowerCase();
@@ -4259,25 +5042,38 @@ async function verifyPhysicalComicPurchaseViaStripe(email) {
   }
   const key = process.env.STRIPE_SECRET_KEY || process.env.STRIPE_API_KEY || process.env.STRIPE_KEY || "";
   if (!key) return { verified: false };
-  try {
-    const stripe = getStripe();
-    const sessions = await stripe.checkout.sessions.list({
-      customer_details: { email: cleanEmail },
-      limit: 25
-    });
-    for (const s of sessions.data) {
-      if (s.payment_status !== "paid") continue;
-      const prod = s.metadata?.product || "";
-      const prodTitle = s.metadata?.product_title || "";
-      if (isPhysicalComicOrderProduct(prod, prodTitle)) {
-        markUserVerifiedComicPurchase(cleanEmail, s.id);
-        return { verified: true, orderId: s.id, source: "stripe_live_sessions" };
-      }
+  const cached = stripeVerifyCache.get(cleanEmail);
+  if (cached) return cached;
+  return stripeVerifyCoalescer.run(cleanEmail, async () => {
+    try {
+      const result = await stripeReadLimiter.run(async () => {
+        const stripe = getStripe();
+        const sessions = await withTimeout(
+          stripe.checkout.sessions.list({
+            customer_details: { email: cleanEmail },
+            limit: 25
+          }),
+          7e3,
+          "stripe-verify-comic"
+        );
+        for (const s of sessions.data) {
+          if (s.payment_status !== "paid") continue;
+          const prod = s.metadata?.product || "";
+          const prodTitle = s.metadata?.product_title || "";
+          if (isPhysicalComicOrderProduct(prod, prodTitle)) {
+            markUserVerifiedComicPurchase(cleanEmail, s.id);
+            return { verified: true, orderId: s.id, source: "stripe_live_sessions" };
+          }
+        }
+        return { verified: false };
+      });
+      stripeVerifyCache.set(cleanEmail, result, result.verified ? 6e4 : 15e3);
+      return result;
+    } catch (err) {
+      console.warn("[StripeService] Stripe physical comic verification notice:", err);
+      return { verified: false };
     }
-  } catch (err) {
-    console.warn("[StripeService] Stripe physical comic verification notice:", err);
-  }
-  return { verified: false };
+  });
 }
 function getInventoryStatus() {
   try {
@@ -4761,11 +5557,11 @@ async function processChargeRefund(charge) {
 }
 
 // src/server/nfcDnaService.ts
-import fs4 from "fs";
-import path4 from "path";
+import fs5 from "fs";
+import path5 from "path";
 import crypto4 from "crypto";
 var TMP_FILE = "/tmp/sillow_nfc_passport_data.json";
-var LOCAL_FILE = path4.resolve(process.cwd(), "data/nfc_passport_data.json");
+var LOCAL_FILE = path5.resolve(process.cwd(), "data/nfc_passport_data.json");
 var AES_MASTER_KEY = Buffer.from(
   process.env.NTAG_AES_KEY || "a8f192b03c4d5e6f7a8b9c0d1e2f3a4b",
   "hex"
@@ -4853,8 +5649,8 @@ function createDefaultPassRecord(tokenId) {
 }
 function loadStore() {
   try {
-    if (fs4.existsSync(TMP_FILE)) {
-      const data = JSON.parse(fs4.readFileSync(TMP_FILE, "utf8"));
+    if (fs5.existsSync(TMP_FILE)) {
+      const data = JSON.parse(fs5.readFileSync(TMP_FILE, "utf8"));
       if (data && data.passes) {
         _store = data;
         _store.claimedKeys = Array.isArray(_store.claimedKeys) ? _store.claimedKeys : [];
@@ -4867,8 +5663,8 @@ function loadStore() {
     console.warn("[Passport] Error reading from /tmp:", err);
   }
   try {
-    if (fs4.existsSync(LOCAL_FILE)) {
-      const data = JSON.parse(fs4.readFileSync(LOCAL_FILE, "utf8"));
+    if (fs5.existsSync(LOCAL_FILE)) {
+      const data = JSON.parse(fs5.readFileSync(LOCAL_FILE, "utf8"));
       if (data && data.passes) {
         _store = data;
         _store.claimedKeys = Array.isArray(_store.claimedKeys) ? _store.claimedKeys : [];
@@ -4892,10 +5688,10 @@ function loadStore() {
 }
 function saveStore() {
   try {
-    fs4.writeFileSync(TMP_FILE, JSON.stringify(_store, null, 2), "utf8");
+    fs5.writeFileSync(TMP_FILE, JSON.stringify(_store, null, 2), "utf8");
     try {
-      if (fs4.existsSync(path4.dirname(LOCAL_FILE))) {
-        fs4.writeFileSync(LOCAL_FILE, JSON.stringify(_store, null, 2), "utf8");
+      if (fs5.existsSync(path5.dirname(LOCAL_FILE))) {
+        fs5.writeFileSync(LOCAL_FILE, JSON.stringify(_store, null, 2), "utf8");
       }
     } catch {
     }
@@ -5135,14 +5931,14 @@ init_certificateService();
 init_googleSheetsSync();
 
 // api/_generatePlanet.ts
-import fs5 from "fs";
-import path5 from "path";
+import fs6 from "fs";
+import path6 from "path";
 import dotenv3 from "dotenv";
 import { createClient as createClient2 } from "@supabase/supabase-js";
 try {
   dotenv3.config();
-  dotenv3.config({ path: path5.resolve(process.cwd(), ".env.local") });
-  dotenv3.config({ path: path5.resolve(process.cwd(), ".env.production.local") });
+  dotenv3.config({ path: path6.resolve(process.cwd(), ".env.local") });
+  dotenv3.config({ path: path6.resolve(process.cwd(), ".env.production.local") });
 } catch {
 }
 var QUEUED_PENDING_STATUS = "QUEUED_PENDING";
@@ -5444,13 +6240,13 @@ var SANDBOX_CANONICAL_PLACEHOLDERS = {
   landmark: "/assets/05-monument-BQfnc8GK.png",
   video: "/assets/01-orbital-D4ZjgTfh.png"
 };
-var LEDGER_FILE_PATH = path5.resolve(process.cwd(), "data", "fal_balance_ledger.json");
+var LEDGER_FILE_PATH = path6.resolve(process.cwd(), "data", "fal_balance_ledger.json");
 var _ledgerState = null;
 function loadFalLedger() {
   if (_ledgerState) return _ledgerState;
   try {
-    if (fs5.existsSync(LEDGER_FILE_PATH)) {
-      const raw = fs5.readFileSync(LEDGER_FILE_PATH, "utf8");
+    if (fs6.existsSync(LEDGER_FILE_PATH)) {
+      const raw = fs6.readFileSync(LEDGER_FILE_PATH, "utf8");
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed.remainingBalanceUsd === "number") {
         _ledgerState = parsed;
@@ -5476,11 +6272,11 @@ function loadFalLedger() {
 }
 function saveFalLedger(state) {
   try {
-    const dir = path5.dirname(LEDGER_FILE_PATH);
-    if (!fs5.existsSync(dir)) {
-      fs5.mkdirSync(dir, { recursive: true });
+    const dir = path6.dirname(LEDGER_FILE_PATH);
+    if (!fs6.existsSync(dir)) {
+      fs6.mkdirSync(dir, { recursive: true });
     }
-    fs5.writeFileSync(LEDGER_FILE_PATH, JSON.stringify(state, null, 2), "utf8");
+    fs6.writeFileSync(LEDGER_FILE_PATH, JSON.stringify(state, null, 2), "utf8");
   } catch (err) {
     console.warn("[Fal.ai Ledger] Write notice:", err);
   }
@@ -5535,9 +6331,9 @@ var getFalApiKey = () => {
     const envCandidates = [".env.production.local", ".env.local", ".env"];
     for (const envFile of envCandidates) {
       try {
-        const fullPath = path5.resolve(process.cwd(), envFile);
-        if (fs5.existsSync(fullPath)) {
-          const raw = fs5.readFileSync(fullPath, "utf8");
+        const fullPath = path6.resolve(process.cwd(), envFile);
+        if (fs6.existsSync(fullPath)) {
+          const raw = fs6.readFileSync(fullPath, "utf8");
           const match = raw.match(/^(?:FAL_KEY|VAULT_AI_KEY|VAL_AI_KEY|VITE_FAL_KEY|VITE_VAULT_AI_KEY)\s*=\s*["']?([^"'\r\n]+)["']?/m);
           if (match && match[1]) {
             key = match[1].trim();
@@ -7787,6 +8583,16 @@ function validatePlanetName(name) {
 
 // src/server/apiRouter.ts
 init_supabase();
+init_resilience();
+var EXTERNAL_SYNC_TIMEOUT_MS = 6500;
+var mediaProxyRateLimiter = new SlidingWindowRateLimiter({
+  maxRequests: 240,
+  windowMs: 6e4
+});
+function getClientIp(req) {
+  const fwd = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+  return fwd || req.ip || req.socket?.remoteAddress || "unknown";
+}
 function validateWorldPayloadProfanity(payload) {
   const ha = payload?.humanAnswers || payload?.answers || {};
   const planetName = String(payload?.planetName || payload?.worldName || ha?.planetName || "").trim();
@@ -7833,10 +8639,23 @@ function isProtectedAdminRequest(req) {
 var apiApp = express();
 var apiRouter = express.Router();
 apiRouter.get("/", (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
   res.status(200).json({
     status: "online",
     protocol: "Akinoya VIP Protocol Gateway",
-    timestamp: (/* @__PURE__ */ new Date()).toISOString()
+    uptimeSec: Math.round(process.uptime()),
+    timestamp: (/* @__PURE__ */ new Date()).toISOString(),
+    resilience: {
+      dossierReadCache: dossierReadCache.getStats(),
+      dossierReadCoalescer: dossierReadCoalescer.getStats(),
+      activeAccountLocks: accountWriteMutex.getActiveKeysCount(),
+      mediaProxyLimiter: mediaProxyLimiter.getStats(),
+      mediaProxyCoalescer: mediaProxyCoalescer.getStats(),
+      mediaProxyByteCache: mediaProxyByteCache.getStats(),
+      resendApiLimiter: resendApiLimiter.getStats(),
+      stripeReadLimiter: stripeReadLimiter.getStats(),
+      googleSheets: getMasterSheetResilienceStats()
+    }
   });
 });
 apiApp.use("/api", (_req, res, next) => {
@@ -7962,7 +8781,7 @@ apiApp.post(
     res.status(200).json({ received: true, event: event.type });
   }
 );
-apiApp.use(express.json());
+apiApp.use(express.json({ limit: "2mb" }));
 apiRouter.post("/create-checkout-session", async (req, res) => {
   try {
     const {
@@ -8032,9 +8851,20 @@ apiRouter.get("/user/world-slots", async (req, res) => {
   const slots = email ? getUserWorldCreationSlots(email) : 0;
   res.status(200).json({ success: true, email, slots });
 });
-apiRouter.get("/inventory/status", (_req, res) => {
+apiRouter.get("/inventory/status", async (_req, res) => {
   try {
-    const inventory = getInventoryStatus();
+    const cacheKey = "inventory:status";
+    let inventory = dossierReadCache.get(cacheKey);
+    const cacheHit = inventory !== void 0;
+    if (!cacheHit) {
+      inventory = await dossierReadCoalescer.run(cacheKey, async () => {
+        const fresh = getInventoryStatus();
+        dossierReadCache.set(cacheKey, fresh, 5e3);
+        return fresh;
+      });
+    }
+    res.setHeader("Cache-Control", "public, max-age=5, stale-while-revalidate=20");
+    res.setHeader("X-Sillow-Cache", cacheHit ? "HIT" : "MISS");
     res.status(200).json(inventory);
   } catch (err) {
     console.error("[API] inventory/status error:", err);
@@ -8185,24 +9015,30 @@ apiRouter.post("/nfc/register", async (req, res) => {
       return;
     }
     try {
-      await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${resendApiKey}`,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          from: process.env.AUTH_FROM_EMAIL || process.env.RESEND_FROM_EMAIL || "Sillow Mill <auth@sillowmill.com>",
-          to: [email],
-          subject: "Your \xC4kinoya VIP Magic Sign-In Link",
-          html: `<div style="background-color: #05080e; color: #ffffff; padding: 32px; font-family: sans-serif; text-align: center; border-radius: 12px;">
+      await resendApiLimiter.run(
+        () => fetchWithTimeoutAndRetry(
+          "https://api.resend.com/emails",
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${resendApiKey}`,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              from: process.env.AUTH_FROM_EMAIL || process.env.RESEND_FROM_EMAIL || "Sillow Mill <auth@sillowmill.com>",
+              to: [email],
+              subject: "Your \xC4kinoya VIP Magic Sign-In Link",
+              html: `<div style="background-color: #05080e; color: #ffffff; padding: 32px; font-family: sans-serif; text-align: center; border-radius: 12px;">
             <h2 style="color: #38bdf8; margin-bottom: 12px;">\xC4kinoya Community Access</h2>
             <p style="color: #94a3b8; font-size: 14px; margin-bottom: 24px;">Click the button below to sign in instantly with your verified pass session.</p>
             <a href="${magicUrl}" style="background-color: #06b6d4; color: #000000; padding: 12px 24px; border-radius: 8px; font-weight: bold; text-decoration: none; display: inline-block;">SIGN IN TO \xC4KINOYA \u2192</a>
             <p style="color: #64748b; font-size: 11px; margin-top: 24px;">If you did not request this email, you can safely ignore it.</p>
           </div>`
-        })
-      });
+            })
+          },
+          { timeoutMs: 7e3, maxRetries: 2, label: "resend-magic-link" }
+        )
+      );
     } catch (err) {
       console.warn("[Register/MagicLink] Dispatch failed:", err);
     }
@@ -8300,37 +9136,56 @@ apiRouter.post(["/whitelist/subscribe", "/wallpaper/register"], async (req, res)
   const notes = (req.body?.notes || "Mobile 1290x2796 \xB7 Tablet 2048x1536 \xB7 Desktop 3840x2160 (4K)").trim();
   const skipEmail = Boolean(req.body?.skipEmail);
   console.log(`[WALLPAPER/WHITELIST] Subscribed: ${rawEmail} (${source})`);
-  const sheetSync = await upsertWallpaperPackToMasterSheet({
-    timestamp: (/* @__PURE__ */ new Date()).toISOString(),
-    customerName,
-    email: rawEmail,
-    requestType: String(source).toLowerCase().includes("purchase") ? "Aankoop" : "Gratis Signup",
-    packName: chapter,
-    campaignRef: `${source}${notes ? ` \xB7 ${notes}` : ""}`,
-    dispatchStatus: "Te versturen"
-  }).catch((err) => ({ success: false, error: err?.message }));
-  let emailDispatch = { sent: false, skipped: false };
-  if (sheetSync?.alreadySent) {
-    emailDispatch = { sent: false, skipped: true, reason: "ALREADY_SENT", status: sheetSync.status };
-  } else if (!skipEmail) {
-    const mailRes = await sendWallpaperPackEmail({
-      email: rawEmail,
-      customerName,
-      packName: chapter,
-      requestId: sheetSync?.requestId
-    });
-    emailDispatch = mailRes;
-    if (sheetSync?.rowNumber) {
-      await updateWallpaperDispatchStatusInMasterSheet(sheetSync.rowNumber, {
-        status: mailRes.statusLabel,
-        mailerIntegration: mailRes.sent ? `Resend API (${mailRes.id || "OK"})` : "Resend API (Fout)",
-        email: rawEmail,
+  const { sheetSync, emailDispatch } = await accountWriteMutex.run(`wallpaper:${rawEmail}`, async () => {
+    const syncRes = await withTimeout(
+      upsertWallpaperPackToMasterSheet({
+        timestamp: (/* @__PURE__ */ new Date()).toISOString(),
         customerName,
-        packName: chapter
-      }).catch(() => {
-      });
+        email: rawEmail,
+        requestType: String(source).toLowerCase().includes("purchase") ? "Aankoop" : "Gratis Signup",
+        packName: chapter,
+        campaignRef: `${source}${notes ? ` \xB7 ${notes}` : ""}`,
+        dispatchStatus: "Te versturen"
+      }),
+      EXTERNAL_SYNC_TIMEOUT_MS,
+      "sheet-wallpaper-upsert"
+    ).catch((err) => ({ success: false, degraded: true, error: err?.message }));
+    let mailDispatch = { sent: false, skipped: false };
+    if (syncRes?.alreadySent) {
+      mailDispatch = { sent: false, skipped: true, reason: "ALREADY_SENT", status: syncRes.status };
+    } else if (!skipEmail) {
+      const mailRes = await withTimeout(
+        sendWallpaperPackEmail({
+          email: rawEmail,
+          customerName,
+          packName: chapter,
+          requestId: syncRes?.requestId
+        }),
+        EXTERNAL_SYNC_TIMEOUT_MS,
+        "resend-wallpaper"
+      ).catch((mailErr) => ({
+        sent: false,
+        statusLabel: "Verzending vertraagd",
+        error: mailErr?.message || "Timeout"
+      }));
+      mailDispatch = mailRes;
+      if (syncRes?.rowNumber) {
+        await withTimeout(
+          updateWallpaperDispatchStatusInMasterSheet(syncRes.rowNumber, {
+            status: mailRes.statusLabel || "Te versturen",
+            mailerIntegration: mailRes.sent ? `Resend API (${mailRes.id || "OK"})` : "Resend API (Fout)",
+            email: rawEmail,
+            customerName,
+            packName: chapter
+          }),
+          EXTERNAL_SYNC_TIMEOUT_MS,
+          "sheet-wallpaper-status"
+        ).catch(() => {
+        });
+      }
     }
-  }
+    return { sheetSync: syncRes, emailDispatch: mailDispatch };
+  });
   res.status(200).json({
     success: true,
     email: rawEmail,
@@ -8759,17 +9614,20 @@ apiRouter.post("/auth/reset-password", async (req, res) => {
     const fromAddress = process.env.AUTH_FROM_EMAIL || process.env.RESEND_FROM_EMAIL || "Sillow Mill <auth@sillowmill.com>";
     if (resendApiKey) {
       try {
-        await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${resendApiKey}`,
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            from: fromAddress,
-            to: [cleanEmail],
-            subject: "Sillow Mill // Security Frequency: Password Recovery",
-            html: `
+        await resendApiLimiter.run(
+          () => fetchWithTimeoutAndRetry(
+            "https://api.resend.com/emails",
+            {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${resendApiKey}`,
+                "Content-Type": "application/json"
+              },
+              body: JSON.stringify({
+                from: fromAddress,
+                to: [cleanEmail],
+                subject: "Sillow Mill // Security Frequency: Password Recovery",
+                html: `
               <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #05070c; color: #ffffff; padding: 40px 20px; line-height: 1.6;">
                 <div style="max-width: 540px; margin: 0 auto; background-color: #0a0d14; border: 1px solid rgba(34, 211, 238, 0.3); border-radius: 16px; overflow: hidden; box-shadow: 0 10px 40px rgba(0,0,0,0.85);">
                   <div style="padding: 32px 32px 24px 32px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); text-align: center;">
@@ -8793,8 +9651,11 @@ apiRouter.post("/auth/reset-password", async (req, res) => {
                   </div>
                 </div>
               </div>`
-          })
-        });
+              })
+            },
+            { timeoutMs: 7e3, maxRetries: 2, label: "resend-password-reset" }
+          )
+        );
       } catch (sendErr) {
         console.warn("[Auth/ResetPassword] Resend dispatch warning:", sendErr);
       }
@@ -8975,16 +9836,19 @@ apiRouter.post(["/dossier/vote", "/vote"], async (req, res) => {
       submissionAuthorUsername,
       baseVotes
     } = req.body || {};
-    const result = castSubmissionVote({
-      submissionId,
-      voterId: voterId || voterEmail || "anon_voter",
-      voterEmail,
-      voterUsername,
-      submissionAuthorId,
-      submissionAuthorEmail,
-      submissionAuthorUsername,
-      baseVotes: Number(baseVotes) || void 0
-    });
+    const result = await accountWriteMutex.run(
+      `vote:${String(submissionId || "none")}`,
+      async () => castSubmissionVote({
+        submissionId,
+        voterId: voterId || voterEmail || "anon_voter",
+        voterEmail,
+        voterUsername,
+        submissionAuthorId,
+        submissionAuthorEmail,
+        submissionAuthorUsername,
+        baseVotes: Number(baseVotes) || void 0
+      })
+    );
     res.status(result.success ? 200 : result.error?.includes("Self-voting") ? 403 : 400).json(result);
   } catch (err) {
     res.status(500).json({ success: false, error: err?.message || "Voting failed" });
@@ -8993,9 +9857,20 @@ apiRouter.post(["/dossier/vote", "/vote"], async (req, res) => {
 apiRouter.get(["/dossier/votes", "/votes"], async (req, res) => {
   try {
     const voterId = req.query.voterId || "";
-    const voterEmail = req.query.voterEmail || "";
+    const voterEmail = (req.query.voterEmail || "").trim().toLowerCase();
     const persistentVoterId = req.query.persistentVoterId || "";
-    const summary = getVotesSummary(voterId, voterEmail, persistentVoterId);
+    const cacheKey = `votes:${voterId}|${voterEmail}|${persistentVoterId}`;
+    let summary = dossierReadCache.get(cacheKey);
+    const cacheHit = summary !== void 0;
+    if (!cacheHit) {
+      summary = await dossierReadCoalescer.run(cacheKey, async () => {
+        const fresh = getVotesSummary(voterId, voterEmail, persistentVoterId);
+        dossierReadCache.set(cacheKey, fresh, 5e3);
+        return fresh;
+      });
+    }
+    res.setHeader("Cache-Control", "private, max-age=3, stale-while-revalidate=10");
+    res.setHeader("X-Sillow-Cache", cacheHit ? "HIT" : "MISS");
     res.status(200).json({ success: true, ...summary });
   } catch (err) {
     res.status(500).json({ success: false, error: err?.message || "Fetch votes failed" });
@@ -9012,44 +9887,67 @@ apiRouter.post(["/dossier/submission", "/submission"], async (req, res) => {
     const email = String(sub.authorEmail || sub.email || sub.humanAnswers?.email || "").trim().toLowerCase();
     const userId = String(sub.userId || sub.user_id || "").trim();
     const isAdminPreview = Boolean(sub.adminPreview && isOwnerAdminEmail(email));
-    if (!isAdminPreview && !sub.isPioneer) {
-      const existingLocal = findExistingSubmissionByAccount(userId, email);
-      if (existingLocal && existingLocal.id !== sub.id) {
-        res.status(409).json({
-          success: false,
-          code: "PLANET_ALREADY_CLAIMED",
-          error: ONE_WORLD_PER_ACCOUNT_MESSAGE,
-          existing_planet: { id: existingLocal.id, planetName: existingLocal.planetName }
-        });
-        return;
+    const accountLockKey = `sub:${email || userId || String(sub.id || "anon")}`;
+    const lockOutcome = await accountWriteMutex.run(accountLockKey, async () => {
+      if (!isAdminPreview && !sub.isPioneer) {
+        const existingLocal = findExistingSubmissionByAccount(userId, email);
+        if (existingLocal && existingLocal.id !== sub.id) {
+          return {
+            status: 409,
+            body: {
+              success: false,
+              code: "PLANET_ALREADY_CLAIMED",
+              error: ONE_WORLD_PER_ACCOUNT_MESSAGE,
+              existing_planet: { id: existingLocal.id, planetName: existingLocal.planetName }
+            }
+          };
+        }
+        if (email) {
+          const existingSheet = await withTimeout(
+            findWorldRegistrationByEmailInMasterSheet(email),
+            5e3,
+            "sheet-dupe-check"
+          ).catch(() => null);
+          if (existingSheet && existingSheet.id !== sub.id) {
+            return {
+              status: 409,
+              body: {
+                success: false,
+                code: "PLANET_ALREADY_CLAIMED",
+                error: ONE_WORLD_PER_ACCOUNT_MESSAGE,
+                existing_planet: existingSheet
+              }
+            };
+          }
+        }
       }
-      if (email) {
-        const existingSheet = await findWorldRegistrationByEmailInMasterSheet(email).catch(() => null);
-        if (existingSheet && existingSheet.id !== sub.id) {
-          res.status(409).json({
+      const result2 = saveSubmissionRecord(sub);
+      if (result2.conflict) {
+        return {
+          status: 409,
+          body: {
             success: false,
             code: "PLANET_ALREADY_CLAIMED",
             error: ONE_WORLD_PER_ACCOUNT_MESSAGE,
-            existing_planet: existingSheet
-          });
-          return;
-        }
+            existing_planet: result2.existing
+          }
+        };
       }
-    }
-    const result = saveSubmissionRecord(sub);
-    if (result.conflict) {
-      res.status(409).json({
-        success: false,
-        code: "PLANET_ALREADY_CLAIMED",
-        error: ONE_WORLD_PER_ACCOUNT_MESSAGE,
-        existing_planet: result.existing
-      });
+      return { status: 200, result: result2 };
+    });
+    if (lockOutcome.status === 409) {
+      res.status(409).json(lockOutcome.body);
       return;
     }
+    const result = lockOutcome.result;
     const canonicalSub = result.submission || sub;
-    const sheetSync = await upsertWorldRegistrationToMasterSheet(canonicalSub).catch((sheetErr) => {
-      console.warn("[API Dossier] Master Sheet sync warning:", sheetErr);
-      return { success: false, error: sheetErr?.message };
+    const sheetSync = await withTimeout(
+      upsertWorldRegistrationToMasterSheet(canonicalSub),
+      EXTERNAL_SYNC_TIMEOUT_MS,
+      "sheet-world-upsert"
+    ).catch((sheetErr) => {
+      console.warn("[API Dossier] Master Sheet sync warning:", sheetErr?.message || sheetErr);
+      return { success: false, degraded: true, error: sheetErr?.message || "Sheet sync timeout" };
     });
     res.status(result.success ? 200 : 400).json({
       ...result,
@@ -9073,33 +9971,57 @@ apiRouter.post(["/prelaunch/submission", "/worldbuilding/submission"], async (re
     const userId = String(record.userId || record.user_id || "").trim();
     const candidateName = String(record.worldName || record.planetName || "").trim().toLowerCase();
     const isAdminPreview = Boolean(record.adminPreview && isOwnerAdminEmail(email));
-    if (!isAdminPreview && (userId || email)) {
-      const existingLocal = findExistingSubmissionByAccount(userId, email);
-      if (existingLocal && existingLocal.id !== record.id && String(existingLocal.planetName || "").trim().toLowerCase() !== candidateName) {
-        res.status(409).json({
-          success: false,
-          code: "PLANET_ALREADY_CLAIMED",
-          error: ONE_WORLD_PER_ACCOUNT_MESSAGE,
-          existing_planet: { id: existingLocal.id, planetName: existingLocal.planetName }
-        });
-        return;
-      }
-      if (email) {
-        const existingSheet = await findWorldRegistrationByEmailInMasterSheet(email).catch(() => null);
-        if (existingSheet && existingSheet.id !== record.id && String(existingSheet.planetName || "").trim().toLowerCase() !== candidateName) {
-          res.status(409).json({
-            success: false,
-            code: "PLANET_ALREADY_CLAIMED",
-            error: ONE_WORLD_PER_ACCOUNT_MESSAGE,
-            existing_planet: existingSheet
-          });
-          return;
+    const accountLockKey = `sub:${email || userId || String(record.id || "anon")}`;
+    const prelaunchOutcome = await accountWriteMutex.run(accountLockKey, async () => {
+      if (!isAdminPreview && (userId || email)) {
+        const existingLocal = findExistingSubmissionByAccount(userId, email);
+        if (existingLocal && existingLocal.id !== record.id && String(existingLocal.planetName || "").trim().toLowerCase() !== candidateName) {
+          return {
+            status: 409,
+            body: {
+              success: false,
+              code: "PLANET_ALREADY_CLAIMED",
+              error: ONE_WORLD_PER_ACCOUNT_MESSAGE,
+              existing_planet: { id: existingLocal.id, planetName: existingLocal.planetName }
+            }
+          };
+        }
+        if (email) {
+          const existingSheet = await withTimeout(
+            findWorldRegistrationByEmailInMasterSheet(email),
+            5e3,
+            "sheet-prelaunch-dupe-check"
+          ).catch(() => null);
+          if (existingSheet && existingSheet.id !== record.id && String(existingSheet.planetName || "").trim().toLowerCase() !== candidateName) {
+            return {
+              status: 409,
+              body: {
+                success: false,
+                code: "PLANET_ALREADY_CLAIMED",
+                error: ONE_WORLD_PER_ACCOUNT_MESSAGE,
+                existing_planet: existingSheet
+              }
+            };
+          }
         }
       }
+      const result = await withTimeout(
+        upsertWorldRegistrationToMasterSheet(record),
+        EXTERNAL_SYNC_TIMEOUT_MS,
+        "sheet-prelaunch-upsert"
+      ).catch((sheetErr) => ({
+        success: false,
+        degraded: true,
+        error: sheetErr?.message || "Sheet sync timeout"
+      }));
+      return { status: 200, result };
+    });
+    if (prelaunchOutcome.status === 409) {
+      res.status(409).json(prelaunchOutcome.body);
+      return;
     }
-    const result = await upsertWorldRegistrationToMasterSheet(record);
     res.status(200).json({
-      ...result,
+      ...prelaunchOutcome.result,
       message: PRELAUNCH_MESSAGE
     });
   } catch (err) {
@@ -9400,15 +10322,35 @@ apiRouter.post("/admin/notify-ready-worlds", async (req, res) => {
 });
 apiRouter.all(["/reset-test-account", "/admin/reset-test-account"], async (_req, res) => {
   resetTestAccountData("hanna.meers@gmail.com");
+  invalidateDossierCaches("all");
   res.status(200).json({
     success: true,
     message: "Test account Hanna RB (hanna.meers@gmail.com) and Aethelgard reset successfully. Claim status unlocked."
   });
 });
-apiRouter.get(["/dossier/submissions", "/submissions"], async (_req, res) => {
+apiRouter.get(["/dossier/submissions", "/submissions"], async (req, res) => {
   try {
-    const submissions = getAllSubmissionRecords();
-    res.status(200).json({ success: true, submissions });
+    const cacheKey = "submissions:all";
+    let cached = dossierReadCache.get(cacheKey);
+    const cacheHit = cached !== void 0;
+    if (!cacheHit) {
+      cached = await dossierReadCoalescer.run(cacheKey, async () => {
+        const submissions = getAllSubmissionRecords();
+        const json = JSON.stringify({ success: true, submissions });
+        const etag = `W/"${crypto5.createHash("sha1").update(json).digest("hex").slice(0, 16)}"`;
+        const entry = { json, etag };
+        dossierReadCache.set(cacheKey, entry, 1e4);
+        return entry;
+      });
+    }
+    res.setHeader("Cache-Control", "public, max-age=5, stale-while-revalidate=30");
+    res.setHeader("ETag", cached.etag);
+    res.setHeader("X-Sillow-Cache", cacheHit ? "HIT" : "MISS");
+    if (req.headers["if-none-match"] === cached.etag) {
+      res.status(304).end();
+      return;
+    }
+    res.status(200).send(cached.json);
   } catch (err) {
     res.status(500).json({ success: false, error: err?.message || "Failed to fetch submissions" });
   }
@@ -9418,12 +10360,24 @@ apiRouter.get(["/dossier/mine", "/dossier/submission/:id"], async (req, res) => 
     const id = String(req.params?.id || req.query?.id || "").trim();
     const userId = String(req.query?.userId || req.query?.user_id || "").trim();
     const email = String(req.query?.email || "").trim().toLowerCase();
-    const submission = getSubmissionRecordByIdOrAccount({ id, userId, email });
-    if (!submission) {
+    const cacheKey = `submissions:one:${id}|${userId}|${email}`;
+    let cached = dossierReadCache.get(cacheKey);
+    const cacheHit = cached !== void 0;
+    if (!cacheHit) {
+      cached = await dossierReadCoalescer.run(cacheKey, async () => {
+        const submission = getSubmissionRecordByIdOrAccount({ id, userId, email });
+        const entry = { found: Boolean(submission), submission: submission || null };
+        dossierReadCache.set(cacheKey, entry, 5e3);
+        return entry;
+      });
+    }
+    res.setHeader("Cache-Control", "private, max-age=3, stale-while-revalidate=10");
+    res.setHeader("X-Sillow-Cache", cacheHit ? "HIT" : "MISS");
+    if (!cached.found) {
       res.status(404).json({ success: false, submission: null, error: "World dossier not found." });
       return;
     }
-    res.status(200).json({ success: true, submission });
+    res.status(200).json({ success: true, submission: cached.submission });
   } catch (err) {
     res.status(500).json({ success: false, error: err?.message || "Failed to resolve world dossier" });
   }
@@ -9435,6 +10389,7 @@ var ALLOWED_MEDIA_PROXY_HOSTS = [
   /(^|\.)vercel-storage\.com$/i
 ];
 var MAX_MEDIA_PROXY_BYTES = 60 * 1024 * 1024;
+var MAX_CACHEABLE_MEDIA_BYTES = 4 * 1024 * 1024;
 function isAllowedMediaProxyUrl(raw) {
   try {
     const parsed = new URL(raw);
@@ -9458,61 +10413,96 @@ apiRouter.get("/media/proxy", async (req, res) => {
       });
       return;
     }
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 15e3);
-    let upstream;
-    try {
-      upstream = await fetch(parsed.toString(), {
-        method: "GET",
-        redirect: "follow",
-        signal: controller.signal
-      });
-    } finally {
-      clearTimeout(timeout);
-    }
-    if (upstream.url && !isAllowedMediaProxyUrl(upstream.url)) {
-      res.status(403).json({ success: false, error: "Redirected to disallowed media host." });
-      return;
-    }
-    if (!upstream.ok) {
-      res.status(upstream.status).json({
+    const rateCheck = mediaProxyRateLimiter.check(getClientIp(req));
+    if (!rateCheck.allowed) {
+      res.setHeader("Retry-After", String(rateCheck.retryAfterSeconds));
+      res.status(429).json({
         success: false,
-        error: `Upstream media fetch failed (${upstream.status})`
+        code: "RATE_LIMITED",
+        error: "Too many media proxy requests. Please retry shortly.",
+        retryAfterSeconds: rateCheck.retryAfterSeconds
       });
       return;
     }
-    const contentType = String(upstream.headers.get("content-type") || "application/octet-stream");
-    if (!contentType.startsWith("image/") && !contentType.startsWith("video/") && !contentType.startsWith("audio/") && !contentType.includes("octet-stream")) {
-      res.status(415).json({ success: false, error: "Unsupported media content-type." });
+    const sendMediaBuffer = (contentType, buffer, cacheStatus) => {
+      res.setHeader("Content-Type", contentType);
+      res.setHeader("Content-Length", String(buffer.byteLength));
+      res.setHeader("Access-Control-Allow-Origin", "*");
+      res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+      res.setHeader("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800");
+      res.setHeader("X-Sillow-Cache", cacheStatus);
+      const wantsDownload = String(req.query?.download || "") === "1";
+      if (wantsDownload) {
+        const rawFilename = String(req.query?.filename || "sillowmill-asset").trim();
+        const safeFilename = rawFilename.replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 120) || "sillowmill-asset";
+        res.setHeader("Content-Disposition", `attachment; filename="${safeFilename}"`);
+      }
+      res.status(200).send(buffer);
+    };
+    const cacheKey = parsed.toString();
+    const cachedAsset = mediaProxyByteCache.get(cacheKey);
+    if (cachedAsset) {
+      sendMediaBuffer(cachedAsset.contentType, cachedAsset.buffer, "HIT");
       return;
     }
-    const contentLength = Number(upstream.headers.get("content-length") || "0");
-    if (contentLength > MAX_MEDIA_PROXY_BYTES) {
-      res.status(413).json({ success: false, error: "Media asset exceeds download proxy limit." });
+    const fetched = await mediaProxyCoalescer.run(
+      cacheKey,
+      () => mediaProxyLimiter.run(async () => {
+        const upstream = await fetchWithTimeoutAndRetry(
+          cacheKey,
+          { method: "GET", redirect: "follow" },
+          { timeoutMs: 12e3, maxRetries: 1, baseDelayMs: 250, label: "media-proxy" }
+        );
+        if (upstream.url && !isAllowedMediaProxyUrl(upstream.url)) {
+          return { ok: false, status: 403, error: "Redirected to disallowed media host." };
+        }
+        if (!upstream.ok) {
+          return {
+            ok: false,
+            status: upstream.status,
+            error: `Upstream media fetch failed (${upstream.status})`
+          };
+        }
+        const contentType = String(upstream.headers.get("content-type") || "application/octet-stream");
+        if (!contentType.startsWith("image/") && !contentType.startsWith("video/") && !contentType.startsWith("audio/") && !contentType.includes("octet-stream")) {
+          return { ok: false, status: 415, error: "Unsupported media content-type." };
+        }
+        const contentLength = Number(upstream.headers.get("content-length") || "0");
+        if (contentLength > MAX_MEDIA_PROXY_BYTES) {
+          return { ok: false, status: 413, error: "Media asset exceeds download proxy limit." };
+        }
+        const arrayBuf = await upstream.arrayBuffer();
+        if (arrayBuf.byteLength === 0 || arrayBuf.byteLength > MAX_MEDIA_PROXY_BYTES) {
+          return {
+            ok: false,
+            status: arrayBuf.byteLength === 0 ? 502 : 413,
+            error: arrayBuf.byteLength === 0 ? "Empty media payload." : "Media asset exceeds download proxy limit."
+          };
+        }
+        const buffer = Buffer.from(arrayBuf);
+        if (buffer.byteLength <= MAX_CACHEABLE_MEDIA_BYTES) {
+          mediaProxyByteCache.set(cacheKey, { contentType, buffer }, 5 * 60 * 1e3, buffer.byteLength);
+        }
+        return { ok: true, contentType, buffer };
+      })
+    );
+    if (!fetched.ok) {
+      res.status(fetched.status).json({ success: false, error: fetched.error });
       return;
     }
-    const arrayBuf = await upstream.arrayBuffer();
-    if (arrayBuf.byteLength === 0 || arrayBuf.byteLength > MAX_MEDIA_PROXY_BYTES) {
-      res.status(arrayBuf.byteLength === 0 ? 502 : 413).json({
-        success: false,
-        error: arrayBuf.byteLength === 0 ? "Empty media payload." : "Media asset exceeds download proxy limit."
-      });
-      return;
-    }
-    res.setHeader("Content-Type", contentType);
-    res.setHeader("Content-Length", String(arrayBuf.byteLength));
-    res.setHeader("Access-Control-Allow-Origin", "*");
-    res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
-    res.setHeader("Cache-Control", "public, max-age=86400");
-    const wantsDownload = String(req.query?.download || "") === "1";
-    if (wantsDownload) {
-      const rawFilename = String(req.query?.filename || "sillowmill-asset").trim();
-      const safeFilename = rawFilename.replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 120) || "sillowmill-asset";
-      res.setHeader("Content-Disposition", `attachment; filename="${safeFilename}"`);
-    }
-    res.status(200).send(Buffer.from(arrayBuf));
+    sendMediaBuffer(fetched.contentType, fetched.buffer, "MISS");
   } catch (err) {
-    const isAbort = err?.name === "AbortError";
+    if (err instanceof QueueSaturatedError) {
+      res.setHeader("Retry-After", String(err.retryAfterSeconds));
+      res.status(503).json({
+        success: false,
+        code: err.code,
+        error: "Media download proxy is briefly at capacity. Please retry in a moment.",
+        retryAfterSeconds: err.retryAfterSeconds
+      });
+      return;
+    }
+    const isAbort = err?.name === "AbortError" || err instanceof OperationTimeoutError;
     res.status(isAbort ? 504 : 502).json({
       success: false,
       error: isAbort ? "Media download proxy timed out." : err?.message || "Media proxy failed."
@@ -9789,7 +10779,11 @@ async function resolveQrGateVerification(req) {
   }
   if (!existingPlanet && email) {
     try {
-      const sheetWorld = await findWorldRegistrationByEmailInMasterSheet(email);
+      const sheetWorld = await withTimeout(
+        findWorldRegistrationByEmailInMasterSheet(email),
+        5e3,
+        "qr-verify-sheet"
+      );
       if (sheetWorld) {
         planetClaimed = true;
         existingPlanet = {
@@ -9828,7 +10822,11 @@ async function resolveQrGateVerification(req) {
 }
 apiRouter.all(["/qr-synthesis-gate/verify", "/qr-synthesis-gate/status"], async (req, res) => {
   try {
-    const status = await resolveQrGateVerification(req);
+    const rawUserId = String(req.body?.user_id || req.body?.userId || req.query.user_id || req.query.userId || "").trim();
+    const rawEmail = String(req.body?.email || req.query.email || "").trim().toLowerCase();
+    const hasBearer = Boolean(req.headers.authorization);
+    const coalesceKey = !hasBearer && (rawUserId || rawEmail) ? `qr-verify:${rawUserId}:${rawEmail}` : "";
+    const status = coalesceKey ? await dossierReadCoalescer.run(coalesceKey, () => resolveQrGateVerification(req)) : await resolveQrGateVerification(req);
     res.status(200).json({ success: true, ...status });
   } catch (err) {
     console.error("[API QR Gate Verify] Error:", err);
@@ -9849,36 +10847,6 @@ apiRouter.all(["/qr-synthesis-gate/verify", "/qr-synthesis-gate/status"], async 
 });
 apiRouter.post("/qr-synthesis-gate/claim", async (req, res) => {
   try {
-    const status = await resolveQrGateVerification(req);
-    const isAdminPreview = Boolean(req.body?.adminPreview && status.is_admin);
-    const hasEntitlement = Boolean(status.has_verified_comic_purchase || status.early_access_granted);
-    const isEarlyAccessClaim = Boolean(status.early_access_granted && !status.has_verified_comic_purchase);
-    if (!status.authenticated) {
-      res.status(401).json({
-        success: false,
-        error: "Authentication required to bind your planet."
-      });
-      return;
-    }
-    if (!isAdminPreview) {
-      if (!hasEntitlement) {
-        res.status(403).json({
-          success: false,
-          code: "COMIC_PURCHASE_REQUIRED",
-          error: "This gate is exclusively unlocked for verified owners of the physical Bing\xE4a comic book."
-        });
-        return;
-      }
-      if (status.planet_claimed) {
-        res.status(409).json({
-          success: false,
-          code: "PLANET_ALREADY_CLAIMED",
-          error: ONE_WORLD_PER_ACCOUNT_MESSAGE,
-          existing_planet: status.existing_planet
-        });
-        return;
-      }
-    }
     const submission = req.body?.submission;
     if (!submission || !submission.planetName) {
       res.status(400).json({
@@ -9896,39 +10864,100 @@ apiRouter.post("/qr-synthesis-gate/claim", async (req, res) => {
       });
       return;
     }
-    const saveRes = saveSubmissionRecord({
-      ...submission,
-      adminPreview: isAdminPreview,
-      userId: status.user_id || submission.userId,
-      authorEmail: status.email || submission.authorEmail,
-      isVerifiedQueued: true,
-      comicOrderId: status.comic_order_id || void 0,
-      claimSource: isEarlyAccessClaim ? "qr_open_early_access" : "verified_comic_purchase"
-    });
-    if (saveRes.conflict && !isAdminPreview) {
-      res.status(409).json({
-        success: false,
-        code: "PLANET_ALREADY_CLAIMED",
-        error: ONE_WORLD_PER_ACCOUNT_MESSAGE,
-        existing_planet: saveRes.existing
-      });
-      return;
-    }
-    if (!isAdminPreview && status.email) {
-      markUserPlanetClaimed(status.email, submission.planetName, status.has_verified_comic_purchase);
-      if (isSupabaseConfigured) {
-        try {
-          await supabase.from("profiles").update({
-            planet_claimed: true,
-            claimed_sector: submission.planetName,
-            has_submitted_contest: true,
-            contest_submission_id: submission.id,
-            updated_at: (/* @__PURE__ */ new Date()).toISOString()
-          }).ilike("email", status.email);
-        } catch {
+    const hintEmail = String(req.body?.email || submission.authorEmail || submission.humanAnswers?.email || "").trim().toLowerCase();
+    const hintUserId = String(req.body?.user_id || req.body?.userId || submission.userId || "").trim();
+    const accountLockKey = `sub:${hintEmail || hintUserId || String(submission.id || "anon")}`;
+    const claimOutcome = await accountWriteMutex.run(accountLockKey, async () => {
+      const status2 = await resolveQrGateVerification(req);
+      const isAdminPreview2 = Boolean(req.body?.adminPreview && status2.is_admin);
+      const hasEntitlement = Boolean(status2.has_verified_comic_purchase || status2.early_access_granted);
+      const isEarlyAccessClaim2 = Boolean(status2.early_access_granted && !status2.has_verified_comic_purchase);
+      if (!status2.authenticated) {
+        return {
+          httpStatus: 401,
+          body: {
+            success: false,
+            error: "Authentication required to bind your planet."
+          }
+        };
+      }
+      if (!isAdminPreview2) {
+        if (!hasEntitlement) {
+          return {
+            httpStatus: 403,
+            body: {
+              success: false,
+              code: "COMIC_PURCHASE_REQUIRED",
+              error: "This gate is exclusively unlocked for verified owners of the physical Bing\xE4a comic book."
+            }
+          };
+        }
+        if (status2.planet_claimed) {
+          return {
+            httpStatus: 409,
+            body: {
+              success: false,
+              code: "PLANET_ALREADY_CLAIMED",
+              error: ONE_WORLD_PER_ACCOUNT_MESSAGE,
+              existing_planet: status2.existing_planet
+            }
+          };
         }
       }
+      const saveRes2 = saveSubmissionRecord({
+        ...submission,
+        adminPreview: isAdminPreview2,
+        userId: status2.user_id || submission.userId,
+        authorEmail: status2.email || submission.authorEmail,
+        isVerifiedQueued: true,
+        comicOrderId: status2.comic_order_id || void 0,
+        claimSource: isEarlyAccessClaim2 ? "qr_open_early_access" : "verified_comic_purchase"
+      });
+      if (saveRes2.conflict && !isAdminPreview2) {
+        return {
+          httpStatus: 409,
+          body: {
+            success: false,
+            code: "PLANET_ALREADY_CLAIMED",
+            error: ONE_WORLD_PER_ACCOUNT_MESSAGE,
+            existing_planet: saveRes2.existing
+          }
+        };
+      }
+      if (!isAdminPreview2 && status2.email) {
+        markUserPlanetClaimed(status2.email, submission.planetName, status2.has_verified_comic_purchase);
+        if (isSupabaseConfigured) {
+          try {
+            await withTimeout(
+              Promise.resolve(
+                supabase.from("profiles").update({
+                  planet_claimed: true,
+                  claimed_sector: submission.planetName,
+                  has_submitted_contest: true,
+                  contest_submission_id: submission.id,
+                  updated_at: (/* @__PURE__ */ new Date()).toISOString()
+                }).ilike("email", status2.email)
+              ),
+              4500,
+              "supabase-profile-claim"
+            );
+          } catch {
+          }
+        }
+      }
+      return {
+        httpStatus: 200,
+        status: status2,
+        isAdminPreview: isAdminPreview2,
+        isEarlyAccessClaim: isEarlyAccessClaim2,
+        saveRes: saveRes2
+      };
+    });
+    if (claimOutcome.httpStatus !== 200) {
+      res.status(claimOutcome.httpStatus).json(claimOutcome.body);
+      return;
     }
+    const { status, isAdminPreview, isEarlyAccessClaim, saveRes } = claimOutcome;
     const ha = submission.humanAnswers || req.body?.answers || req.body?.humanAnswers || {};
     const q1 = String(req.body?.q1 || submission.q1 || ha.q1 || ha.naturalEnvironment || "").trim();
     const q2 = String(req.body?.q2 || submission.q2 || ha.q2 || ha.creativeExpression || "").trim();
@@ -9939,34 +10968,50 @@ apiRouter.post("/qr-synthesis-gate/claim", async (req, res) => {
     ).trim();
     const recipientEmail = (status.email || submission.authorEmail || "").trim().toLowerCase();
     const segmentType = computeSegmentType(/* @__PURE__ */ new Date());
-    const sheetSync = await upsertWorldRegistrationToMasterSheet({
-      ...submission,
-      email: recipientEmail,
-      worldName: submission.planetName,
-      q1,
-      q2,
-      q3,
-      q4,
-      q5,
-      humanAnswers: { ...ha, naturalEnvironment: q1 || ha.naturalEnvironment, creativeExpression: q2 || ha.creativeExpression, colorPalette: q3 || ha.colorPalette, admiredCreature: q4 || ha.admiredCreature, futurePromise: q5 || ha.futurePromise },
-      segmentType,
-      claimSource: isEarlyAccessClaim ? "qr_open_early_access" : "verified_comic_purchase",
-      comicOrderId: status.comic_order_id || void 0,
-      gate: isAdminPreview ? "Admin Self-Test Preview \xB7 QR Gate" : isEarlyAccessClaim ? `QR Synthesis Gate \xB7 ${segmentType}` : "QR Synthesis Gate \xB7 Verified Physical Comic"
-    }).catch((sheetErr) => {
-      console.warn("[API QR Gate Claim] Master Sheet sync notice:", sheetErr);
-      return { success: false, error: sheetErr?.message };
+    const sheetSync = await withTimeout(
+      upsertWorldRegistrationToMasterSheet({
+        ...submission,
+        email: recipientEmail,
+        worldName: submission.planetName,
+        q1,
+        q2,
+        q3,
+        q4,
+        q5,
+        humanAnswers: {
+          ...ha,
+          naturalEnvironment: q1 || ha.naturalEnvironment,
+          creativeExpression: q2 || ha.creativeExpression,
+          colorPalette: q3 || ha.colorPalette,
+          admiredCreature: q4 || ha.admiredCreature,
+          futurePromise: q5 || ha.futurePromise
+        },
+        segmentType,
+        claimSource: isEarlyAccessClaim ? "qr_open_early_access" : "verified_comic_purchase",
+        comicOrderId: status.comic_order_id || void 0,
+        gate: isAdminPreview ? "Admin Self-Test Preview \xB7 QR Gate" : isEarlyAccessClaim ? `QR Synthesis Gate \xB7 ${segmentType}` : "QR Synthesis Gate \xB7 Verified Physical Comic"
+      }),
+      EXTERNAL_SYNC_TIMEOUT_MS,
+      "sheet-qr-claim-upsert"
+    ).catch((sheetErr) => {
+      console.warn("[API QR Gate Claim] Master Sheet sync notice:", sheetErr?.message || sheetErr);
+      return { success: false, degraded: true, error: sheetErr?.message || "Sheet sync timeout" };
     });
     let confirmationEmailDispatch = { sent: false, skipped: true };
     if (!isAdminPreview && recipientEmail) {
-      confirmationEmailDispatch = await sendWorldRegistrationConfirmationEmail({
-        email: recipientEmail,
-        authorName: submission.authorName || recipientEmail.split("@")[0],
-        planetName: submission.planetName,
-        biome: sheetSync?.biome || submission.biome || "\u{1F344} Bioluminescent Crystal Forest",
-        registrationId: sheetSync?.registrationId || submission.id
-      }).catch((mailErr) => ({
+      confirmationEmailDispatch = await withTimeout(
+        sendWorldRegistrationConfirmationEmail({
+          email: recipientEmail,
+          authorName: submission.authorName || recipientEmail.split("@")[0],
+          planetName: submission.planetName,
+          biome: sheetSync?.biome || submission.biome || "\u{1F344} Bioluminescent Crystal Forest",
+          registrationId: sheetSync?.registrationId || submission.id
+        }),
+        EXTERNAL_SYNC_TIMEOUT_MS,
+        "resend-world-confirmation"
+      ).catch((mailErr) => ({
         sent: false,
+        degraded: true,
         error: mailErr?.message || "Confirmation email failed"
       }));
     }
@@ -10054,20 +11099,26 @@ apiRouter.post("/project-brief", async (req, res) => {
         </div>
       </div>
     `;
-    const resendRes = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${resendApiKey}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        from: process.env.STUDIO_FROM_EMAIL || process.env.AUTH_FROM_EMAIL || process.env.RESEND_FROM_EMAIL || "Sillow Mill Studio <studio@sillowmill.com>",
-        to: [studioInbox],
-        reply_to: email,
-        subject,
-        html
-      })
-    });
+    const resendRes = await resendApiLimiter.run(
+      () => fetchWithTimeoutAndRetry(
+        "https://api.resend.com/emails",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${resendApiKey}`,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            from: process.env.STUDIO_FROM_EMAIL || process.env.AUTH_FROM_EMAIL || process.env.RESEND_FROM_EMAIL || "Sillow Mill Studio <studio@sillowmill.com>",
+            to: [studioInbox],
+            reply_to: email,
+            subject,
+            html
+          })
+        },
+        { timeoutMs: 7e3, maxRetries: 2, label: "resend-project-brief" }
+      )
+    );
     if (!resendRes.ok) {
       const errText = await resendRes.text().catch(() => "");
       console.warn("[API Project Brief] Resend non-OK response:", resendRes.status, errText);
@@ -10098,9 +11149,45 @@ apiApp.use("/api", apiRouter);
 apiApp.use("/", apiRouter);
 apiApp.use((err, _req, res, _next) => {
   console.error("[API] Unhandled error:", err?.message || err);
-  if (!res.headersSent) {
-    res.status(500).json({ error: err?.message || "Internal server error." });
+  if (res.headersSent) return;
+  if (err instanceof QueueSaturatedError) {
+    res.setHeader("Retry-After", String(err.retryAfterSeconds));
+    res.status(503).json({
+      success: false,
+      code: err.code,
+      error: err.message,
+      retryAfterSeconds: err.retryAfterSeconds
+    });
+    return;
   }
+  if (err instanceof OperationTimeoutError) {
+    res.status(504).json({
+      success: false,
+      code: err.code,
+      error: err.message
+    });
+    return;
+  }
+  if (err?.type === "entity.too.large" || err?.status === 413) {
+    res.status(413).json({
+      success: false,
+      code: "PAYLOAD_TOO_LARGE",
+      error: "Request payload exceeds the 2MB maximum size limit."
+    });
+    return;
+  }
+  if (err?.type === "entity.parse.failed" || err instanceof SyntaxError && err?.status === 400) {
+    res.status(400).json({
+      success: false,
+      code: "INVALID_JSON",
+      error: "Malformed JSON request body."
+    });
+    return;
+  }
+  res.status(500).json({
+    success: false,
+    error: err?.message || "Internal server error."
+  });
 });
 
 // src/server/serverless.ts

@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import { supabase, isSupabaseConfigured, type Profile, type UserRole } from '../lib/supabase';
 import { isFounderEmail } from '../lib/vipTokens';
 import { normalizeWorldSubmission } from '../utils/worldCanonical';
+import { atomicWriteFileSync, invalidateDossierCaches } from './resilience';
 const FOUNDING_PASS_ID = 'AKN-VIP-2027-X0914';
 
 // ─── File Persistence Paths ───────────────────────────────────────────────────
@@ -83,8 +84,42 @@ export interface SubmissionStore {
 // Secret for HMAC session token signing
 const SESSION_SECRET = process.env.AUTH_SECRET || process.env.STRIPE_SECRET_KEY || 'sillow-mill-akinoya-secure-session-secret-2027';
 
-// ─── Storage Helpers ──────────────────────────────────────────────────────────
-function loadUsersStore(): AuthStore {
+// ─── Storage Helpers (mtime-cached in memory + crash-safe atomic writes) ─────
+const STORE_STAT_COALESCE_MS = 250;
+
+function getCombinedDiskSignature(files: string[]): string {
+  return files
+    .map((file) => {
+      try {
+        const st = fs.statSync(file);
+        return `${st.mtimeMs}:${st.size}`;
+      } catch {
+        return 'missing';
+      }
+    })
+    .join('|');
+}
+
+let _usersDiskSig = '';
+let _usersLastStatAt = 0;
+let _votesDiskSig = '';
+let _votesLastStatAt = 0;
+let _submissionsDiskSig = '';
+let _submissionsLastStatAt = 0;
+let _submissionsRevision = 0;
+let _cachedNormalizedSubmissions: { revision: number; diskSig: string; list: any[] } | null = null;
+
+function loadUsersStore(forceReload = false): AuthStore {
+  const now = Date.now();
+  if (!forceReload && _userStoreLoaded && now - _usersLastStatAt < STORE_STAT_COALESCE_MS) {
+    return _userStore;
+  }
+  const sig = getCombinedDiskSignature([LOCAL_USERS_FILE, TMP_USERS_FILE]);
+  _usersLastStatAt = now;
+  if (!forceReload && _userStoreLoaded && sig === _usersDiskSig) {
+    return _userStore;
+  }
+
   const merged: AuthStore = { users: {} };
   let found = false;
   // Read local baseline file first, then /tmp file to take precedence on Vercel/serverless
@@ -100,22 +135,35 @@ function loadUsersStore(): AuthStore {
       } catch {}
     }
   }
-  return found ? merged : { users: {} };
+  _userStore = found ? merged : { users: {} };
+  _usersDiskSig = sig;
+  _userStoreLoaded = true;
+  return _userStore;
 }
 
 function saveUsersStore(store: AuthStore): void {
   const json = JSON.stringify(store, null, 2);
   const targets = [TMP_USERS_FILE, LOCAL_USERS_FILE];
   for (const file of targets) {
-    try {
-      const dir = path.dirname(file);
-      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(file, json, 'utf8');
-    } catch {}
+    atomicWriteFileSync(file, json);
   }
+  _userStore = store;
+  _userStoreLoaded = true;
+  _usersDiskSig = getCombinedDiskSignature([LOCAL_USERS_FILE, TMP_USERS_FILE]);
+  _usersLastStatAt = Date.now();
 }
 
-function loadVotesStore(): VoteStore {
+function loadVotesStore(forceReload = false): VoteStore {
+  const now = Date.now();
+  if (!forceReload && _voteStoreLoaded && now - _votesLastStatAt < STORE_STAT_COALESCE_MS) {
+    return _voteStore;
+  }
+  const sig = getCombinedDiskSignature([LOCAL_VOTES_FILE, TMP_VOTES_FILE]);
+  _votesLastStatAt = now;
+  if (!forceReload && _voteStoreLoaded && sig === _votesDiskSig) {
+    return _voteStore;
+  }
+
   const merged: VoteStore = { votes: {} };
   let found = false;
   // Read local baseline file first, then overlay /tmp file
@@ -145,22 +193,36 @@ function loadVotesStore(): VoteStore {
       } catch {}
     }
   }
-  return found ? merged : { votes: {} };
+  _voteStore = found ? merged : { votes: {} };
+  _votesDiskSig = sig;
+  _voteStoreLoaded = true;
+  return _voteStore;
 }
 
 function saveVotesStore(store: VoteStore): void {
   const json = JSON.stringify(store, null, 2);
   const targets = [TMP_VOTES_FILE, LOCAL_VOTES_FILE];
   for (const file of targets) {
-    try {
-      const dir = path.dirname(file);
-      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(file, json, 'utf8');
-    } catch {}
+    atomicWriteFileSync(file, json);
   }
+  _voteStore = store;
+  _voteStoreLoaded = true;
+  _votesDiskSig = getCombinedDiskSignature([LOCAL_VOTES_FILE, TMP_VOTES_FILE]);
+  _votesLastStatAt = Date.now();
+  invalidateDossierCaches('votes');
 }
 
-function loadSubmissionsStore(): SubmissionStore {
+function loadSubmissionsStore(forceReload = false): SubmissionStore {
+  const now = Date.now();
+  if (!forceReload && _submissionsStoreLoaded && now - _submissionsLastStatAt < STORE_STAT_COALESCE_MS) {
+    return _submissionsStore;
+  }
+  const sig = getCombinedDiskSignature([LOCAL_SUBMISSIONS_FILE, TMP_SUBMISSIONS_FILE]);
+  _submissionsLastStatAt = now;
+  if (!forceReload && _submissionsStoreLoaded && sig === _submissionsDiskSig) {
+    return _submissionsStore;
+  }
+
   const merged: SubmissionStore = { submissions: {} };
   let found = false;
   for (const file of [LOCAL_SUBMISSIONS_FILE, TMP_SUBMISSIONS_FILE]) {
@@ -175,24 +237,37 @@ function loadSubmissionsStore(): SubmissionStore {
       } catch {}
     }
   }
-  return found ? merged : { submissions: {} };
+  _submissionsStore = found ? merged : { submissions: {} };
+  _submissionsDiskSig = sig;
+  _submissionsStoreLoaded = true;
+  _cachedNormalizedSubmissions = null;
+  return _submissionsStore;
 }
 
 function saveSubmissionsStore(store: SubmissionStore): void {
   const json = JSON.stringify(store, null, 2);
   const targets = [TMP_SUBMISSIONS_FILE, LOCAL_SUBMISSIONS_FILE];
   for (const file of targets) {
-    try {
-      const dir = path.dirname(file);
-      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(file, json, 'utf8');
-    } catch {}
+    atomicWriteFileSync(file, json);
   }
+  _submissionsStore = store;
+  _submissionsStoreLoaded = true;
+  _submissionsRevision++;
+  _submissionsDiskSig = getCombinedDiskSignature([LOCAL_SUBMISSIONS_FILE, TMP_SUBMISSIONS_FILE]);
+  _submissionsLastStatAt = Date.now();
+  _cachedNormalizedSubmissions = null;
+  invalidateDossierCaches('submissions');
 }
 
-let _userStore: AuthStore = loadUsersStore();
-let _voteStore: VoteStore = loadVotesStore();
-let _submissionsStore: SubmissionStore = loadSubmissionsStore();
+let _userStoreLoaded = false;
+let _voteStoreLoaded = false;
+let _submissionsStoreLoaded = false;
+let _userStore: AuthStore = { users: {} };
+let _voteStore: VoteStore = { votes: {} };
+let _submissionsStore: SubmissionStore = { submissions: {} };
+_userStore = loadUsersStore(true);
+_voteStore = loadVotesStore(true);
+_submissionsStore = loadSubmissionsStore(true);
 
 /**
  * Resets test accounts (e.g. Hanna RB / hanna.meers@gmail.com / Aethelgard)
@@ -380,10 +455,23 @@ export function saveSubmissionRecord(sub: any): { success: boolean; conflict?: b
 
 export function getAllSubmissionRecords(): any[] {
   _submissionsStore = loadSubmissionsStore();
+  if (
+    _cachedNormalizedSubmissions &&
+    _cachedNormalizedSubmissions.revision === _submissionsRevision &&
+    _cachedNormalizedSubmissions.diskSig === _submissionsDiskSig
+  ) {
+    return _cachedNormalizedSubmissions.list;
+  }
   const rawList = Object.values(_submissionsStore.submissions || {});
-  return rawList
+  const normalizedList = rawList
     .filter((item) => item && (item as any).id)
     .map((item) => normalizeWorldSubmission(item as Record<string, any>, { existingList: rawList }));
+  _cachedNormalizedSubmissions = {
+    revision: _submissionsRevision,
+    diskSig: _submissionsDiskSig,
+    list: normalizedList,
+  };
+  return normalizedList;
 }
 
 export function getSubmissionRecordByIdOrAccount(params: {

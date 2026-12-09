@@ -48,6 +48,7 @@ import {
   upsertWallpaperPackToMasterSheet,
   updateWallpaperDispatchStatusInMasterSheet,
   listPendingWallpapersFromMasterSheet,
+  getMasterSheetResilienceStats,
   CENTRALE_MASTER_SPREADSHEET_ID,
   WHITELIST_SPREADSHEET_ID,
 } from '../../api/nfc/_googleSheetsSync.js';
@@ -97,6 +98,33 @@ import {
 } from './resendEmailService';
 import { validatePlanetName, validateUserText } from '../utils/profanityFilter';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import {
+  QueueSaturatedError,
+  OperationTimeoutError,
+  SlidingWindowRateLimiter,
+  dossierReadCache,
+  dossierReadCoalescer,
+  accountWriteMutex,
+  mediaProxyLimiter,
+  mediaProxyCoalescer,
+  mediaProxyByteCache,
+  resendApiLimiter,
+  stripeReadLimiter,
+  invalidateDossierCaches,
+  withTimeout,
+  fetchWithTimeoutAndRetry,
+} from './resilience';
+
+const EXTERNAL_SYNC_TIMEOUT_MS = 6500;
+const mediaProxyRateLimiter = new SlidingWindowRateLimiter({
+  maxRequests: 240,
+  windowMs: 60_000,
+});
+
+function getClientIp(req: Request): string {
+  const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return fwd || req.ip || req.socket?.remoteAddress || 'unknown';
+}
 
 function validateWorldPayloadProfanity(payload: any): { isValid: boolean; error?: string } {
   const ha = payload?.humanAnswers || payload?.answers || {};
@@ -154,12 +182,25 @@ function isProtectedAdminRequest(req: Request): boolean {
 export const apiApp = express();
 export const apiRouter = express.Router();
 
-// ─── Gateway Health Check ─────────────────────────────────────────────────────
+// ─── Gateway Health Check & Resilience Telemetry ──────────────────────────────
 apiRouter.get('/', (_req: Request, res: Response): void => {
+  res.setHeader('Cache-Control', 'no-store');
   res.status(200).json({
     status: 'online',
     protocol: 'Akinoya VIP Protocol Gateway',
+    uptimeSec: Math.round(process.uptime()),
     timestamp: new Date().toISOString(),
+    resilience: {
+      dossierReadCache: dossierReadCache.getStats(),
+      dossierReadCoalescer: dossierReadCoalescer.getStats(),
+      activeAccountLocks: accountWriteMutex.getActiveKeysCount(),
+      mediaProxyLimiter: mediaProxyLimiter.getStats(),
+      mediaProxyCoalescer: mediaProxyCoalescer.getStats(),
+      mediaProxyByteCache: mediaProxyByteCache.getStats(),
+      resendApiLimiter: resendApiLimiter.getStats(),
+      stripeReadLimiter: stripeReadLimiter.getStats(),
+      googleSheets: getMasterSheetResilienceStats(),
+    },
   });
 });
 
@@ -305,8 +346,8 @@ apiApp.post(
   }
 );
 
-// ─── Standard JSON middleware for remaining routes ────────────────────────────
-apiApp.use(express.json());
+// ─── Standard JSON middleware for remaining routes (2MB ceiling) ──────────────
+apiApp.use(express.json({ limit: '2mb' }));
 
 // ─── 1. Create Checkout Session ───────────────────────────────────────────────
 apiRouter.post('/create-checkout-session', async (req: Request, res: Response): Promise<void> => {
@@ -389,10 +430,21 @@ apiRouter.get('/user/world-slots', async (req: Request, res: Response): Promise<
   res.status(200).json({ success: true, email, slots });
 });
 
-// ─── 2. Inventory Status ──────────────────────────────────────────────────────
-apiRouter.get('/inventory/status', (_req: Request, res: Response): void => {
+// ─── 2. Inventory Status (Cached + Coalesced) ─────────────────────────────────
+apiRouter.get('/inventory/status', async (_req: Request, res: Response): Promise<void> => {
   try {
-    const inventory = getInventoryStatus();
+    const cacheKey = 'inventory:status';
+    let inventory = dossierReadCache.get(cacheKey);
+    const cacheHit = inventory !== undefined;
+    if (!cacheHit) {
+      inventory = await dossierReadCoalescer.run(cacheKey, async () => {
+        const fresh = getInventoryStatus();
+        dossierReadCache.set(cacheKey, fresh, 5000);
+        return fresh;
+      });
+    }
+    res.setHeader('Cache-Control', 'public, max-age=5, stale-while-revalidate=20');
+    res.setHeader('X-Sillow-Cache', cacheHit ? 'HIT' : 'MISS');
     res.status(200).json(inventory);
   } catch (err: any) {
     console.error('[API] inventory/status error:', err);
@@ -573,24 +625,30 @@ apiRouter.post('/nfc/register', async (req: Request, res: Response): Promise<voi
     }
 
     try {
-      await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${resendApiKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          from: process.env.AUTH_FROM_EMAIL || process.env.RESEND_FROM_EMAIL || 'Sillow Mill <auth@sillowmill.com>',
-          to: [email],
-          subject: 'Your Äkinoya VIP Magic Sign-In Link',
-          html: `<div style="background-color: #05080e; color: #ffffff; padding: 32px; font-family: sans-serif; text-align: center; border-radius: 12px;">
+      await resendApiLimiter.run(() =>
+        fetchWithTimeoutAndRetry(
+          'https://api.resend.com/emails',
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${resendApiKey}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              from: process.env.AUTH_FROM_EMAIL || process.env.RESEND_FROM_EMAIL || 'Sillow Mill <auth@sillowmill.com>',
+              to: [email],
+              subject: 'Your Äkinoya VIP Magic Sign-In Link',
+              html: `<div style="background-color: #05080e; color: #ffffff; padding: 32px; font-family: sans-serif; text-align: center; border-radius: 12px;">
             <h2 style="color: #38bdf8; margin-bottom: 12px;">Äkinoya Community Access</h2>
             <p style="color: #94a3b8; font-size: 14px; margin-bottom: 24px;">Click the button below to sign in instantly with your verified pass session.</p>
             <a href="${magicUrl}" style="background-color: #06b6d4; color: #000000; padding: 12px 24px; border-radius: 8px; font-weight: bold; text-decoration: none; display: inline-block;">SIGN IN TO ÄKINOYA →</a>
             <p style="color: #64748b; font-size: 11px; margin-top: 24px;">If you did not request this email, you can safely ignore it.</p>
           </div>`,
-        }),
-      });
+            }),
+          },
+          { timeoutMs: 7000, maxRetries: 2, label: 'resend-magic-link' }
+        )
+      );
     } catch (err) {
       console.warn('[Register/MagicLink] Dispatch failed:', err);
     }
@@ -715,38 +773,58 @@ apiRouter.post(['/whitelist/subscribe', '/wallpaper/register'], async (req: Requ
   const skipEmail = Boolean(req.body?.skipEmail);
 
   console.log(`[WALLPAPER/WHITELIST] Subscribed: ${rawEmail} (${source})`);
-  const sheetSync: any = await upsertWallpaperPackToMasterSheet({
-    timestamp: new Date().toISOString(),
-    customerName,
-    email: rawEmail,
-    requestType: String(source).toLowerCase().includes('purchase') ? 'Aankoop' : 'Gratis Signup',
-    packName: chapter,
-    campaignRef: `${source}${notes ? ` · ${notes}` : ''}`,
-    dispatchStatus: 'Te versturen',
-  }).catch((err: any) => ({ success: false, error: err?.message }));
-
-  // Idempotent Resend dispatch: never email the same row twice if already "Verzonden (...)"
-  let emailDispatch: any = { sent: false, skipped: false };
-  if (sheetSync?.alreadySent) {
-    emailDispatch = { sent: false, skipped: true, reason: 'ALREADY_SENT', status: sheetSync.status };
-  } else if (!skipEmail) {
-    const mailRes = await sendWallpaperPackEmail({
-      email: rawEmail,
-      customerName,
-      packName: chapter,
-      requestId: sheetSync?.requestId,
-    });
-    emailDispatch = mailRes;
-    if (sheetSync?.rowNumber) {
-      await updateWallpaperDispatchStatusInMasterSheet(sheetSync.rowNumber, {
-        status: mailRes.statusLabel,
-        mailerIntegration: mailRes.sent ? `Resend API (${mailRes.id || 'OK'})` : 'Resend API (Fout)',
-        email: rawEmail,
+  const { sheetSync, emailDispatch } = await accountWriteMutex.run(`wallpaper:${rawEmail}`, async () => {
+    const syncRes: any = await withTimeout(
+      upsertWallpaperPackToMasterSheet({
+        timestamp: new Date().toISOString(),
         customerName,
+        email: rawEmail,
+        requestType: String(source).toLowerCase().includes('purchase') ? 'Aankoop' : 'Gratis Signup',
         packName: chapter,
-      }).catch(() => {});
+        campaignRef: `${source}${notes ? ` · ${notes}` : ''}`,
+        dispatchStatus: 'Te versturen',
+      }),
+      EXTERNAL_SYNC_TIMEOUT_MS,
+      'sheet-wallpaper-upsert'
+    ).catch((err: any) => ({ success: false, degraded: true, error: err?.message }));
+
+    // Idempotent Resend dispatch: never email the same row twice if already "Verzonden (...)"
+    let mailDispatch: any = { sent: false, skipped: false };
+    if (syncRes?.alreadySent) {
+      mailDispatch = { sent: false, skipped: true, reason: 'ALREADY_SENT', status: syncRes.status };
+    } else if (!skipEmail) {
+      const mailRes = await withTimeout(
+        sendWallpaperPackEmail({
+          email: rawEmail,
+          customerName,
+          packName: chapter,
+          requestId: syncRes?.requestId,
+        }),
+        EXTERNAL_SYNC_TIMEOUT_MS,
+        'resend-wallpaper'
+      ).catch((mailErr: any) => ({
+        sent: false,
+        statusLabel: 'Verzending vertraagd',
+        error: mailErr?.message || 'Timeout',
+      }));
+      mailDispatch = mailRes;
+      if (syncRes?.rowNumber) {
+        await withTimeout(
+          updateWallpaperDispatchStatusInMasterSheet(syncRes.rowNumber, {
+            status: (mailRes as any).statusLabel || 'Te versturen',
+            mailerIntegration: mailRes.sent ? `Resend API (${(mailRes as any).id || 'OK'})` : 'Resend API (Fout)',
+            email: rawEmail,
+            customerName,
+            packName: chapter,
+          }),
+          EXTERNAL_SYNC_TIMEOUT_MS,
+          'sheet-wallpaper-status'
+        ).catch(() => {});
+      }
     }
-  }
+
+    return { sheetSync: syncRes, emailDispatch: mailDispatch };
+  });
 
   res.status(200).json({
     success: true,
@@ -1252,17 +1330,20 @@ apiRouter.post('/auth/reset-password', async (req: Request, res: Response): Prom
 
     if (resendApiKey) {
       try {
-        await fetch('https://api.resend.com/emails', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${resendApiKey}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            from: fromAddress,
-            to: [cleanEmail],
-            subject: 'Sillow Mill // Security Frequency: Password Recovery',
-            html: `
+        await resendApiLimiter.run(() =>
+          fetchWithTimeoutAndRetry(
+            'https://api.resend.com/emails',
+            {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${resendApiKey}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                from: fromAddress,
+                to: [cleanEmail],
+                subject: 'Sillow Mill // Security Frequency: Password Recovery',
+                html: `
               <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #05070c; color: #ffffff; padding: 40px 20px; line-height: 1.6;">
                 <div style="max-width: 540px; margin: 0 auto; background-color: #0a0d14; border: 1px solid rgba(34, 211, 238, 0.3); border-radius: 16px; overflow: hidden; box-shadow: 0 10px 40px rgba(0,0,0,0.85);">
                   <div style="padding: 32px 32px 24px 32px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); text-align: center;">
@@ -1286,8 +1367,11 @@ apiRouter.post('/auth/reset-password', async (req: Request, res: Response): Prom
                   </div>
                 </div>
               </div>`,
-          }),
-        });
+              }),
+            },
+            { timeoutMs: 7000, maxRetries: 2, label: 'resend-password-reset' }
+          )
+        );
       } catch (sendErr) {
         console.warn('[Auth/ResetPassword] Resend dispatch warning:', sendErr);
       }
@@ -1479,7 +1563,7 @@ apiRouter.post(['/subscription/create-portal-session', '/api/subscription/create
   }
 });
 
-// ─── 14. Persistent Voting & Self-Vote Prevention ─────────────────────────────
+// ─── 14. Persistent Voting & Self-Vote Prevention (Serialized + Cached) ───────
 apiRouter.post(['/dossier/vote', '/vote'], async (req: Request, res: Response): Promise<void> => {
   try {
     const {
@@ -1493,16 +1577,18 @@ apiRouter.post(['/dossier/vote', '/vote'], async (req: Request, res: Response): 
       baseVotes,
     } = req.body || {};
 
-    const result = castSubmissionVote({
-      submissionId,
-      voterId: voterId || voterEmail || 'anon_voter',
-      voterEmail,
-      voterUsername,
-      submissionAuthorId,
-      submissionAuthorEmail,
-      submissionAuthorUsername,
-      baseVotes: Number(baseVotes) || undefined,
-    });
+    const result = await accountWriteMutex.run(`vote:${String(submissionId || 'none')}`, async () =>
+      castSubmissionVote({
+        submissionId,
+        voterId: voterId || voterEmail || 'anon_voter',
+        voterEmail,
+        voterUsername,
+        submissionAuthorId,
+        submissionAuthorEmail,
+        submissionAuthorUsername,
+        baseVotes: Number(baseVotes) || undefined,
+      })
+    );
 
     res.status(result.success ? 200 : result.error?.includes('Self-voting') ? 403 : 400).json(result);
   } catch (err: any) {
@@ -1513,16 +1599,29 @@ apiRouter.post(['/dossier/vote', '/vote'], async (req: Request, res: Response): 
 apiRouter.get(['/dossier/votes', '/votes'], async (req: Request, res: Response): Promise<void> => {
   try {
     const voterId = (req.query.voterId as string) || '';
-    const voterEmail = (req.query.voterEmail as string) || '';
+    const voterEmail = ((req.query.voterEmail as string) || '').trim().toLowerCase();
     const persistentVoterId = (req.query.persistentVoterId as string) || '';
-    const summary = getVotesSummary(voterId, voterEmail, persistentVoterId);
+    const cacheKey = `votes:${voterId}|${voterEmail}|${persistentVoterId}`;
+
+    let summary = dossierReadCache.get(cacheKey) as ReturnType<typeof getVotesSummary> | undefined;
+    const cacheHit = summary !== undefined;
+    if (!cacheHit) {
+      summary = await dossierReadCoalescer.run(cacheKey, async () => {
+        const fresh = getVotesSummary(voterId, voterEmail, persistentVoterId);
+        dossierReadCache.set(cacheKey, fresh, 5000);
+        return fresh;
+      });
+    }
+
+    res.setHeader('Cache-Control', 'private, max-age=3, stale-while-revalidate=10');
+    res.setHeader('X-Sillow-Cache', cacheHit ? 'HIT' : 'MISS');
     res.status(200).json({ success: true, ...summary });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err?.message || 'Fetch votes failed' });
   }
 });
 
-// ─── 15. Server-Side Custom Dossier Submissions Persistence (Strict 1-World + Profanity Guard) ──
+// ─── 15. Server-Side Custom Dossier Submissions Persistence (Strict 1-World + Mutex + Profanity Guard) ──
 apiRouter.post(['/dossier/submission', '/submission'], async (req: Request, res: Response): Promise<void> => {
   try {
     const sub = req.body || {};
@@ -1535,48 +1634,75 @@ apiRouter.post(['/dossier/submission', '/submission'], async (req: Request, res:
     const email = String(sub.authorEmail || sub.email || sub.humanAnswers?.email || '').trim().toLowerCase();
     const userId = String(sub.userId || sub.user_id || '').trim();
     const isAdminPreview = Boolean(sub.adminPreview && isOwnerAdminEmail(email));
+    const accountLockKey = `sub:${email || userId || String(sub.id || 'anon')}`;
 
-    if (!isAdminPreview && !sub.isPioneer) {
-      const existingLocal = findExistingSubmissionByAccount(userId, email);
-      if (existingLocal && existingLocal.id !== sub.id) {
-        res.status(409).json({
-          success: false,
-          code: 'PLANET_ALREADY_CLAIMED',
-          error: ONE_WORLD_PER_ACCOUNT_MESSAGE,
-          existing_planet: { id: existingLocal.id, planetName: existingLocal.planetName },
-        });
-        return;
+    const lockOutcome = await accountWriteMutex.run(accountLockKey, async () => {
+      if (!isAdminPreview && !sub.isPioneer) {
+        const existingLocal = findExistingSubmissionByAccount(userId, email);
+        if (existingLocal && existingLocal.id !== sub.id) {
+          return {
+            status: 409 as const,
+            body: {
+              success: false,
+              code: 'PLANET_ALREADY_CLAIMED',
+              error: ONE_WORLD_PER_ACCOUNT_MESSAGE,
+              existing_planet: { id: existingLocal.id, planetName: existingLocal.planetName },
+            },
+          };
+        }
+        if (email) {
+          const existingSheet = await withTimeout(
+            findWorldRegistrationByEmailInMasterSheet(email),
+            5000,
+            'sheet-dupe-check'
+          ).catch(() => null);
+          if (existingSheet && existingSheet.id !== sub.id) {
+            return {
+              status: 409 as const,
+              body: {
+                success: false,
+                code: 'PLANET_ALREADY_CLAIMED',
+                error: ONE_WORLD_PER_ACCOUNT_MESSAGE,
+                existing_planet: existingSheet,
+              },
+            };
+          }
+        }
       }
-      if (email) {
-        const existingSheet = await findWorldRegistrationByEmailInMasterSheet(email).catch(() => null);
-        if (existingSheet && existingSheet.id !== sub.id) {
-          res.status(409).json({
+
+      const result = saveSubmissionRecord(sub);
+      if (result.conflict) {
+        return {
+          status: 409 as const,
+          body: {
             success: false,
             code: 'PLANET_ALREADY_CLAIMED',
             error: ONE_WORLD_PER_ACCOUNT_MESSAGE,
-            existing_planet: existingSheet,
-          });
-          return;
-        }
+            existing_planet: result.existing,
+          },
+        };
       }
-    }
 
-    const result = saveSubmissionRecord(sub);
-    if (result.conflict) {
-      res.status(409).json({
-        success: false,
-        code: 'PLANET_ALREADY_CLAIMED',
-        error: ONE_WORLD_PER_ACCOUNT_MESSAGE,
-        existing_planet: result.existing,
-      });
+      return { status: 200 as const, result };
+    });
+
+    if (lockOutcome.status === 409) {
+      res.status(409).json(lockOutcome.body);
       return;
     }
 
+    const result = lockOutcome.result!;
+
     // Exclusive Centrale Master Sheet Sync (01_Wereldregistraties + 05_Alle_Contacten_Master)
+    // Bounded timeout guarantees external Sheets lag NEVER crashes or times out the registration.
     const canonicalSub = result.submission || sub;
-    const sheetSync = await upsertWorldRegistrationToMasterSheet(canonicalSub).catch((sheetErr) => {
-      console.warn('[API Dossier] Master Sheet sync warning:', sheetErr);
-      return { success: false, error: sheetErr?.message };
+    const sheetSync = await withTimeout(
+      upsertWorldRegistrationToMasterSheet(canonicalSub),
+      EXTERNAL_SYNC_TIMEOUT_MS,
+      'sheet-world-upsert'
+    ).catch((sheetErr) => {
+      console.warn('[API Dossier] Master Sheet sync warning:', sheetErr?.message || sheetErr);
+      return { success: false, degraded: true, error: sheetErr?.message || 'Sheet sync timeout' };
     });
 
     res.status(result.success ? 200 : 400).json({
@@ -1590,7 +1716,7 @@ apiRouter.post(['/dossier/submission', '/submission'], async (req: Request, res:
   }
 });
 
-// Dedicated Pre-Launch Worldbuilding Protocol & Lead Submissions endpoint (Strict 1-World + Profanity Guard)
+// Dedicated Pre-Launch Worldbuilding Protocol & Lead Submissions endpoint (Strict 1-World + Mutex + Profanity Guard)
 apiRouter.post(['/prelaunch/submission', '/worldbuilding/submission'], async (req: Request, res: Response): Promise<void> => {
   try {
     const record = req.body || {};
@@ -1604,43 +1730,70 @@ apiRouter.post(['/prelaunch/submission', '/worldbuilding/submission'], async (re
     const userId = String(record.userId || record.user_id || '').trim();
     const candidateName = String(record.worldName || record.planetName || '').trim().toLowerCase();
     const isAdminPreview = Boolean(record.adminPreview && isOwnerAdminEmail(email));
+    const accountLockKey = `sub:${email || userId || String(record.id || 'anon')}`;
 
-    if (!isAdminPreview && (userId || email)) {
-      const existingLocal = findExistingSubmissionByAccount(userId, email);
-      if (
-        existingLocal &&
-        existingLocal.id !== record.id &&
-        String(existingLocal.planetName || '').trim().toLowerCase() !== candidateName
-      ) {
-        res.status(409).json({
-          success: false,
-          code: 'PLANET_ALREADY_CLAIMED',
-          error: ONE_WORLD_PER_ACCOUNT_MESSAGE,
-          existing_planet: { id: existingLocal.id, planetName: existingLocal.planetName },
-        });
-        return;
-      }
-      if (email) {
-        const existingSheet = await findWorldRegistrationByEmailInMasterSheet(email).catch(() => null);
+    const prelaunchOutcome = await accountWriteMutex.run(accountLockKey, async () => {
+      if (!isAdminPreview && (userId || email)) {
+        const existingLocal = findExistingSubmissionByAccount(userId, email);
         if (
-          existingSheet &&
-          existingSheet.id !== record.id &&
-          String(existingSheet.planetName || '').trim().toLowerCase() !== candidateName
+          existingLocal &&
+          existingLocal.id !== record.id &&
+          String(existingLocal.planetName || '').trim().toLowerCase() !== candidateName
         ) {
-          res.status(409).json({
-            success: false,
-            code: 'PLANET_ALREADY_CLAIMED',
-            error: ONE_WORLD_PER_ACCOUNT_MESSAGE,
-            existing_planet: existingSheet,
-          });
-          return;
+          return {
+            status: 409 as const,
+            body: {
+              success: false,
+              code: 'PLANET_ALREADY_CLAIMED',
+              error: ONE_WORLD_PER_ACCOUNT_MESSAGE,
+              existing_planet: { id: existingLocal.id, planetName: existingLocal.planetName },
+            },
+          };
+        }
+        if (email) {
+          const existingSheet = await withTimeout(
+            findWorldRegistrationByEmailInMasterSheet(email),
+            5000,
+            'sheet-prelaunch-dupe-check'
+          ).catch(() => null);
+          if (
+            existingSheet &&
+            existingSheet.id !== record.id &&
+            String(existingSheet.planetName || '').trim().toLowerCase() !== candidateName
+          ) {
+            return {
+              status: 409 as const,
+              body: {
+                success: false,
+                code: 'PLANET_ALREADY_CLAIMED',
+                error: ONE_WORLD_PER_ACCOUNT_MESSAGE,
+                existing_planet: existingSheet,
+              },
+            };
+          }
         }
       }
+
+      const result = await withTimeout(
+        upsertWorldRegistrationToMasterSheet(record),
+        EXTERNAL_SYNC_TIMEOUT_MS,
+        'sheet-prelaunch-upsert'
+      ).catch((sheetErr) => ({
+        success: false,
+        degraded: true,
+        error: sheetErr?.message || 'Sheet sync timeout',
+      }));
+
+      return { status: 200 as const, result };
+    });
+
+    if (prelaunchOutcome.status === 409) {
+      res.status(409).json(prelaunchOutcome.body);
+      return;
     }
 
-    const result = await upsertWorldRegistrationToMasterSheet(record);
     res.status(200).json({
-      ...result,
+      ...prelaunchOutcome.result,
       message: PRELAUNCH_MESSAGE,
     });
   } catch (err: any) {
@@ -2001,33 +2154,71 @@ apiRouter.post('/admin/notify-ready-worlds', async (req: Request, res: Response)
 
 apiRouter.all(['/reset-test-account', '/admin/reset-test-account'], async (_req: Request, res: Response): Promise<void> => {
   resetTestAccountData('hanna.meers@gmail.com');
+  invalidateDossierCaches('all');
   res.status(200).json({
     success: true,
     message: 'Test account Hanna RB (hanna.meers@gmail.com) and Aethelgard reset successfully. Claim status unlocked.',
   });
 });
 
-apiRouter.get(['/dossier/submissions', '/submissions'], async (_req: Request, res: Response): Promise<void> => {
+apiRouter.get(['/dossier/submissions', '/submissions'], async (req: Request, res: Response): Promise<void> => {
   try {
-    const submissions = getAllSubmissionRecords();
-    res.status(200).json({ success: true, submissions });
+    const cacheKey = 'submissions:all';
+    let cached = dossierReadCache.get(cacheKey) as { json: string; etag: string } | undefined;
+    const cacheHit = cached !== undefined;
+
+    if (!cacheHit) {
+      cached = await dossierReadCoalescer.run(cacheKey, async () => {
+        const submissions = getAllSubmissionRecords();
+        const json = JSON.stringify({ success: true, submissions });
+        const etag = `W/"${crypto.createHash('sha1').update(json).digest('hex').slice(0, 16)}"`;
+        const entry = { json, etag };
+        dossierReadCache.set(cacheKey, entry, 10000);
+        return entry;
+      });
+    }
+
+    res.setHeader('Cache-Control', 'public, max-age=5, stale-while-revalidate=30');
+    res.setHeader('ETag', cached!.etag);
+    res.setHeader('X-Sillow-Cache', cacheHit ? 'HIT' : 'MISS');
+
+    if (req.headers['if-none-match'] === cached!.etag) {
+      res.status(304).end();
+      return;
+    }
+
+    res.status(200).send(cached!.json);
   } catch (err: any) {
     res.status(500).json({ success: false, error: err?.message || 'Failed to fetch submissions' });
   }
 });
 
-// Single-world / account-bound canonical retrieval for cross-device My Assets & direct links
+// Single-world / account-bound canonical retrieval for cross-device My Assets & direct links (Cached + Coalesced)
 apiRouter.get(['/dossier/mine', '/dossier/submission/:id'], async (req: Request, res: Response): Promise<void> => {
   try {
     const id = String(req.params?.id || req.query?.id || '').trim();
     const userId = String(req.query?.userId || req.query?.user_id || '').trim();
     const email = String(req.query?.email || '').trim().toLowerCase();
-    const submission = getSubmissionRecordByIdOrAccount({ id, userId, email });
-    if (!submission) {
+    const cacheKey = `submissions:one:${id}|${userId}|${email}`;
+
+    let cached = dossierReadCache.get(cacheKey) as { found: boolean; submission: any | null } | undefined;
+    const cacheHit = cached !== undefined;
+    if (!cacheHit) {
+      cached = await dossierReadCoalescer.run(cacheKey, async () => {
+        const submission = getSubmissionRecordByIdOrAccount({ id, userId, email });
+        const entry = { found: Boolean(submission), submission: submission || null };
+        dossierReadCache.set(cacheKey, entry, 5000);
+        return entry;
+      });
+    }
+
+    res.setHeader('Cache-Control', 'private, max-age=3, stale-while-revalidate=10');
+    res.setHeader('X-Sillow-Cache', cacheHit ? 'HIT' : 'MISS');
+    if (!cached!.found) {
       res.status(404).json({ success: false, submission: null, error: 'World dossier not found.' });
       return;
     }
-    res.status(200).json({ success: true, submission });
+    res.status(200).json({ success: true, submission: cached!.submission });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err?.message || 'Failed to resolve world dossier' });
   }
@@ -2037,6 +2228,7 @@ apiRouter.get(['/dossier/mine', '/dossier/submission/:id'], async (req: Request,
 // Strictly restricted to trusted HTTPS media CDNs so Canvas Story Card exports,
 // 4K Watermark exports, and direct MP4/image social downloads NEVER suffer CORS tainting
 // or raw-tab navigation failures. Never permits private IPs or non-allowlisted origins.
+// Protected by bounded concurrency, in-flight request coalescing, and 24MB LRU byte cache.
 const ALLOWED_MEDIA_PROXY_HOSTS: ReadonlyArray<RegExp> = [
   /(^|\.)fal\.media$/i,
   /(^|\.)supabase\.co$/i,
@@ -2044,6 +2236,7 @@ const ALLOWED_MEDIA_PROXY_HOSTS: ReadonlyArray<RegExp> = [
   /(^|\.)vercel-storage\.com$/i,
 ];
 const MAX_MEDIA_PROXY_BYTES = 60 * 1024 * 1024; // 60 MB ceiling
+const MAX_CACHEABLE_MEDIA_BYTES = 4 * 1024 * 1024; // 4 MB per cached image/card
 
 function isAllowedMediaProxyUrl(raw: string): URL | null {
   try {
@@ -2070,78 +2263,120 @@ apiRouter.get('/media/proxy', async (req: Request, res: Response): Promise<void>
       return;
     }
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 15000);
-    let upstream: globalThis.Response;
-    try {
-      upstream = await fetch(parsed.toString(), {
-        method: 'GET',
-        redirect: 'follow',
-        signal: controller.signal,
-      });
-    } finally {
-      clearTimeout(timeout);
-    }
-
-    // Re-validate final URL after any CDN redirect to prevent open-redirect bypass
-    if (upstream.url && !isAllowedMediaProxyUrl(upstream.url)) {
-      res.status(403).json({ success: false, error: 'Redirected to disallowed media host.' });
-      return;
-    }
-
-    if (!upstream.ok) {
-      res.status(upstream.status).json({
+    const rateCheck = mediaProxyRateLimiter.check(getClientIp(req));
+    if (!rateCheck.allowed) {
+      res.setHeader('Retry-After', String(rateCheck.retryAfterSeconds));
+      res.status(429).json({
         success: false,
-        error: `Upstream media fetch failed (${upstream.status})`,
+        code: 'RATE_LIMITED',
+        error: 'Too many media proxy requests. Please retry shortly.',
+        retryAfterSeconds: rateCheck.retryAfterSeconds,
       });
       return;
     }
 
-    const contentType = String(upstream.headers.get('content-type') || 'application/octet-stream');
-    if (
-      !contentType.startsWith('image/') &&
-      !contentType.startsWith('video/') &&
-      !contentType.startsWith('audio/') &&
-      !contentType.includes('octet-stream')
-    ) {
-      res.status(415).json({ success: false, error: 'Unsupported media content-type.' });
+    const sendMediaBuffer = (contentType: string, buffer: Buffer, cacheStatus: string) => {
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Content-Length', String(buffer.byteLength));
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+      res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+      res.setHeader('X-Sillow-Cache', cacheStatus);
+
+      const wantsDownload = String(req.query?.download || '') === '1';
+      if (wantsDownload) {
+        const rawFilename = String(req.query?.filename || 'sillowmill-asset').trim();
+        const safeFilename =
+          rawFilename
+            .replace(/[^a-zA-Z0-9._-]+/g, '-')
+            .replace(/^-+|-+$/g, '')
+            .slice(0, 120) || 'sillowmill-asset';
+        res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}"`);
+      }
+
+      res.status(200).send(buffer);
+    };
+
+    const cacheKey = parsed.toString();
+    const cachedAsset = mediaProxyByteCache.get(cacheKey);
+    if (cachedAsset) {
+      sendMediaBuffer(cachedAsset.contentType, cachedAsset.buffer, 'HIT');
       return;
     }
 
-    const contentLength = Number(upstream.headers.get('content-length') || '0');
-    if (contentLength > MAX_MEDIA_PROXY_BYTES) {
-      res.status(413).json({ success: false, error: 'Media asset exceeds download proxy limit.' });
+    // Coalesce identical simultaneous downloads so 50 concurrent hits trigger ONLY 1 upstream fetch
+    const fetched = await mediaProxyCoalescer.run(cacheKey, () =>
+      mediaProxyLimiter.run(async () => {
+        const upstream = await fetchWithTimeoutAndRetry(
+          cacheKey,
+          { method: 'GET', redirect: 'follow' },
+          { timeoutMs: 12000, maxRetries: 1, baseDelayMs: 250, label: 'media-proxy' }
+        );
+
+        // Re-validate final URL after any CDN redirect to prevent open-redirect bypass
+        if (upstream.url && !isAllowedMediaProxyUrl(upstream.url)) {
+          return { ok: false as const, status: 403, error: 'Redirected to disallowed media host.' };
+        }
+
+        if (!upstream.ok) {
+          return {
+            ok: false as const,
+            status: upstream.status,
+            error: `Upstream media fetch failed (${upstream.status})`,
+          };
+        }
+
+        const contentType = String(upstream.headers.get('content-type') || 'application/octet-stream');
+        if (
+          !contentType.startsWith('image/') &&
+          !contentType.startsWith('video/') &&
+          !contentType.startsWith('audio/') &&
+          !contentType.includes('octet-stream')
+        ) {
+          return { ok: false as const, status: 415, error: 'Unsupported media content-type.' };
+        }
+
+        const contentLength = Number(upstream.headers.get('content-length') || '0');
+        if (contentLength > MAX_MEDIA_PROXY_BYTES) {
+          return { ok: false as const, status: 413, error: 'Media asset exceeds download proxy limit.' };
+        }
+
+        const arrayBuf = await upstream.arrayBuffer();
+        if (arrayBuf.byteLength === 0 || arrayBuf.byteLength > MAX_MEDIA_PROXY_BYTES) {
+          return {
+            ok: false as const,
+            status: arrayBuf.byteLength === 0 ? 502 : 413,
+            error: arrayBuf.byteLength === 0 ? 'Empty media payload.' : 'Media asset exceeds download proxy limit.',
+          };
+        }
+
+        const buffer = Buffer.from(arrayBuf);
+        if (buffer.byteLength <= MAX_CACHEABLE_MEDIA_BYTES) {
+          mediaProxyByteCache.set(cacheKey, { contentType, buffer }, 5 * 60 * 1000, buffer.byteLength);
+        }
+
+        return { ok: true as const, contentType, buffer };
+      })
+    );
+
+    if (!fetched.ok) {
+      res.status(fetched.status).json({ success: false, error: fetched.error });
       return;
     }
 
-    const arrayBuf = await upstream.arrayBuffer();
-    if (arrayBuf.byteLength === 0 || arrayBuf.byteLength > MAX_MEDIA_PROXY_BYTES) {
-      res.status(arrayBuf.byteLength === 0 ? 502 : 413).json({
-        success: false,
-        error: arrayBuf.byteLength === 0 ? 'Empty media payload.' : 'Media asset exceeds download proxy limit.',
-      });
-      return;
-    }
-
-    res.setHeader('Content-Type', contentType);
-    res.setHeader('Content-Length', String(arrayBuf.byteLength));
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
-    res.setHeader('Cache-Control', 'public, max-age=86400');
-
-    const wantsDownload = String(req.query?.download || '') === '1';
-    if (wantsDownload) {
-      const rawFilename = String(req.query?.filename || 'sillowmill-asset').trim();
-      const safeFilename = rawFilename
-        .replace(/[^a-zA-Z0-9._-]+/g, '-')
-        .replace(/^-+|-+$/g, '')
-        .slice(0, 120) || 'sillowmill-asset';
-      res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}"`);
-    }
-
-    res.status(200).send(Buffer.from(arrayBuf));
+    sendMediaBuffer(fetched.contentType, fetched.buffer, 'MISS');
   } catch (err: any) {
-    const isAbort = err?.name === 'AbortError';
+    if (err instanceof QueueSaturatedError) {
+      res.setHeader('Retry-After', String(err.retryAfterSeconds));
+      res.status(503).json({
+        success: false,
+        code: err.code,
+        error: 'Media download proxy is briefly at capacity. Please retry in a moment.',
+        retryAfterSeconds: err.retryAfterSeconds,
+      });
+      return;
+    }
+    const isAbort = err?.name === 'AbortError' || err instanceof OperationTimeoutError;
     res.status(isAbort ? 504 : 502).json({
       success: false,
       error: isAbort ? 'Media download proxy timed out.' : err?.message || 'Media proxy failed.',
@@ -2496,7 +2731,11 @@ async function resolveQrGateVerification(req: Request): Promise<{
   // 5. Authoritative serverless-safe check against Centrale Master Sheet `01_Wereldregistraties`
   if (!existingPlanet && email) {
     try {
-      const sheetWorld = await findWorldRegistrationByEmailInMasterSheet(email);
+      const sheetWorld = await withTimeout(
+        findWorldRegistrationByEmailInMasterSheet(email),
+        5000,
+        'qr-verify-sheet'
+      );
       if (sheetWorld) {
         planetClaimed = true;
         existingPlanet = {
@@ -2539,7 +2778,16 @@ async function resolveQrGateVerification(req: Request): Promise<{
 
 apiRouter.all(['/qr-synthesis-gate/verify', '/qr-synthesis-gate/status'], async (req: Request, res: Response): Promise<void> => {
   try {
-    const status = await resolveQrGateVerification(req);
+    const rawUserId = String(req.body?.user_id || req.body?.userId || req.query.user_id || req.query.userId || '').trim();
+    const rawEmail = String(req.body?.email || req.query.email || '').trim().toLowerCase();
+    const hasBearer = Boolean(req.headers.authorization);
+    const coalesceKey = !hasBearer && (rawUserId || rawEmail)
+      ? `qr-verify:${rawUserId}:${rawEmail}`
+      : '';
+
+    const status = coalesceKey
+      ? await dossierReadCoalescer.run(coalesceKey, () => resolveQrGateVerification(req))
+      : await resolveQrGateVerification(req);
     res.status(200).json({ success: true, ...status });
   } catch (err: any) {
     console.error('[API QR Gate Verify] Error:', err);
@@ -2561,41 +2809,6 @@ apiRouter.all(['/qr-synthesis-gate/verify', '/qr-synthesis-gate/status'], async 
 
 apiRouter.post('/qr-synthesis-gate/claim', async (req: Request, res: Response): Promise<void> => {
   try {
-    const status = await resolveQrGateVerification(req);
-    const isAdminPreview = Boolean(req.body?.adminPreview && status.is_admin);
-    const hasEntitlement = Boolean(status.has_verified_comic_purchase || status.early_access_granted);
-    const isEarlyAccessClaim = Boolean(status.early_access_granted && !status.has_verified_comic_purchase);
-
-    if (!status.authenticated) {
-      res.status(401).json({
-        success: false,
-        error: 'Authentication required to bind your planet.',
-      });
-      return;
-    }
-
-    if (!isAdminPreview) {
-      if (!hasEntitlement) {
-        res.status(403).json({
-          success: false,
-          code: 'COMIC_PURCHASE_REQUIRED',
-          error:
-            'This gate is exclusively unlocked for verified owners of the physical Bingäa comic book.',
-        });
-        return;
-      }
-
-      if (status.planet_claimed) {
-        res.status(409).json({
-          success: false,
-          code: 'PLANET_ALREADY_CLAIMED',
-          error: ONE_WORLD_PER_ACCOUNT_MESSAGE,
-          existing_planet: status.existing_planet,
-        });
-        return;
-      }
-    }
-
     const submission = req.body?.submission;
     if (!submission || !submission.planetName) {
       res.status(400).json({
@@ -2616,48 +2829,118 @@ apiRouter.post('/qr-synthesis-gate/claim', async (req: Request, res: Response): 
       return;
     }
 
-    const saveRes = saveSubmissionRecord({
-      ...submission,
-      adminPreview: isAdminPreview,
-      userId: status.user_id || submission.userId,
-      authorEmail: status.email || submission.authorEmail,
-      isVerifiedQueued: true,
-      comicOrderId: status.comic_order_id || undefined,
-      claimSource: isEarlyAccessClaim ? 'qr_open_early_access' : 'verified_comic_purchase',
+    const hintEmail = String(req.body?.email || submission.authorEmail || submission.humanAnswers?.email || '').trim().toLowerCase();
+    const hintUserId = String(req.body?.user_id || req.body?.userId || submission.userId || '').trim();
+    const accountLockKey = `sub:${hintEmail || hintUserId || String(submission.id || 'anon')}`;
+
+    const claimOutcome = await accountWriteMutex.run(accountLockKey, async () => {
+      const status = await resolveQrGateVerification(req);
+      const isAdminPreview = Boolean(req.body?.adminPreview && status.is_admin);
+      const hasEntitlement = Boolean(status.has_verified_comic_purchase || status.early_access_granted);
+      const isEarlyAccessClaim = Boolean(status.early_access_granted && !status.has_verified_comic_purchase);
+
+      if (!status.authenticated) {
+        return {
+          httpStatus: 401 as const,
+          body: {
+            success: false,
+            error: 'Authentication required to bind your planet.',
+          },
+        };
+      }
+
+      if (!isAdminPreview) {
+        if (!hasEntitlement) {
+          return {
+            httpStatus: 403 as const,
+            body: {
+              success: false,
+              code: 'COMIC_PURCHASE_REQUIRED',
+              error:
+                'This gate is exclusively unlocked for verified owners of the physical Bingäa comic book.',
+            },
+          };
+        }
+
+        if (status.planet_claimed) {
+          return {
+            httpStatus: 409 as const,
+            body: {
+              success: false,
+              code: 'PLANET_ALREADY_CLAIMED',
+              error: ONE_WORLD_PER_ACCOUNT_MESSAGE,
+              existing_planet: status.existing_planet,
+            },
+          };
+        }
+      }
+
+      const saveRes = saveSubmissionRecord({
+        ...submission,
+        adminPreview: isAdminPreview,
+        userId: status.user_id || submission.userId,
+        authorEmail: status.email || submission.authorEmail,
+        isVerifiedQueued: true,
+        comicOrderId: status.comic_order_id || undefined,
+        claimSource: isEarlyAccessClaim ? 'qr_open_early_access' : 'verified_comic_purchase',
+      });
+
+      if (saveRes.conflict && !isAdminPreview) {
+        return {
+          httpStatus: 409 as const,
+          body: {
+            success: false,
+            code: 'PLANET_ALREADY_CLAIMED',
+            error: ONE_WORLD_PER_ACCOUNT_MESSAGE,
+            existing_planet: saveRes.existing,
+          },
+        };
+      }
+
+      if (!isAdminPreview && status.email) {
+        markUserPlanetClaimed(status.email, submission.planetName, status.has_verified_comic_purchase);
+        if (isSupabaseConfigured) {
+          try {
+            await withTimeout(
+              Promise.resolve(
+                supabase
+                  .from('profiles')
+                  .update({
+                    planet_claimed: true,
+                    claimed_sector: submission.planetName,
+                    has_submitted_contest: true,
+                    contest_submission_id: submission.id,
+                    updated_at: new Date().toISOString(),
+                  })
+                  .ilike('email', status.email)
+              ),
+              4500,
+              'supabase-profile-claim'
+            );
+          } catch {
+            // Safe if optional columns are not yet present or transient timeout
+          }
+        }
+      }
+
+      return {
+        httpStatus: 200 as const,
+        status,
+        isAdminPreview,
+        isEarlyAccessClaim,
+        saveRes,
+      };
     });
 
-    if (saveRes.conflict && !isAdminPreview) {
-      res.status(409).json({
-        success: false,
-        code: 'PLANET_ALREADY_CLAIMED',
-        error: ONE_WORLD_PER_ACCOUNT_MESSAGE,
-        existing_planet: saveRes.existing,
-      });
+    if (claimOutcome.httpStatus !== 200) {
+      res.status(claimOutcome.httpStatus).json(claimOutcome.body);
       return;
     }
 
-    if (!isAdminPreview && status.email) {
-      markUserPlanetClaimed(status.email, submission.planetName, status.has_verified_comic_purchase);
-      if (isSupabaseConfigured) {
-        try {
-          await supabase
-            .from('profiles')
-            .update({
-              planet_claimed: true,
-              claimed_sector: submission.planetName,
-              has_submitted_contest: true,
-              contest_submission_id: submission.id,
-              updated_at: new Date().toISOString(),
-            })
-            .ilike('email', status.email);
-        } catch {
-          // Safe if optional columns are not yet present
-        }
-      }
-    }
+    const { status, isAdminPreview, isEarlyAccessClaim, saveRes } = claimOutcome;
 
-    // Await Centrale Master Sheet sync so Vercel serverless completes the write reliably
-    // Always pass all 5 Q&A answers (from top-level q1..q5, body.answers, or submission.humanAnswers)
+    // Await Centrale Master Sheet sync within bounded timeout so Vercel serverless completes reliably
+    // without stalling or returning 504 under Sheets API latency spikes.
     const ha = submission.humanAnswers || req.body?.answers || req.body?.humanAnswers || {};
     const q1 = String(req.body?.q1 || submission.q1 || ha.q1 || ha.naturalEnvironment || '').trim();
     const q2 = String(req.body?.q2 || submission.q2 || ha.q2 || ha.creativeExpression || '').trim();
@@ -2669,40 +2952,56 @@ apiRouter.post('/qr-synthesis-gate/claim', async (req: Request, res: Response): 
 
     const recipientEmail = (status.email || submission.authorEmail || '').trim().toLowerCase();
     const segmentType = computeSegmentType(new Date());
-    const sheetSync: any = await upsertWorldRegistrationToMasterSheet({
-      ...submission,
-      email: recipientEmail,
-      worldName: submission.planetName,
-      q1,
-      q2,
-      q3,
-      q4,
-      q5,
-      humanAnswers: { ...ha, naturalEnvironment: q1 || ha.naturalEnvironment, creativeExpression: q2 || ha.creativeExpression, colorPalette: q3 || ha.colorPalette, admiredCreature: q4 || ha.admiredCreature, futurePromise: q5 || ha.futurePromise },
-      segmentType,
-      claimSource: isEarlyAccessClaim ? 'qr_open_early_access' : 'verified_comic_purchase',
-      comicOrderId: status.comic_order_id || undefined,
-      gate: isAdminPreview
-        ? 'Admin Self-Test Preview · QR Gate'
-        : isEarlyAccessClaim
-          ? `QR Synthesis Gate · ${segmentType}`
-          : 'QR Synthesis Gate · Verified Physical Comic',
-    }).catch((sheetErr) => {
-      console.warn('[API QR Gate Claim] Master Sheet sync notice:', sheetErr);
-      return { success: false, error: sheetErr?.message };
+    const sheetSync: any = await withTimeout(
+      upsertWorldRegistrationToMasterSheet({
+        ...submission,
+        email: recipientEmail,
+        worldName: submission.planetName,
+        q1,
+        q2,
+        q3,
+        q4,
+        q5,
+        humanAnswers: {
+          ...ha,
+          naturalEnvironment: q1 || ha.naturalEnvironment,
+          creativeExpression: q2 || ha.creativeExpression,
+          colorPalette: q3 || ha.colorPalette,
+          admiredCreature: q4 || ha.admiredCreature,
+          futurePromise: q5 || ha.futurePromise,
+        },
+        segmentType,
+        claimSource: isEarlyAccessClaim ? 'qr_open_early_access' : 'verified_comic_purchase',
+        comicOrderId: status.comic_order_id || undefined,
+        gate: isAdminPreview
+          ? 'Admin Self-Test Preview · QR Gate'
+          : isEarlyAccessClaim
+            ? `QR Synthesis Gate · ${segmentType}`
+            : 'QR Synthesis Gate · Verified Physical Comic',
+      }),
+      EXTERNAL_SYNC_TIMEOUT_MS,
+      'sheet-qr-claim-upsert'
+    ).catch((sheetErr) => {
+      console.warn('[API QR Gate Claim] Master Sheet sync notice:', sheetErr?.message || sheetErr);
+      return { success: false, degraded: true, error: sheetErr?.message || 'Sheet sync timeout' };
     });
 
-    // Send immediate calm Resend confirmation email upon world registration
+    // Send immediate calm Resend confirmation email upon world registration (bounded timeout)
     let confirmationEmailDispatch: any = { sent: false, skipped: true };
     if (!isAdminPreview && recipientEmail) {
-      confirmationEmailDispatch = await sendWorldRegistrationConfirmationEmail({
-        email: recipientEmail,
-        authorName: submission.authorName || recipientEmail.split('@')[0],
-        planetName: submission.planetName,
-        biome: sheetSync?.biome || submission.biome || '🍄 Bioluminescent Crystal Forest',
-        registrationId: sheetSync?.registrationId || submission.id,
-      }).catch((mailErr: any) => ({
+      confirmationEmailDispatch = await withTimeout(
+        sendWorldRegistrationConfirmationEmail({
+          email: recipientEmail,
+          authorName: submission.authorName || recipientEmail.split('@')[0],
+          planetName: submission.planetName,
+          biome: sheetSync?.biome || submission.biome || '🍄 Bioluminescent Crystal Forest',
+          registrationId: sheetSync?.registrationId || submission.id,
+        }),
+        EXTERNAL_SYNC_TIMEOUT_MS,
+        'resend-world-confirmation'
+      ).catch((mailErr: any) => ({
         sent: false,
+        degraded: true,
         error: mailErr?.message || 'Confirmation email failed',
       }));
     }
@@ -2805,20 +3104,26 @@ apiRouter.post('/project-brief', async (req: Request, res: Response): Promise<vo
       </div>
     `;
 
-    const resendRes = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${resendApiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        from: process.env.STUDIO_FROM_EMAIL || process.env.AUTH_FROM_EMAIL || process.env.RESEND_FROM_EMAIL || 'Sillow Mill Studio <studio@sillowmill.com>',
-        to: [studioInbox],
-        reply_to: email,
-        subject,
-        html,
-      }),
-    });
+    const resendRes = await resendApiLimiter.run(() =>
+      fetchWithTimeoutAndRetry(
+        'https://api.resend.com/emails',
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${resendApiKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            from: process.env.STUDIO_FROM_EMAIL || process.env.AUTH_FROM_EMAIL || process.env.RESEND_FROM_EMAIL || 'Sillow Mill Studio <studio@sillowmill.com>',
+            to: [studioInbox],
+            reply_to: email,
+            subject,
+            html,
+          }),
+        },
+        { timeoutMs: 7000, maxRetries: 2, label: 'resend-project-brief' }
+      )
+    );
 
     if (!resendRes.ok) {
       const errText = await resendRes.text().catch(() => '');
@@ -2852,10 +3157,51 @@ apiRouter.post('/project-brief', async (req: Request, res: Response): Promise<vo
 apiApp.use('/api', apiRouter);
 apiApp.use('/', apiRouter);
 
-// ─── Global error handler (always JSON, never plain text) ─────────────────────
+// ─── Global error handler (always JSON, clean status mapping under burst load) ─
 apiApp.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
   console.error('[API] Unhandled error:', err?.message || err);
-  if (!res.headersSent) {
-    res.status(500).json({ error: err?.message || 'Internal server error.' });
+  if (res.headersSent) return;
+
+  if (err instanceof QueueSaturatedError) {
+    res.setHeader('Retry-After', String(err.retryAfterSeconds));
+    res.status(503).json({
+      success: false,
+      code: err.code,
+      error: err.message,
+      retryAfterSeconds: err.retryAfterSeconds,
+    });
+    return;
   }
+
+  if (err instanceof OperationTimeoutError) {
+    res.status(504).json({
+      success: false,
+      code: err.code,
+      error: err.message,
+    });
+    return;
+  }
+
+  if (err?.type === 'entity.too.large' || err?.status === 413) {
+    res.status(413).json({
+      success: false,
+      code: 'PAYLOAD_TOO_LARGE',
+      error: 'Request payload exceeds the 2MB maximum size limit.',
+    });
+    return;
+  }
+
+  if (err?.type === 'entity.parse.failed' || (err instanceof SyntaxError && (err as any)?.status === 400)) {
+    res.status(400).json({
+      success: false,
+      code: 'INVALID_JSON',
+      error: 'Malformed JSON request body.',
+    });
+    return;
+  }
+
+  res.status(500).json({
+    success: false,
+    error: err?.message || 'Internal server error.',
+  });
 });

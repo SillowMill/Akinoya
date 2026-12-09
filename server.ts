@@ -44,8 +44,10 @@ app.get('*', (_req, res) => {
   res.sendFile(path.resolve(distPath, 'index.html'));
 });
 
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   console.log(`[API Server] Running at http://localhost:${PORT}`);
 });
+server.keepAliveTimeout = 65000;
+server.headersTimeout = 66000;
 
 export { app };

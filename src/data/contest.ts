@@ -1467,73 +1467,106 @@ export const getStoredPlanetSubmissions = (): PlanetSubmission[] => {
   return INITIAL_SUBMISSIONS;
 };
 
+// ─── Client-Side Request Coalescing & Short TTL Cache ─────────────────────────
+// Prevents multiple simultaneously mounting views (Galaxy Navigator, Community Hub,
+// My Assets) from issuing redundant identical API calls during rapid navigation.
+const CLIENT_READ_CACHE_TTL_MS = 4000;
+const _inFlightSubmissionsFetch = new Map<string, Promise<PlanetSubmission[]>>();
+let _cachedSubmissionsFetch: { key: string; data: PlanetSubmission[]; expiresAt: number } | null = null;
+const _inFlightMineFetch = new Map<string, Promise<PlanetSubmission | null>>();
+const _cachedMineFetch = new Map<string, { data: PlanetSubmission | null; expiresAt: number }>();
+
+export const invalidateContestFetchCache = (): void => {
+  _cachedSubmissionsFetch = null;
+  _cachedMineFetch.clear();
+};
+
 /**
- * Asynchronously fetches live submissions and synchronizes persisted votes from server
+ * Asynchronously fetches live submissions and synchronizes persisted votes from server.
+ * Deduplicates simultaneous in-flight fetches and runs votes + submissions endpoints in parallel.
  */
-export const fetchPlanetSubmissions = async (voterId?: string, voterEmail?: string): Promise<PlanetSubmission[]> => {
-  let serverCounts: Record<string, number> = {};
-  let userVotedIds: string[] = [];
-
+export const fetchPlanetSubmissions = async (
+  voterId?: string,
+  voterEmail?: string,
+  options?: { forceRefresh?: boolean }
+): Promise<PlanetSubmission[]> => {
   const effectiveVoterId = voterId || getPersistentVoterId();
+  const cacheKey = `${effectiveVoterId}|${(voterEmail || '').trim().toLowerCase()}`;
 
-  // 1. Fetch live persisted votes from server votes API
-  try {
+  if (
+    !options?.forceRefresh &&
+    _cachedSubmissionsFetch &&
+    _cachedSubmissionsFetch.key === cacheKey &&
+    Date.now() < _cachedSubmissionsFetch.expiresAt
+  ) {
+    return _cachedSubmissionsFetch.data;
+  }
+
+  const inFlight = _inFlightSubmissionsFetch.get(cacheKey);
+  if (!options?.forceRefresh && inFlight) {
+    return inFlight;
+  }
+
+  const runFetch = async (): Promise<PlanetSubmission[]> => {
+    let serverCounts: Record<string, number> = {};
+    let userVotedIds: string[] = [];
+    let serverSubmissions: PlanetSubmission[] = [];
+
+    // 1. Fetch live persisted votes & server submissions IN PARALLEL for lower latency
     const persistentVoterId = getPersistentVoterId();
     const query = new URLSearchParams();
     if (effectiveVoterId) query.set('voterId', effectiveVoterId);
     if (persistentVoterId && persistentVoterId !== effectiveVoterId) query.set('persistentVoterId', persistentVoterId);
     if (voterEmail) query.set('voterEmail', voterEmail);
-    const voteRes = await fetch(`/api/dossier/votes?${query.toString()}`);
-    if (voteRes.ok) {
-      const voteData = await voteRes.json();
-      if (voteData?.success && voteData.votesCountByDossier) {
-        serverCounts = voteData.votesCountByDossier;
-        userVotedIds = voteData.userVotedIds || [];
-      }
-    }
-  } catch (voteErr) {
-    console.warn('[Contest] Server vote sync notice:', voteErr);
-  }
 
-  // Synchronize local votes map strictly with confirmed server voted IDs
-  if (typeof window !== 'undefined') {
-    try {
-      const raw = localStorage.getItem(LOCAL_CONTEST_VOTES_KEY);
-      const map = raw ? JSON.parse(raw) : {};
-      if (Object.keys(serverCounts).length > 0) {
-        for (const knownSubId of Object.keys(serverCounts)) {
-          if (!userVotedIds.includes(knownSubId)) {
-            for (const k of Object.keys(map)) {
-              if (k.startsWith(`vote_${knownSubId}`)) {
-                delete map[k];
+    const [voteOutcome, subOutcome] = await Promise.all([
+      fetch(`/api/dossier/votes?${query.toString()}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .catch((voteErr) => {
+          console.warn('[Contest] Server vote sync notice:', voteErr);
+          return null;
+        }),
+      fetch('/api/dossier/submissions')
+        .then((r) => (r.ok ? r.json() : null))
+        .catch((subErr) => {
+          console.warn('[Contest] Server submissions fetch notice:', subErr);
+          return null;
+        }),
+    ]);
+
+    if (voteOutcome?.success && voteOutcome.votesCountByDossier) {
+      serverCounts = voteOutcome.votesCountByDossier;
+      userVotedIds = voteOutcome.userVotedIds || [];
+    }
+    if (subOutcome?.success && Array.isArray(subOutcome.submissions)) {
+      serverSubmissions = subOutcome.submissions;
+    }
+
+    // Synchronize local votes map strictly with confirmed server voted IDs
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = localStorage.getItem(LOCAL_CONTEST_VOTES_KEY);
+        const map = raw ? JSON.parse(raw) : {};
+        if (Object.keys(serverCounts).length > 0) {
+          for (const knownSubId of Object.keys(serverCounts)) {
+            if (!userVotedIds.includes(knownSubId)) {
+              for (const k of Object.keys(map)) {
+                if (k.startsWith(`vote_${knownSubId}`)) {
+                  delete map[k];
+                }
               }
             }
           }
         }
-      }
-      for (const id of userVotedIds) {
-        map[`vote_${id}_${effectiveVoterId}`] = true;
-        map[`vote_${id}`] = true;
-      }
-      localStorage.setItem(LOCAL_CONTEST_VOTES_KEY, JSON.stringify(map));
-    } catch {}
-  }
-
-  // 1.5 Fetch live server submissions from data/submissions_store.json
-  let serverSubmissions: PlanetSubmission[] = [];
-  try {
-    const subRes = await fetch('/api/dossier/submissions');
-    if (subRes.ok) {
-      const subData = await subRes.json();
-      if (subData?.success && Array.isArray(subData.submissions)) {
-        serverSubmissions = subData.submissions;
-      }
+        for (const id of userVotedIds) {
+          map[`vote_${id}_${effectiveVoterId}`] = true;
+          map[`vote_${id}`] = true;
+        }
+        localStorage.setItem(LOCAL_CONTEST_VOTES_KEY, JSON.stringify(map));
+      } catch {}
     }
-  } catch (subErr) {
-    console.warn('[Contest] Server submissions fetch notice:', subErr);
-  }
 
-  // 2. Fetch from Supabase if configured
+    // 2. Fetch from Supabase if configured
   if (isSupabaseConfigured) {
     try {
       const { data, error } = await supabase
@@ -1790,6 +1823,25 @@ export const fetchPlanetSubmissions = async (voterId?: string, voterEmail?: stri
     } catch {}
   }
   return sorted;
+  };
+
+  const promise = runFetch()
+    .then((result) => {
+      _cachedSubmissionsFetch = {
+        key: cacheKey,
+        data: result,
+        expiresAt: Date.now() + CLIENT_READ_CACHE_TTL_MS,
+      };
+      return result;
+    })
+    .finally(() => {
+      if (_inFlightSubmissionsFetch.get(cacheKey) === promise) {
+        _inFlightSubmissionsFetch.delete(cacheKey);
+      }
+    });
+
+  _inFlightSubmissionsFetch.set(cacheKey, promise);
+  return promise;
 };
 
 // Check if a specific user already has a golden ticket submission
@@ -1898,6 +1950,17 @@ export const fetchUserContestSubmission = async (
   email?: string,
   nameOrUsername?: string
 ): Promise<PlanetSubmission | null> => {
+  const mineKey = `${String(userId || '').trim()}|${String(email || '').trim().toLowerCase()}|${String(nameOrUsername || '').trim().toLowerCase()}`;
+  const cachedMine = _cachedMineFetch.get(mineKey);
+  if (cachedMine && Date.now() < cachedMine.expiresAt) {
+    return cachedMine.data;
+  }
+  const existingInFlight = _inFlightMineFetch.get(mineKey);
+  if (existingInFlight) {
+    return existingInFlight;
+  }
+
+  const runMineFetch = async (): Promise<PlanetSubmission | null> => {
   const localMatch = getUserContestSubmission(userId, email, nameOrUsername);
 
   // Authoritative cross-device server lookup (/api/dossier/mine) so newly registered or
@@ -2109,9 +2172,25 @@ export const fetchUserContestSubmission = async (
   }
 
   return null;
+  };
+
+  const minePromise = runMineFetch()
+    .then((res) => {
+      _cachedMineFetch.set(mineKey, { data: res, expiresAt: Date.now() + CLIENT_READ_CACHE_TTL_MS });
+      return res;
+    })
+    .finally(() => {
+      if (_inFlightMineFetch.get(mineKey) === minePromise) {
+        _inFlightMineFetch.delete(mineKey);
+      }
+    });
+
+  _inFlightMineFetch.set(mineKey, minePromise);
+  return minePromise;
 };
 
 export const clearUserContestSubmission = (userId?: string, email?: string): void => {
+  invalidateContestFetchCache();
   if (typeof window === 'undefined') return;
   try {
     const list = getStoredPlanetSubmissions();
@@ -2350,6 +2429,7 @@ export const savePlanetSubmission = async (
   submission: PlanetSubmission,
   options?: { skipServerSave?: boolean }
 ): Promise<{ success: boolean; submission: PlanetSubmission; error?: string }> => {
+  invalidateContestFetchCache();
   try {
     const existing = getStoredPlanetSubmissions();
     const existingRecord = existing.find((s) => s.id === submission.id) || null;
@@ -2591,6 +2671,7 @@ export const togglePlanetSubmissionVote = async (
   userEmail?: string,
   userUsername?: string
 ): Promise<{ success: boolean; newVotesCount: number; hasVoted: boolean; error?: string }> => {
+  invalidateContestFetchCache();
   const submissions = getStoredPlanetSubmissions();
   const targetSub = submissions.find((s) => s.id === submissionId);
 

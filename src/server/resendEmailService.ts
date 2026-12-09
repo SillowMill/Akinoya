@@ -6,6 +6,8 @@
  * 3. Post-generation "Your World is Ready" notification emails (01_Wereldregistraties)
  */
 
+import { resendApiLimiter, fetchWithTimeoutAndRetry } from './resilience';
+
 function escapeHtml(input: string): string {
   return String(input || '')
     .replace(/&/g, '&amp;')
@@ -92,20 +94,31 @@ async function dispatchViaResendApi(payload: {
   }
 
   try {
-    const res = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        from,
-        to: [recipient],
-        ...(payload.replyTo ? { reply_to: payload.replyTo } : {}),
-        subject: payload.subject,
-        html: payload.html,
-      }),
-    });
+    const res = await resendApiLimiter.run(() =>
+      fetchWithTimeoutAndRetry(
+        'https://api.resend.com/emails',
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            from,
+            to: [recipient],
+            ...(payload.replyTo ? { reply_to: payload.replyTo } : {}),
+            subject: payload.subject,
+            html: payload.html,
+          }),
+        },
+        {
+          timeoutMs: 7000,
+          maxRetries: 2,
+          baseDelayMs: 350,
+          label: 'resend-email',
+        }
+      )
+    );
 
     if (!res.ok) {
       const errText = await res.text().catch(() => '');

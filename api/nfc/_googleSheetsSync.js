@@ -56,6 +56,209 @@ function isAdminResetStatus(statusStr) {
 
 let _cachedAccessToken = null;
 let _tokenExpiresAt = 0;
+let _inFlightTokenPromise = null;
+
+// ─── High-Volume Resilience: Concurrency Limiter, Tab Write Locks & Read Cache ─
+const MAX_SHEETS_CONCURRENT = 4;
+const MAX_SHEETS_QUEUE = 80;
+const SHEETS_ACQUIRE_TIMEOUT_MS = 10000;
+const SHEETS_HTTP_TIMEOUT_MS = 8000;
+const SHEETS_READ_CACHE_TTL_MS = 8000;
+
+let _sheetsActive = 0;
+let _sheetsTotalRequests = 0;
+let _sheetsTotalRetries = 0;
+let _sheetsTotalRejected = 0;
+let _sheetsCacheHits = 0;
+let _sheetsCoalescedReads = 0;
+const _sheetsWaitQueue = [];
+const _tabWriteChains = new Map();
+const _sheetReadCache = new Map(); // key -> { value, expiresAt }
+const _sheetReadInFlight = new Map(); // key -> Promise
+const _writeIdempotencyInFlight = new Map(); // key -> Promise
+
+function _sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function _isRetryableSheetsStatus(status, errText = '') {
+  if (status === 408 || status === 429 || status === 500 || status === 502 || status === 503 || status === 504) {
+    return true;
+  }
+  const lower = String(errText || '').toLowerCase();
+  return (
+    lower.includes('quota') ||
+    lower.includes('rate_limit') ||
+    lower.includes('rate limit') ||
+    lower.includes('resource_exhausted') ||
+    lower.includes('backend error') ||
+    lower.includes('internal error')
+  );
+}
+
+function _acquireSheetsSlot() {
+  if (_sheetsActive < MAX_SHEETS_CONCURRENT) {
+    _sheetsActive++;
+    return Promise.resolve();
+  }
+  if (_sheetsWaitQueue.length >= MAX_SHEETS_QUEUE) {
+    _sheetsTotalRejected++;
+    return Promise.reject(new Error('SHEETS_QUEUE_SATURATED'));
+  }
+  return new Promise((resolve, reject) => {
+    const entry = {
+      resolve,
+      reject,
+      timer: setTimeout(() => {
+        const idx = _sheetsWaitQueue.indexOf(entry);
+        if (idx >= 0) _sheetsWaitQueue.splice(idx, 1);
+        _sheetsTotalRejected++;
+        reject(new Error('SHEETS_QUEUE_TIMEOUT'));
+      }, SHEETS_ACQUIRE_TIMEOUT_MS),
+    };
+    _sheetsWaitQueue.push(entry);
+  });
+}
+
+function _releaseSheetsSlot() {
+  _sheetsActive = Math.max(0, _sheetsActive - 1);
+  const next = _sheetsWaitQueue.shift();
+  if (next) {
+    clearTimeout(next.timer);
+    _sheetsActive++;
+    next.resolve();
+  }
+}
+
+async function _runWithSheetsLimiter(fn) {
+  await _acquireSheetsSlot();
+  _sheetsTotalRequests++;
+  try {
+    return await fn();
+  } finally {
+    _releaseSheetsSlot();
+  }
+}
+
+/**
+ * Serializes read-modify-write operations on a specific Master Sheet tab so
+ * concurrent registrations/orders NEVER overwrite the same row or append duplicates.
+ */
+async function withTabWriteLock(tabName, fn) {
+  const key = String(tabName || 'default');
+  const prev = _tabWriteChains.get(key) || Promise.resolve();
+  let releaseNext;
+  const gate = new Promise((resolve) => {
+    releaseNext = resolve;
+  });
+  const tail = prev.catch(() => undefined).then(() => gate);
+  _tabWriteChains.set(key, tail);
+
+  await prev.catch(() => undefined);
+  try {
+    return await fn();
+  } finally {
+    releaseNext();
+    if (_tabWriteChains.get(key) === tail) {
+      _tabWriteChains.delete(key);
+    }
+  }
+}
+
+/**
+ * Coalesces identical concurrent writes (e.g., rapid double-click or webhook retry)
+ * onto the same promise so we never write duplicate rows or burn double quota.
+ */
+async function withWriteIdempotency(key, fn) {
+  if (!key) return fn();
+  const existing = _writeIdempotencyInFlight.get(key);
+  if (existing) {
+    return existing;
+  }
+  const promise = (async () => {
+    try {
+      return await fn();
+    } finally {
+      if (_writeIdempotencyInFlight.get(key) === promise) {
+        _writeIdempotencyInFlight.delete(key);
+      }
+    }
+  })();
+  _writeIdempotencyInFlight.set(key, promise);
+  return promise;
+}
+
+function invalidateSheetReadCacheForTab(tabName) {
+  if (!tabName) {
+    _sheetReadCache.clear();
+    return;
+  }
+  const prefix = `${tabName}!`;
+  for (const key of Array.from(_sheetReadCache.keys())) {
+    if (key.includes(prefix)) {
+      _sheetReadCache.delete(key);
+    }
+  }
+}
+
+async function _fetchGoogleWithRetry(url, init = {}, label = 'sheets') {
+  const maxRetries = 2;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), SHEETS_HTTP_TIMEOUT_MS);
+    try {
+      const res = await fetch(url, { ...init, signal: controller.signal });
+      if (res.ok || attempt === maxRetries) {
+        return res;
+      }
+      const errText = await res.text().catch(() => '');
+      if (res.status === 401 && attempt === 0) {
+        // Token expired/revoked mid-flight — invalidate token cache once and retry cleanly
+        _cachedAccessToken = null;
+        _tokenExpiresAt = 0;
+        return new Response(errText, { status: 401, statusText: 'Unauthorized' });
+      }
+      if (!_isRetryableSheetsStatus(res.status, errText)) {
+        return new Response(errText, { status: res.status, statusText: res.statusText });
+      }
+      _sheetsTotalRetries++;
+      const delayMs = Math.min(2500, 350 * Math.pow(2, attempt) + Math.floor(Math.random() * 200));
+      console.warn(
+        `[MasterSheet:${label}] Transient HTTP ${res.status} (attempt ${attempt + 1}/${maxRetries + 1}); backing off ${delayMs}ms`
+      );
+      await _sleep(delayMs);
+    } catch (err) {
+      if (attempt === maxRetries) {
+        throw err;
+      }
+      _sheetsTotalRetries++;
+      const delayMs = Math.min(2500, 350 * Math.pow(2, attempt) + Math.floor(Math.random() * 200));
+      console.warn(
+        `[MasterSheet:${label}] Network/timeout (${err?.name || err?.message}) on attempt ${attempt + 1}/${maxRetries + 1}; retrying in ${delayMs}ms`
+      );
+      await _sleep(delayMs);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  throw new Error(`SHEETS_FETCH_EXHAUSTED:${label}`);
+}
+
+export function getMasterSheetResilienceStats() {
+  return {
+    activeRequests: _sheetsActive,
+    queuedRequests: _sheetsWaitQueue.length,
+    maxConcurrent: MAX_SHEETS_CONCURRENT,
+    activeTabLocks: _tabWriteChains.size,
+    readCacheEntries: _sheetReadCache.size,
+    inFlightReads: _sheetReadInFlight.size,
+    totalRequests: _sheetsTotalRequests,
+    totalRetries: _sheetsTotalRetries,
+    totalRejected: _sheetsTotalRejected,
+    cacheHits: _sheetsCacheHits,
+    coalescedReads: _sheetsCoalescedReads,
+  };
+}
 
 function sanitizePrivateKey(rawKey) {
   if (!rawKey) return '';
@@ -92,13 +295,17 @@ async function getServiceAccountAccessToken(clientEmail, privateKey) {
       grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
       assertion: jwt,
     });
-    const res = await fetch('https://oauth2.googleapis.com/token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: params,
-    });
+    const res = await _fetchGoogleWithRetry(
+      'https://oauth2.googleapis.com/token',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: params,
+      },
+      'sa-oauth'
+    );
     if (!res.ok) {
-      const errText = await res.text();
+      const errText = await res.text().catch(() => '');
       console.warn('[MasterSheet] Service account auth failed:', res.status, errText);
       return null;
     }
@@ -150,53 +357,71 @@ function getOAuthCredentials() {
 }
 
 export async function getAccessToken() {
+  if (process.env.DISABLE_GOOGLE_SHEETS_SYNC === 'true') {
+    return null;
+  }
   const now = Date.now();
   if (_cachedAccessToken && now < _tokenExpiresAt - 60000) {
     return _cachedAccessToken;
   }
 
-  const clientEmail = cleanEnvValue(process.env.GOOGLE_SHEETS_CLIENT_EMAIL);
-  const privateKey = process.env.GOOGLE_SHEETS_PRIVATE_KEY;
-  if (clientEmail && privateKey) {
-    const saAuth = await getServiceAccountAccessToken(clientEmail, privateKey);
-    if (saAuth?.accessToken) {
-      _cachedAccessToken = saAuth.accessToken;
-      _tokenExpiresAt = now + saAuth.expiresIn * 1000;
+  // Coalesce concurrent cold-start token refreshes so 50 requests trigger 1 OAuth call
+  if (_inFlightTokenPromise) {
+    return _inFlightTokenPromise;
+  }
+
+  _inFlightTokenPromise = (async () => {
+    try {
+      const clientEmail = cleanEnvValue(process.env.GOOGLE_SHEETS_CLIENT_EMAIL);
+      const privateKey = process.env.GOOGLE_SHEETS_PRIVATE_KEY;
+      if (clientEmail && privateKey) {
+        const saAuth = await getServiceAccountAccessToken(clientEmail, privateKey);
+        if (saAuth?.accessToken) {
+          _cachedAccessToken = saAuth.accessToken;
+          _tokenExpiresAt = Date.now() + saAuth.expiresIn * 1000;
+          return _cachedAccessToken;
+        }
+      }
+
+      const { clientId, clientSecret, refreshToken } = getOAuthCredentials();
+      if (!clientId || !clientSecret || !refreshToken) {
+        console.warn('[MasterSheet] Missing Google Sheets OAuth credentials.');
+        return null;
+      }
+
+      const params = new URLSearchParams({
+        client_id: clientId,
+        client_secret: clientSecret,
+        refresh_token: refreshToken,
+        grant_type: 'refresh_token',
+      });
+      const res = await _fetchGoogleWithRetry(
+        'https://oauth2.googleapis.com/token',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: params,
+        },
+        'oauth-refresh'
+      );
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        console.warn('[MasterSheet] OAuth token refresh failed:', res.status, errText);
+        return null;
+      }
+      const data = await res.json();
+      _cachedAccessToken = data.access_token;
+      _tokenExpiresAt = Date.now() + (data.expires_in || 3600) * 1000;
       return _cachedAccessToken;
-    }
-  }
-
-  const { clientId, clientSecret, refreshToken } = getOAuthCredentials();
-  if (!clientId || !clientSecret || !refreshToken) {
-    console.warn('[MasterSheet] Missing Google Sheets OAuth credentials.');
-    return null;
-  }
-
-  try {
-    const params = new URLSearchParams({
-      client_id: clientId,
-      client_secret: clientSecret,
-      refresh_token: refreshToken,
-      grant_type: 'refresh_token',
-    });
-    const res = await fetch('https://oauth2.googleapis.com/token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: params,
-    });
-    if (!res.ok) {
-      const errText = await res.text();
-      console.warn('[MasterSheet] OAuth token refresh failed:', res.status, errText);
+    } catch (err) {
+      console.warn('[MasterSheet] OAuth refresh exception:', err?.message || err);
       return null;
+    } finally {
+      _inFlightTokenPromise = null;
     }
-    const data = await res.json();
-    _cachedAccessToken = data.access_token;
-    _tokenExpiresAt = now + (data.expires_in || 3600) * 1000;
-    return _cachedAccessToken;
-  } catch (err) {
-    console.warn('[MasterSheet] OAuth refresh exception:', err);
-    return null;
-  }
+  })();
+
+  return _inFlightTokenPromise;
 }
 
 function getTargetSpreadsheetId() {
@@ -224,46 +449,109 @@ function safeCell(val, fallback = '') {
   return s || fallback;
 }
 
-async function sheetsGetValues(range, valueRenderOption = 'UNFORMATTED_VALUE') {
-  const token = await getAccessToken();
-  if (!token) return { ok: false, error: 'NO_ACCESS_TOKEN', values: [] };
+async function sheetsGetValues(range, valueRenderOption = 'UNFORMATTED_VALUE', options = {}) {
+  const bypassCache = Boolean(options?.bypassCache);
   const spreadsheetId = getTargetSpreadsheetId();
-  const url = `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(range)}?valueRenderOption=${valueRenderOption}`;
-  const res = await fetch(url, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!res.ok) {
-    const errText = await res.text();
-    console.warn(`[MasterSheet] GET ${range} failed:`, res.status, errText);
-    return { ok: false, status: res.status, error: errText, values: [] };
+  const cacheKey = `${spreadsheetId}:${range}:${valueRenderOption}`;
+
+  if (!bypassCache) {
+    const cached = _sheetReadCache.get(cacheKey);
+    if (cached && Date.now() < cached.expiresAt) {
+      _sheetsCacheHits++;
+      return cached.value;
+    }
+    const inFlight = _sheetReadInFlight.get(cacheKey);
+    if (inFlight) {
+      _sheetsCoalescedReads++;
+      return inFlight;
+    }
   }
-  const data = await res.json();
-  return { ok: true, values: Array.isArray(data.values) ? data.values : [] };
+
+  const execute = async () => {
+    try {
+      const token = await getAccessToken();
+      if (!token) return { ok: false, error: 'NO_ACCESS_TOKEN', values: [] };
+      const url = `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(range)}?valueRenderOption=${valueRenderOption}`;
+      const res = await _runWithSheetsLimiter(() =>
+        _fetchGoogleWithRetry(
+          url,
+          { headers: { Authorization: `Bearer ${token}` } },
+          `GET:${range.split('!')[0]}`
+        )
+      );
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        console.warn(`[MasterSheet] GET ${range} failed:`, res.status, errText.slice(0, 220));
+        return { ok: false, status: res.status, error: errText || `HTTP_${res.status}`, values: [] };
+      }
+      const data = await res.json();
+      const result = { ok: true, values: Array.isArray(data.values) ? data.values : [] };
+      _sheetReadCache.set(cacheKey, { value: result, expiresAt: Date.now() + SHEETS_READ_CACHE_TTL_MS });
+      return result;
+    } catch (err) {
+      console.warn(`[MasterSheet] GET ${range} exception:`, err?.message || err);
+      return { ok: false, error: err?.message || 'SHEETS_GET_ERROR', values: [] };
+    }
+  };
+
+  if (bypassCache) {
+    return execute();
+  }
+
+  const promise = execute().finally(() => {
+    if (_sheetReadInFlight.get(cacheKey) === promise) {
+      _sheetReadInFlight.delete(cacheKey);
+    }
+  });
+  _sheetReadInFlight.set(cacheKey, promise);
+  return promise;
 }
 
 async function sheetsBatchUpdateValues(dataEntries, valueInputOption = 'USER_ENTERED') {
-  const token = await getAccessToken();
-  if (!token) return { ok: false, error: 'NO_ACCESS_TOKEN' };
-  const spreadsheetId = getTargetSpreadsheetId();
-  const url = `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values:batchUpdate`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      valueInputOption,
-      data: dataEntries,
-    }),
-  });
-  if (!res.ok) {
-    const errText = await res.text();
-    console.warn('[MasterSheet] batchUpdate failed:', res.status, errText);
-    return { ok: false, status: res.status, error: errText };
+  try {
+    const token = await getAccessToken();
+    if (!token) return { ok: false, error: 'NO_ACCESS_TOKEN' };
+    const spreadsheetId = getTargetSpreadsheetId();
+    const url = `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values:batchUpdate`;
+    const res = await _runWithSheetsLimiter(() =>
+      _fetchGoogleWithRetry(
+        url,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            valueInputOption,
+            data: dataEntries,
+          }),
+        },
+        'batchUpdate'
+      )
+    );
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      console.warn('[MasterSheet] batchUpdate failed:', res.status, errText.slice(0, 220));
+      return { ok: false, status: res.status, error: errText || `HTTP_${res.status}` };
+    }
+    const data = await res.json();
+
+    // Immediately invalidate cached reads for every tab modified in this batch
+    const touchedTabs = new Set(
+      (dataEntries || [])
+        .map((entry) => String(entry?.range || '').split('!')[0])
+        .filter(Boolean)
+    );
+    for (const tab of touchedTabs) {
+      invalidateSheetReadCacheForTab(tab);
+    }
+
+    return { ok: true, data };
+  } catch (err) {
+    console.warn('[MasterSheet] batchUpdate exception:', err?.message || err);
+    return { ok: false, error: err?.message || 'SHEETS_BATCH_UPDATE_ERROR' };
   }
-  const data = await res.json();
-  return { ok: true, data };
 }
 
 // =============================================================================
@@ -284,67 +572,75 @@ export async function upsertContactToMasterSheet({
   if (!normEmail) return { success: false, skipped: true, reason: 'MISSING_EMAIL' };
 
   const bronType = String(sourceType || CONTACT_SOURCES.WORLD).trim();
-  const read = await sheetsGetValues(`${MASTER_TABS.CONTACTS}!A9:H5000`);
-  if (!read.ok) return { success: false, error: read.error };
+  const idempotencyKey = `contact:${normEmail}:${bronType}:${String(status || 'Actief').trim()}`;
 
-  const rows = read.values;
-  let targetRow = -1;
-  let existingId = '';
+  return withWriteIdempotency(idempotencyKey, () =>
+    withTabWriteLock(MASTER_TABS.CONTACTS, async () => {
+      const read = await sheetsGetValues(`${MASTER_TABS.CONTACTS}!A9:H5000`, 'UNFORMATTED_VALUE', {
+        bypassCache: true,
+      });
+      if (!read.ok) return { success: false, error: read.error };
 
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i] || [];
-    const rEmail = normalizeEmail(row[3]);
-    const rBron = String(row[4] || '').trim();
-    if (rEmail === normEmail && rBron === bronType) {
-      targetRow = 9 + i;
-      existingId = String(row[0] || '').trim();
-      break;
-    }
-  }
+      const rows = read.values;
+      let targetRow = -1;
+      let existingId = '';
 
-  if (targetRow === -1) {
-    // First empty row starting from Row 9
-    let firstEmptyIdx = rows.length;
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i] || [];
-      if (!String(row[0] || '').trim() && !String(row[3] || '').trim()) {
-        firstEmptyIdx = i;
-        break;
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i] || [];
+        const rEmail = normalizeEmail(row[3]);
+        const rBron = String(row[4] || '').trim();
+        if (rEmail === normEmail && rBron === bronType) {
+          targetRow = 9 + i;
+          existingId = String(row[0] || '').trim();
+          break;
+        }
       }
-    }
-    targetRow = 9 + firstEmptyIdx;
-  }
 
-  const finalId = existingId || contactId || `CNT-${Date.now().toString(36).toUpperCase()}`;
-  const resolvedSegment = computeSegmentType(date, segmentType);
-  const rowValues = [
-    safeCell(finalId),
-    formatReadableTimestamp(date),
-    safeCell(name || normEmail.split('@')[0]),
-    normEmail,
-    bronType,
-    safeCell(productOrPlanet || '-'),
-    safeCell(status || 'Actief'),
-    safeCell(resolvedSegment),
-  ];
+      if (targetRow === -1) {
+        // First empty row starting from Row 9
+        let firstEmptyIdx = rows.length;
+        for (let i = 0; i < rows.length; i++) {
+          const row = rows[i] || [];
+          if (!String(row[0] || '').trim() && !String(row[3] || '').trim()) {
+            firstEmptyIdx = i;
+            break;
+          }
+        }
+        targetRow = 9 + firstEmptyIdx;
+      }
 
-  const write = await sheetsBatchUpdateValues([
-    {
-      range: `${MASTER_TABS.CONTACTS}!A${targetRow}:H${targetRow}`,
-      values: [rowValues],
-    },
-  ]);
+      const finalId = existingId || contactId || `CNT-${Date.now().toString(36).toUpperCase()}`;
+      const resolvedSegment = computeSegmentType(date, segmentType);
+      const rowValues = [
+        safeCell(finalId),
+        formatReadableTimestamp(date),
+        safeCell(name || normEmail.split('@')[0]),
+        normEmail,
+        bronType,
+        safeCell(productOrPlanet || '-'),
+        safeCell(status || 'Actief'),
+        safeCell(resolvedSegment),
+      ];
 
-  return {
-    success: write.ok,
-    spreadsheetId: getTargetSpreadsheetId(),
-    tab: MASTER_TABS.CONTACTS,
-    rowNumber: targetRow,
-    contactId: finalId,
-    segmentType: resolvedSegment,
-    deduplicated: Boolean(existingId),
-    error: write.error,
-  };
+      const write = await sheetsBatchUpdateValues([
+        {
+          range: `${MASTER_TABS.CONTACTS}!A${targetRow}:H${targetRow}`,
+          values: [rowValues],
+        },
+      ]);
+
+      return {
+        success: write.ok,
+        spreadsheetId: getTargetSpreadsheetId(),
+        tab: MASTER_TABS.CONTACTS,
+        rowNumber: targetRow,
+        contactId: finalId,
+        segmentType: resolvedSegment,
+        deduplicated: Boolean(existingId),
+        error: write.error,
+      };
+    })
+  );
 }
 
 // =============================================================================
@@ -772,47 +1068,58 @@ export async function markWorldResetByAdminInMasterSheet(email, reason = 'Admin 
   const normEmail = normalizeEmail(email);
   if (!normEmail) return { success: false, error: 'MISSING_EMAIL', resetRows: [] };
 
-  const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:Z1000`);
-  if (!read.ok) return { success: false, error: read.error, resetRows: [] };
+  const lockResult = await withTabWriteLock(MASTER_TABS.WORLDS, async () => {
+    const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:Z1000`, 'UNFORMATTED_VALUE', {
+      bypassCache: true,
+    });
+    if (!read.ok) return { success: false, error: read.error, resetRows: [] };
 
-  const updates = [];
-  const resetRows = [];
-  const stamp = formatReadableTimestamp();
+    const updates = [];
+    const resetRows = [];
+    const stamp = formatReadableTimestamp();
 
-  for (let i = 0; i < read.values.length; i++) {
-    const row = read.values[i] || [];
-    const rEmail = normalizeEmail(row[3]);
-    const rStatus = String(row[20] || '').trim();
-    if (rEmail === normEmail && !isAdminResetStatus(rStatus)) {
-      const r = 2 + i;
-      const existingNote = String(row[24] || '').trim();
-      const note = existingNote ? `${existingNote} | Reset ${stamp}: ${reason}` : `Reset ${stamp}: ${reason}`;
-      const seg = String(row[25] || computeSegmentType(row[1]));
-      updates.push({
-        range: `${MASTER_TABS.WORLDS}!U${r}:U${r}`,
-        values: [['Gereset (Admin)']],
-      });
-      updates.push({
-        range: `${MASTER_TABS.WORLDS}!Y${r}:Z${r}`,
-        values: [[safeCell(note), safeCell(seg)]],
-      });
-      resetRows.push({ rowNumber: r, registrationId: String(row[0] || ''), planetName: String(row[5] || '') });
+    for (let i = 0; i < read.values.length; i++) {
+      const row = read.values[i] || [];
+      const rEmail = normalizeEmail(row[3]);
+      const rStatus = String(row[20] || '').trim();
+      if (rEmail === normEmail && !isAdminResetStatus(rStatus)) {
+        const r = 2 + i;
+        const existingNote = String(row[24] || '').trim();
+        const note = existingNote ? `${existingNote} | Reset ${stamp}: ${reason}` : `Reset ${stamp}: ${reason}`;
+        const seg = String(row[25] || computeSegmentType(row[1]));
+        updates.push({
+          range: `${MASTER_TABS.WORLDS}!U${r}:U${r}`,
+          values: [['Gereset (Admin)']],
+        });
+        updates.push({
+          range: `${MASTER_TABS.WORLDS}!Y${r}:Z${r}`,
+          values: [[safeCell(note), safeCell(seg)]],
+        });
+        resetRows.push({ rowNumber: r, registrationId: String(row[0] || ''), planetName: String(row[5] || '') });
+      }
     }
+
+    if (updates.length > 0) {
+      const write = await sheetsBatchUpdateValues(updates);
+      if (!write.ok) return { success: false, error: write.error, resetRows: [] };
+    }
+
+    return { success: true, resetRows, timestamp: stamp };
+  });
+
+  if (!lockResult.success) {
+    return lockResult;
   }
 
-  if (updates.length > 0) {
-    const write = await sheetsBatchUpdateValues(updates);
-    if (!write.ok) return { success: false, error: write.error, resetRows: [] };
-  }
-
+  // Contact sync runs AFTER releasing WORLDS lock to eliminate any cross-tab lock ordering risk
   await upsertContactToMasterSheet({
     email: normEmail,
     sourceType: CONTACT_SOURCES.WORLD,
-    productOrPlanet: resetRows[0]?.planetName || 'World Reset',
+    productOrPlanet: lockResult.resetRows[0]?.planetName || 'World Reset',
     status: 'Gereset (Admin)',
   }).catch(() => {});
 
-  return { success: true, resetRows, timestamp: stamp };
+  return lockResult;
 }
 
 /**
@@ -827,163 +1134,174 @@ export async function upsertWorldRegistrationToMasterSheet(record = {}) {
   const registrationId = String(
     record.registrationId || record.id || record.submissionId || `PLN-${Date.now().toString(36).toUpperCase()}`
   ).trim();
+  const idempotencyKey = normEmail ? `world:${normEmail}` : `world:${registrationId}`;
 
-  const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:Z1000`);
-  if (!read.ok) {
-    return { success: false, error: read.error || 'SHEET_READ_FAILED' };
-  }
-
-  const rows = read.values;
-  let targetRow = -1;
-  let existingRow = null;
-
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i] || [];
-    const rId = String(row[0] || '').trim();
-    const rEmail = normalizeEmail(row[3]);
-    const rStatus = String(row[20] || '').trim();
-    // Skip rows previously marked "Gereset (Admin)" so reset users get a clean new row
-    if (isAdminResetStatus(rStatus)) continue;
-    if ((registrationId && rId === registrationId) || (normEmail && rEmail === normEmail)) {
-      targetRow = 2 + i;
-      existingRow = row;
-      break;
-    }
-  }
-
-  if (targetRow === -1) {
-    let firstEmptyIdx = -1;
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i] || [];
-      if (!String(row[0] || '').trim() && !String(row[3] || '').trim()) {
-        firstEmptyIdx = i;
-        break;
+  return withWriteIdempotency(idempotencyKey, async () => {
+    const primary = await withTabWriteLock(MASTER_TABS.WORLDS, async () => {
+      const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:Z1000`, 'UNFORMATTED_VALUE', {
+        bypassCache: true,
+      });
+      if (!read.ok) {
+        return { success: false, error: read.error || 'SHEET_READ_FAILED' };
       }
+
+      const rows = read.values;
+      let targetRow = -1;
+      let existingRow = null;
+
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i] || [];
+        const rId = String(row[0] || '').trim();
+        const rEmail = normalizeEmail(row[3]);
+        const rStatus = String(row[20] || '').trim();
+        // Skip rows previously marked "Gereset (Admin)" so reset users get a clean new row
+        if (isAdminResetStatus(rStatus)) continue;
+        if ((registrationId && rId === registrationId) || (normEmail && rEmail === normEmail)) {
+          targetRow = 2 + i;
+          existingRow = row;
+          break;
+        }
+      }
+
+      if (targetRow === -1) {
+        let firstEmptyIdx = -1;
+        for (let i = 0; i < rows.length; i++) {
+          const row = rows[i] || [];
+          if (!String(row[0] || '').trim() && !String(row[3] || '').trim()) {
+            firstEmptyIdx = i;
+            break;
+          }
+        }
+        targetRow = firstEmptyIdx >= 0 ? 2 + firstEmptyIdx : 2 + rows.length;
+      }
+
+      if (targetRow > 1000) {
+        console.warn(`[MasterSheet] 01_Wereldregistraties reached row ${targetRow} (>1000).`);
+      }
+
+      const finalId = (existingRow && String(existingRow[0] || '').trim()) || registrationId;
+      const authorName =
+        record.userName ||
+        record.authorName ||
+        record.fullName ||
+        record.name ||
+        (existingRow && existingRow[2]) ||
+        (normEmail ? normEmail.split('@')[0] : 'Pioneer Architect');
+
+      const extracted = extractFiveWorldAnswers(record, existingRow);
+      const { planetName, primaryBiome, q1, q2, q3, q4, q5 } = extracted;
+
+      const prompts = buildWorldPromptsForSheet({
+        planetName,
+        primaryBiome,
+        q1,
+        q2,
+        q3,
+        q4,
+        q5,
+      });
+
+      const segmentType = computeSegmentType(
+        record.createdAt || record.timestamp || (existingRow && existingRow[1]),
+        record.segmentType || (existingRow && existingRow[25])
+      );
+
+      const accessType =
+        record.comicOrderId ||
+        record.orderRef ||
+        (record.claimSource === 'verified_comic_purchase'
+          ? 'Verified Physical Comic'
+          : record.claimSource === 'qr_open_early_access'
+          ? segmentType
+          : record.accessType || (existingRow && existingRow[4]) || segmentType);
+
+      const gateLabel =
+        record.gate ||
+        record.status ||
+        (record.claimSource === 'verified_comic_purchase'
+          ? 'QR Synthesis Gate · Physical Comic'
+          : `QR Synthesis Gate · ${segmentType}`);
+
+      const existingGenStatus = existingRow ? String(existingRow[20] || '').trim() : '';
+      const generationStatus =
+        record.generationStatus ||
+        (existingGenStatus === 'Klaar' ? 'Klaar' : existingGenStatus || 'Wacht op generatie');
+      const existingFotos = existingRow ? String(existingRow[21] || '').trim() : '';
+      const existingVideo = existingRow ? String(existingRow[22] || '').trim() : '';
+      const existingNotif = existingRow ? String(existingRow[23] || '').trim() : '';
+      const existingCostNote = existingRow ? String(existingRow[24] || '').trim() : '';
+
+      const fotoUrls = record.fotoUrls || existingFotos || '';
+      const videoUrl = record.videoUrl || existingVideo || '';
+      const notifMail = record.notificationMail || (existingNotif.toUpperCase().startsWith('JA') ? existingNotif : 'NEE');
+      const costNote = record.costNote || existingCostNote || 'Wacht op handmatige 1-planeet generatie (na 9 jan 2027)';
+
+      const fullRowAtoZ = [
+        safeCell(finalId),
+        (existingRow && String(existingRow[1] || '').trim()) || formatReadableTimestamp(record.createdAt || record.timestamp),
+        safeCell(authorName),
+        normEmail,
+        safeCell(accessType),
+        safeCell(planetName),
+        safeCell(primaryBiome),
+        safeCell(gateLabel),
+        safeCell(q1),
+        safeCell(q2),
+        safeCell(q3),
+        safeCell(q4),
+        safeCell(q5),
+        safeCell(prompts.compositePhotoPrompt),
+        safeCell(prompts.prompt01MainPlanetView),
+        safeCell(prompts.prompt02ElementalCore),
+        safeCell(prompts.prompt03AtmosphericPalette),
+        safeCell(prompts.prompt04FaunaFloraSanctuary),
+        safeCell(prompts.prompt05LoreCreedMonument),
+        safeCell(prompts.promptVideo16x9DroneFlight),
+        safeCell(generationStatus),
+        safeCell(fotoUrls),
+        safeCell(videoUrl),
+        safeCell(notifMail),
+        safeCell(costNote),
+        safeCell(segmentType),
+      ];
+
+      const write = await sheetsBatchUpdateValues([
+        { range: `${MASTER_TABS.WORLDS}!A${targetRow}:Z${targetRow}`, values: [fullRowAtoZ] },
+      ]);
+
+      return {
+        success: write.ok,
+        spreadsheetId: getTargetSpreadsheetId(),
+        tab: MASTER_TABS.WORLDS,
+        rowNumber: targetRow,
+        registrationId: finalId,
+        authorName,
+        planetName,
+        biome: primaryBiome,
+        answers: { q1, q2, q3, q4, q5 },
+        prompts,
+        generationStatus,
+        segmentType,
+        costNote,
+        deduplicated: Boolean(existingRow),
+        error: write.error,
+      };
+    });
+
+    // Sync contact AFTER releasing WORLDS tab lock
+    if (primary.success && normEmail) {
+      await upsertContactToMasterSheet({
+        name: primary.authorName,
+        email: normEmail,
+        sourceType: CONTACT_SOURCES.WORLD,
+        productOrPlanet: primary.planetName,
+        status: primary.generationStatus,
+        segmentType: primary.segmentType,
+      }).catch((e) => console.warn('[MasterSheet] Contact sync warning (world):', e?.message));
     }
-    targetRow = firstEmptyIdx >= 0 ? 2 + firstEmptyIdx : 2 + rows.length;
-  }
 
-  if (targetRow > 1000) {
-    console.warn(`[MasterSheet] 01_Wereldregistraties reached row ${targetRow} (>1000).`);
-  }
-
-  const finalId = (existingRow && String(existingRow[0] || '').trim()) || registrationId;
-  const authorName =
-    record.userName ||
-    record.authorName ||
-    record.fullName ||
-    record.name ||
-    (existingRow && existingRow[2]) ||
-    (normEmail ? normEmail.split('@')[0] : 'Pioneer Architect');
-
-  const extracted = extractFiveWorldAnswers(record, existingRow);
-  const { planetName, primaryBiome, q1, q2, q3, q4, q5 } = extracted;
-
-  const prompts = buildWorldPromptsForSheet({
-    planetName,
-    primaryBiome,
-    q1,
-    q2,
-    q3,
-    q4,
-    q5,
+    return primary;
   });
-
-  const segmentType = computeSegmentType(
-    record.createdAt || record.timestamp || (existingRow && existingRow[1]),
-    record.segmentType || (existingRow && existingRow[25])
-  );
-
-  const accessType =
-    record.comicOrderId ||
-    record.orderRef ||
-    (record.claimSource === 'verified_comic_purchase'
-      ? 'Verified Physical Comic'
-      : record.claimSource === 'qr_open_early_access'
-      ? segmentType
-      : record.accessType || (existingRow && existingRow[4]) || segmentType);
-
-  const gateLabel =
-    record.gate ||
-    record.status ||
-    (record.claimSource === 'verified_comic_purchase'
-      ? 'QR Synthesis Gate · Physical Comic'
-      : `QR Synthesis Gate · ${segmentType}`);
-
-  const existingGenStatus = existingRow ? String(existingRow[20] || '').trim() : '';
-  const generationStatus =
-    record.generationStatus ||
-    (existingGenStatus === 'Klaar' ? 'Klaar' : existingGenStatus || 'Wacht op generatie');
-  const existingFotos = existingRow ? String(existingRow[21] || '').trim() : '';
-  const existingVideo = existingRow ? String(existingRow[22] || '').trim() : '';
-  const existingNotif = existingRow ? String(existingRow[23] || '').trim() : '';
-  const existingCostNote = existingRow ? String(existingRow[24] || '').trim() : '';
-
-  const fotoUrls = record.fotoUrls || existingFotos || '';
-  const videoUrl = record.videoUrl || existingVideo || '';
-  const notifMail = record.notificationMail || (existingNotif.toUpperCase().startsWith('JA') ? existingNotif : 'NEE');
-  const costNote = record.costNote || existingCostNote || 'Wacht op handmatige 1-planeet generatie (na 9 jan 2027)';
-
-  const fullRowAtoZ = [
-    safeCell(finalId),
-    (existingRow && String(existingRow[1] || '').trim()) || formatReadableTimestamp(record.createdAt || record.timestamp),
-    safeCell(authorName),
-    normEmail,
-    safeCell(accessType),
-    safeCell(planetName),
-    safeCell(primaryBiome),
-    safeCell(gateLabel),
-    safeCell(q1),
-    safeCell(q2),
-    safeCell(q3),
-    safeCell(q4),
-    safeCell(q5),
-    safeCell(prompts.compositePhotoPrompt),
-    safeCell(prompts.prompt01MainPlanetView),
-    safeCell(prompts.prompt02ElementalCore),
-    safeCell(prompts.prompt03AtmosphericPalette),
-    safeCell(prompts.prompt04FaunaFloraSanctuary),
-    safeCell(prompts.prompt05LoreCreedMonument),
-    safeCell(prompts.promptVideo16x9DroneFlight),
-    safeCell(generationStatus),
-    safeCell(fotoUrls),
-    safeCell(videoUrl),
-    safeCell(notifMail),
-    safeCell(costNote),
-    safeCell(segmentType),
-  ];
-
-  const write = await sheetsBatchUpdateValues([
-    { range: `${MASTER_TABS.WORLDS}!A${targetRow}:Z${targetRow}`, values: [fullRowAtoZ] },
-  ]);
-
-  if (write.ok && normEmail) {
-    await upsertContactToMasterSheet({
-      name: authorName,
-      email: normEmail,
-      sourceType: CONTACT_SOURCES.WORLD,
-      productOrPlanet: planetName,
-      status: generationStatus,
-      segmentType,
-    }).catch((e) => console.warn('[MasterSheet] Contact sync warning (world):', e?.message));
-  }
-
-  return {
-    success: write.ok,
-    spreadsheetId: getTargetSpreadsheetId(),
-    tab: MASTER_TABS.WORLDS,
-    rowNumber: targetRow,
-    registrationId: finalId,
-    planetName,
-    biome: primaryBiome,
-    answers: { q1, q2, q3, q4, q5 },
-    prompts,
-    generationStatus,
-    segmentType,
-    costNote,
-    deduplicated: Boolean(existingRow),
-    error: write.error,
-  };
 }
 
 /**
@@ -1059,12 +1377,14 @@ export async function updateWorldGenerationResultInMasterSheet(
   const notifCell =
     notificationLabel ||
     (notificationSent ? `JA (${formatReadableTimestamp()})` : 'NEE');
-  const write = await sheetsBatchUpdateValues([
-    {
-      range: `${MASTER_TABS.WORLDS}!U${rowNumber}:Y${rowNumber}`,
-      values: [[safeCell(status), safeCell(serializedUrls), safeCell(videoUrl), safeCell(notifCell), safeCell(costNote)]],
-    },
-  ]);
+  const write = await withTabWriteLock(MASTER_TABS.WORLDS, () =>
+    sheetsBatchUpdateValues([
+      {
+        range: `${MASTER_TABS.WORLDS}!U${rowNumber}:Y${rowNumber}`,
+        values: [[safeCell(status), safeCell(serializedUrls), safeCell(videoUrl), safeCell(notifCell), safeCell(costNote)]],
+      },
+    ])
+  );
 
   if (write.ok && email) {
     await upsertContactToMasterSheet({
@@ -1173,86 +1493,97 @@ export async function upsertWallpaperPackToMasterSheet({
   const normEmail = normalizeEmail(email);
   if (!normEmail) return { success: false, error: 'MISSING_EMAIL' };
 
-  const read = await sheetsGetValues(`${MASTER_TABS.WALLPAPERS}!A2:M2000`);
-  if (!read.ok) return { success: false, error: read.error };
+  const idempotencyKey = `wallpaper:${normEmail}:${String(packName).trim().toLowerCase()}`;
 
-  const rows = read.values;
-  let targetRow = -1;
-  let existingRow = null;
+  return withWriteIdempotency(idempotencyKey, async () => {
+    const primary = await withTabWriteLock(MASTER_TABS.WALLPAPERS, async () => {
+      const read = await sheetsGetValues(`${MASTER_TABS.WALLPAPERS}!A2:M2000`, 'UNFORMATTED_VALUE', {
+        bypassCache: true,
+      });
+      if (!read.ok) return { success: false, error: read.error };
 
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i] || [];
-    const rId = String(row[0] || '').trim();
-    const rEmail = normalizeEmail(row[3]);
-    const rPack = String(row[5] || '').trim();
-    if (
-      (requestId && rId === requestId) ||
-      (rEmail === normEmail && (!rPack || rPack.toLowerCase() === String(packName).toLowerCase()))
-    ) {
-      targetRow = 2 + i;
-      existingRow = row;
-      break;
-    }
-  }
+      const rows = read.values;
+      let targetRow = -1;
+      let existingRow = null;
 
-  if (targetRow === -1) {
-    let firstEmptyIdx = rows.length;
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i] || [];
-      if (!String(row[0] || '').trim() && !String(row[3] || '').trim()) {
-        firstEmptyIdx = i;
-        break;
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i] || [];
+        const rId = String(row[0] || '').trim();
+        const rEmail = normalizeEmail(row[3]);
+        const rPack = String(row[5] || '').trim();
+        if (
+          (requestId && rId === requestId) ||
+          (rEmail === normEmail && (!rPack || rPack.toLowerCase() === String(packName).toLowerCase()))
+        ) {
+          targetRow = 2 + i;
+          existingRow = row;
+          break;
+        }
       }
+
+      if (targetRow === -1) {
+        let firstEmptyIdx = rows.length;
+        for (let i = 0; i < rows.length; i++) {
+          const row = rows[i] || [];
+          if (!String(row[0] || '').trim() && !String(row[3] || '').trim()) {
+            firstEmptyIdx = i;
+            break;
+          }
+        }
+        targetRow = 2 + firstEmptyIdx;
+      }
+
+      const existingStatus = existingRow ? String(existingRow[7] || '').trim() : '';
+      const alreadySent = existingStatus.toLowerCase().startsWith('verzonden');
+      const finalId = (existingRow && String(existingRow[0] || '').trim()) || requestId || `WP-${Date.now().toString(36).toUpperCase()}`;
+      const finalStatus = alreadySent ? existingStatus : dispatchStatus;
+      const finalName = customerName || (existingRow && existingRow[2]) || normEmail.split('@')[0];
+
+      const rowValues = [
+        safeCell(finalId),
+        (existingRow && String(existingRow[1] || '').trim()) || formatReadableTimestamp(timestamp),
+        safeCell(finalName),
+        normEmail,
+        safeCell(requestType),
+        safeCell(packName),
+        safeCell(resolutionFormat),
+        safeCell(finalStatus),
+        safeCell(mailerIntegration),
+        safeCell((existingRow && existingRow[9]) || downloadOpened),
+        Number((existingRow && existingRow[10]) || downloadCount) || 0,
+        safeCell((existingRow && existingRow[11]) || expiryDate),
+        safeCell(campaignRef),
+      ];
+
+      const write = await sheetsBatchUpdateValues([
+        { range: `${MASTER_TABS.WALLPAPERS}!A${targetRow}:M${targetRow}`, values: [rowValues] },
+      ]);
+
+      return {
+        success: write.ok,
+        spreadsheetId: getTargetSpreadsheetId(),
+        tab: MASTER_TABS.WALLPAPERS,
+        rowNumber: targetRow,
+        requestId: finalId,
+        finalName,
+        alreadySent,
+        status: finalStatus,
+        error: write.error,
+      };
+    });
+
+    if (primary.success) {
+      await upsertContactToMasterSheet({
+        name: primary.finalName,
+        email: normEmail,
+        sourceType: CONTACT_SOURCES.WALLPAPER,
+        productOrPlanet: packName,
+        status: primary.status,
+      }).catch((e) => console.warn('[MasterSheet] Contact sync warning (wallpaper):', e?.message));
     }
-    targetRow = 2 + firstEmptyIdx;
-  }
 
-  const existingStatus = existingRow ? String(existingRow[7] || '').trim() : '';
-  const alreadySent = existingStatus.toLowerCase().startsWith('verzonden');
-  const finalId = (existingRow && String(existingRow[0] || '').trim()) || requestId || `WP-${Date.now().toString(36).toUpperCase()}`;
-  const finalStatus = alreadySent ? existingStatus : dispatchStatus;
-  const finalName = customerName || (existingRow && existingRow[2]) || normEmail.split('@')[0];
-
-  const rowValues = [
-    safeCell(finalId),
-    (existingRow && String(existingRow[1] || '').trim()) || formatReadableTimestamp(timestamp),
-    safeCell(finalName),
-    normEmail,
-    safeCell(requestType),
-    safeCell(packName),
-    safeCell(resolutionFormat),
-    safeCell(finalStatus),
-    safeCell(mailerIntegration),
-    safeCell((existingRow && existingRow[9]) || downloadOpened),
-    Number((existingRow && existingRow[10]) || downloadCount) || 0,
-    safeCell((existingRow && existingRow[11]) || expiryDate),
-    safeCell(campaignRef),
-  ];
-
-  const write = await sheetsBatchUpdateValues([
-    { range: `${MASTER_TABS.WALLPAPERS}!A${targetRow}:M${targetRow}`, values: [rowValues] },
-  ]);
-
-  if (write.ok) {
-    await upsertContactToMasterSheet({
-      name: finalName,
-      email: normEmail,
-      sourceType: CONTACT_SOURCES.WALLPAPER,
-      productOrPlanet: packName,
-      status: finalStatus,
-    }).catch((e) => console.warn('[MasterSheet] Contact sync warning (wallpaper):', e?.message));
-  }
-
-  return {
-    success: write.ok,
-    spreadsheetId: getTargetSpreadsheetId(),
-    tab: MASTER_TABS.WALLPAPERS,
-    rowNumber: targetRow,
-    requestId: finalId,
-    alreadySent,
-    status: finalStatus,
-    error: write.error,
-  };
+    return primary;
+  });
 }
 
 /**
@@ -1322,166 +1653,179 @@ export async function upsertAccountingSaleToMasterSheet(sale = {}) {
   const orderId = String(sale.orderId || sale.id || `ORD-${Date.now().toString(36).toUpperCase()}`).trim();
   const paymentIntentRef = String(sale.paymentIntentId || sale.invoiceRef || '').trim();
   const normEmail = normalizeEmail(sale.email || sale.customerEmail || '');
+  const idempotencyKey = `sale:${orderId || paymentIntentRef}`;
 
-  // Read ONLY Rows 2..500 so Row 501 (TOTAAL OVERZICHT) is NEVER touched!
-  const read = await sheetsGetValues(`${MASTER_TABS.ACCOUNTING}!A2:W500`);
-  if (!read.ok) return { success: false, error: read.error };
+  return withWriteIdempotency(idempotencyKey, async () => {
+    const primary = await withTabWriteLock(MASTER_TABS.ACCOUNTING, async () => {
+      // Read ONLY Rows 2..500 so Row 501 (TOTAAL OVERZICHT) is NEVER touched!
+      const read = await sheetsGetValues(`${MASTER_TABS.ACCOUNTING}!A2:W500`, 'UNFORMATTED_VALUE', {
+        bypassCache: true,
+      });
+      if (!read.ok) return { success: false, error: read.error };
 
-  const rows = read.values;
-  let targetRow = -1;
-  let existingRow = null;
+      const rows = read.values;
+      let targetRow = -1;
+      let existingRow = null;
 
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i] || [];
-    const rOrderId = String(row[0] || '').trim();
-    const rPi = String(row[19] || '').trim();
-    if ((orderId && rOrderId === orderId) || (paymentIntentRef && rPi === paymentIntentRef && !orderId.startsWith('REFUND-'))) {
-      targetRow = 2 + i;
-      existingRow = row;
-      break;
-    }
-  }
-
-  if (targetRow === -1) {
-    let firstEmptyIdx = -1;
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i] || [];
-      if (!String(row[0] || '').trim() && !String(row[3] || '').trim()) {
-        firstEmptyIdx = i;
-        break;
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i] || [];
+        const rOrderId = String(row[0] || '').trim();
+        const rPi = String(row[19] || '').trim();
+        if ((orderId && rOrderId === orderId) || (paymentIntentRef && rPi === paymentIntentRef && !orderId.startsWith('REFUND-'))) {
+          targetRow = 2 + i;
+          existingRow = row;
+          break;
+        }
       }
+
+      if (targetRow === -1) {
+        let firstEmptyIdx = -1;
+        for (let i = 0; i < rows.length; i++) {
+          const row = rows[i] || [];
+          if (!String(row[0] || '').trim() && !String(row[3] || '').trim()) {
+            firstEmptyIdx = i;
+            break;
+          }
+        }
+        targetRow = firstEmptyIdx >= 0 ? 2 + firstEmptyIdx : 2 + rows.length;
+      }
+
+      // Hard guardrail: NEVER overwrite Row 501 totals!
+      if (targetRow >= 501) {
+        console.error('[MasterSheet] 03_Boekhouding_Verkopen reached Row 500 capacity; refusing to touch Row 501 totals.');
+        return { success: false, error: 'ACCOUNTING_TAB_CAPACITY_REACHED' };
+      }
+
+      const customerName = sale.customerName || sale.name || (normEmail ? normEmail.split('@')[0] : 'Customer');
+      const country = String(sale.country || 'BE').trim().toUpperCase();
+      const productDesc = String(sale.productTitle || sale.productDescription || sale.productType || 'Sillow Mill Product').trim();
+      const rawSku = String(sale.sku || sale.product || '').trim().toLowerCase();
+
+      const isBook =
+        sale.isBook === true ||
+        rawSku.includes('comic') ||
+        rawSku.includes('book') ||
+        rawSku.includes('bingaa') ||
+        productDesc.toLowerCase().includes('comic') ||
+        productDesc.toLowerCase().includes('graphic novel') ||
+        productDesc.toLowerCase().includes('boek');
+
+      const isMembership =
+        rawSku.includes('membership') ||
+        rawSku.includes('annual') ||
+        productDesc.toLowerCase().includes('membership') ||
+        productDesc.toLowerCase().includes('annual');
+
+      // Strict category policy: ONLY "Fysiek Boek" or "Membership" (never "Digitaal Pack" / "Digitaal" / "Boek / Fysiek")
+      const rawRequestedCat = String(sale.category || '').trim().toLowerCase();
+      let category;
+      if (rawRequestedCat === 'fysiek boek' || rawRequestedCat === 'boek / fysiek' || isBook) {
+        category = 'Fysiek Boek';
+      } else if (rawRequestedCat === 'membership' || isMembership) {
+        category = 'Membership';
+      } else {
+        category = isBook ? 'Fysiek Boek' : 'Membership';
+      }
+
+      const sku =
+        sale.skuCode ||
+        (isBook ? 'SIL-BK-BINGAA-01' : 'SM-ANNUAL-PASS');
+
+      const quantity = Number(sale.quantity ?? 1) || 1;
+      const grossAmountEur = Number(Number(sale.grossAmountEur ?? sale.amount ?? 0).toFixed(2));
+
+      // MANDATORY 21% VAT RULE: all sales prices are ALWAYS inclusive of 21% BTW
+      // Sheet formulas L = ROUND(J-(J/(1+K)), 2) and M = ROUND(J/(1+K), 2)
+      const vatRate = 0.21;
+      const netAmountEur = Number((grossAmountEur / (1 + vatRate)).toFixed(2));
+      const vatAmountEur = Number((grossAmountEur - netAmountEur).toFixed(2));
+
+      const stripeFeeEur =
+        typeof sale.stripeFeeEur === 'number'
+          ? Number(sale.stripeFeeEur.toFixed(2))
+          : grossAmountEur > 0
+          ? Number((grossAmountEur * 0.015 + 0.25).toFixed(2))
+          : 0;
+
+      const podCostEur =
+        typeof sale.podCostEur === 'number'
+          ? Number(sale.podCostEur.toFixed(2))
+          : isBook && grossAmountEur > 0
+          ? Number((Number(process.env.GELATO_DEFAULT_UNIT_COST_EUR) || 6.5).toFixed(2))
+          : 0;
+
+      const paymentMethod = String(sale.paymentMethod || 'Stripe').trim();
+      const fulfillmentStatus = String(
+        sale.fulfillmentStatus || (isBook ? 'Betaald / In Production' : 'Betaald / Digitaal')
+      ).trim();
+      const qrActivation = String(
+        sale.qrActivation || (isBook && grossAmountEur > 0 ? 'JA — Comic QR Unlocked' : 'NEE')
+      ).trim();
+      const shippingAddress = String(sale.shippingAddress || (existingRow && existingRow[22]) || '').trim();
+
+      const colsAtoK = [
+        safeCell(orderId),
+        (existingRow && String(existingRow[1] || '').trim()) || formatReadableTimestamp(sale.date || sale.timestamp),
+        safeCell(customerName),
+        normEmail,
+        safeCell(country),
+        safeCell(sku),
+        safeCell(productDesc),
+        safeCell(category),
+        quantity,
+        grossAmountEur,
+        vatRate,
+      ];
+      const colsNtoO = [stripeFeeEur, podCostEur];
+      const colsStoW = [
+        safeCell(paymentMethod),
+        safeCell(paymentIntentRef || orderId),
+        safeCell(fulfillmentStatus),
+        safeCell(qrActivation),
+        safeCell(shippingAddress),
+      ];
+
+      // CRITICAL: Batch-update ONLY A:K, N:O, S:W so formula columns L, M, P, Q, R and Row 501 remain intact!
+      const write = await sheetsBatchUpdateValues([
+        { range: `${MASTER_TABS.ACCOUNTING}!A${targetRow}:K${targetRow}`, values: [colsAtoK] },
+        { range: `${MASTER_TABS.ACCOUNTING}!N${targetRow}:O${targetRow}`, values: [colsNtoO] },
+        { range: `${MASTER_TABS.ACCOUNTING}!S${targetRow}:W${targetRow}`, values: [colsStoW] },
+      ]);
+
+      return {
+        success: write.ok,
+        spreadsheetId: getTargetSpreadsheetId(),
+        tab: MASTER_TABS.ACCOUNTING,
+        rowNumber: targetRow,
+        orderId,
+        customerName,
+        productDesc,
+        fulfillmentStatus,
+        category,
+        grossAmountEur,
+        netAmountEur,
+        vatAmountEur,
+        vatRate,
+        stripeFeeEur,
+        podCostEur,
+        deduplicated: Boolean(existingRow),
+        error: write.error,
+      };
+    });
+
+    // Contact sync runs AFTER releasing ACCOUNTING lock
+    if (primary.success && normEmail) {
+      await upsertContactToMasterSheet({
+        name: primary.customerName,
+        email: normEmail,
+        sourceType: CONTACT_SOURCES.SALE,
+        productOrPlanet: primary.productDesc,
+        status: primary.fulfillmentStatus,
+      }).catch((e) => console.warn('[MasterSheet] Contact sync warning (sale):', e?.message));
     }
-    targetRow = firstEmptyIdx >= 0 ? 2 + firstEmptyIdx : 2 + rows.length;
-  }
 
-  // Hard guardrail: NEVER overwrite Row 501 totals!
-  if (targetRow >= 501) {
-    console.error('[MasterSheet] 03_Boekhouding_Verkopen reached Row 500 capacity; refusing to touch Row 501 totals.');
-    return { success: false, error: 'ACCOUNTING_TAB_CAPACITY_REACHED' };
-  }
-
-  const customerName = sale.customerName || sale.name || (normEmail ? normEmail.split('@')[0] : 'Customer');
-  const country = String(sale.country || 'BE').trim().toUpperCase();
-  const productDesc = String(sale.productTitle || sale.productDescription || sale.productType || 'Sillow Mill Product').trim();
-  const rawSku = String(sale.sku || sale.product || '').trim().toLowerCase();
-
-  const isBook =
-    sale.isBook === true ||
-    rawSku.includes('comic') ||
-    rawSku.includes('book') ||
-    rawSku.includes('bingaa') ||
-    productDesc.toLowerCase().includes('comic') ||
-    productDesc.toLowerCase().includes('graphic novel') ||
-    productDesc.toLowerCase().includes('boek');
-
-  const isMembership =
-    rawSku.includes('membership') ||
-    rawSku.includes('annual') ||
-    productDesc.toLowerCase().includes('membership') ||
-    productDesc.toLowerCase().includes('annual');
-
-  // Strict category policy: ONLY "Fysiek Boek" or "Membership" (never "Digitaal Pack" / "Digitaal" / "Boek / Fysiek")
-  const rawRequestedCat = String(sale.category || '').trim().toLowerCase();
-  let category;
-  if (rawRequestedCat === 'fysiek boek' || rawRequestedCat === 'boek / fysiek' || isBook) {
-    category = 'Fysiek Boek';
-  } else if (rawRequestedCat === 'membership' || isMembership) {
-    category = 'Membership';
-  } else {
-    category = isBook ? 'Fysiek Boek' : 'Membership';
-  }
-
-  const sku =
-    sale.skuCode ||
-    (isBook ? 'SIL-BK-BINGAA-01' : 'SM-ANNUAL-PASS');
-
-  const quantity = Number(sale.quantity ?? 1) || 1;
-  const grossAmountEur = Number(Number(sale.grossAmountEur ?? sale.amount ?? 0).toFixed(2));
-
-  // MANDATORY 21% VAT RULE: all sales prices are ALWAYS inclusive of 21% BTW
-  // Sheet formulas L = ROUND(J-(J/(1+K)), 2) and M = ROUND(J/(1+K), 2)
-  const vatRate = 0.21;
-  const netAmountEur = Number((grossAmountEur / (1 + vatRate)).toFixed(2));
-  const vatAmountEur = Number((grossAmountEur - netAmountEur).toFixed(2));
-
-  const stripeFeeEur =
-    typeof sale.stripeFeeEur === 'number'
-      ? Number(sale.stripeFeeEur.toFixed(2))
-      : grossAmountEur > 0
-      ? Number((grossAmountEur * 0.015 + 0.25).toFixed(2))
-      : 0;
-
-  const podCostEur =
-    typeof sale.podCostEur === 'number'
-      ? Number(sale.podCostEur.toFixed(2))
-      : isBook && grossAmountEur > 0
-      ? Number((Number(process.env.GELATO_DEFAULT_UNIT_COST_EUR) || 6.5).toFixed(2))
-      : 0;
-
-  const paymentMethod = String(sale.paymentMethod || 'Stripe').trim();
-  const fulfillmentStatus = String(
-    sale.fulfillmentStatus || (isBook ? 'Betaald / In Production' : 'Betaald / Digitaal')
-  ).trim();
-  const qrActivation = String(
-    sale.qrActivation || (isBook && grossAmountEur > 0 ? 'JA — Comic QR Unlocked' : 'NEE')
-  ).trim();
-  const shippingAddress = String(sale.shippingAddress || (existingRow && existingRow[22]) || '').trim();
-
-  const colsAtoK = [
-    safeCell(orderId),
-    (existingRow && String(existingRow[1] || '').trim()) || formatReadableTimestamp(sale.date || sale.timestamp),
-    safeCell(customerName),
-    normEmail,
-    safeCell(country),
-    safeCell(sku),
-    safeCell(productDesc),
-    safeCell(category),
-    quantity,
-    grossAmountEur,
-    vatRate,
-  ];
-  const colsNtoO = [stripeFeeEur, podCostEur];
-  const colsStoW = [
-    safeCell(paymentMethod),
-    safeCell(paymentIntentRef || orderId),
-    safeCell(fulfillmentStatus),
-    safeCell(qrActivation),
-    safeCell(shippingAddress),
-  ];
-
-  // CRITICAL: Batch-update ONLY A:K, N:O, S:W so formula columns L, M, P, Q, R and Row 501 remain intact!
-  const write = await sheetsBatchUpdateValues([
-    { range: `${MASTER_TABS.ACCOUNTING}!A${targetRow}:K${targetRow}`, values: [colsAtoK] },
-    { range: `${MASTER_TABS.ACCOUNTING}!N${targetRow}:O${targetRow}`, values: [colsNtoO] },
-    { range: `${MASTER_TABS.ACCOUNTING}!S${targetRow}:W${targetRow}`, values: [colsStoW] },
-  ]);
-
-  if (write.ok && normEmail) {
-    await upsertContactToMasterSheet({
-      name: customerName,
-      email: normEmail,
-      sourceType: CONTACT_SOURCES.SALE,
-      productOrPlanet: productDesc,
-      status: fulfillmentStatus,
-    }).catch((e) => console.warn('[MasterSheet] Contact sync warning (sale):', e?.message));
-  }
-
-  return {
-    success: write.ok,
-    spreadsheetId: getTargetSpreadsheetId(),
-    tab: MASTER_TABS.ACCOUNTING,
-    rowNumber: targetRow,
-    orderId,
-    category,
-    grossAmountEur,
-    netAmountEur,
-    vatAmountEur,
-    vatRate,
-    stripeFeeEur,
-    podCostEur,
-    deduplicated: Boolean(existingRow),
-    error: write.error,
-  };
+    return primary;
+  });
 }
 
 // =============================================================================
@@ -1629,26 +1973,30 @@ export async function updateMondayBatchDeploymentInSheets(identifiers = [], batc
   const idSet = new Set((identifiers || []).map((v) => String(v || '').trim().toLowerCase()).filter(Boolean));
   if (idSet.size === 0) return { success: true, updated: 0 };
 
-  const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:Z1000`);
-  if (!read.ok) return { success: false, error: read.error };
+  return withTabWriteLock(MASTER_TABS.WORLDS, async () => {
+    const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:Z1000`, 'UNFORMATTED_VALUE', {
+      bypassCache: true,
+    });
+    if (!read.ok) return { success: false, error: read.error };
 
-  const updates = [];
-  for (let i = 0; i < read.values.length; i++) {
-    const row = read.values[i] || [];
-    const rId = String(row[0] || '').trim().toLowerCase();
-    const rEmail = normalizeEmail(row[3]);
-    const rPlanet = String(row[5] || '').trim().toLowerCase();
-    if (idSet.has(rId) || idSet.has(rEmail) || idSet.has(rPlanet)) {
-      const r = 2 + i;
-      updates.push({
-        range: `${MASTER_TABS.WORLDS}!U${r}:U${r}`,
-        values: [[batchLabel || 'Klaar']],
-      });
+    const updates = [];
+    for (let i = 0; i < read.values.length; i++) {
+      const row = read.values[i] || [];
+      const rId = String(row[0] || '').trim().toLowerCase();
+      const rEmail = normalizeEmail(row[3]);
+      const rPlanet = String(row[5] || '').trim().toLowerCase();
+      if (idSet.has(rId) || idSet.has(rEmail) || idSet.has(rPlanet)) {
+        const r = 2 + i;
+        updates.push({
+          range: `${MASTER_TABS.WORLDS}!U${r}:U${r}`,
+          values: [[batchLabel || 'Klaar']],
+        });
+      }
     }
-  }
-  if (updates.length === 0) return { success: true, updated: 0 };
-  const write = await sheetsBatchUpdateValues(updates);
-  return { success: write.ok, updated: updates.length, error: write.error };
+    if (updates.length === 0) return { success: true, updated: 0 };
+    const write = await sheetsBatchUpdateValues(updates);
+    return { success: write.ok, updated: updates.length, error: write.error };
+  });
 }
 
 export async function syncPassClaimToGoogleSheets(passId, holderName, holderEmail = '') {
