@@ -4,7 +4,7 @@
 << /Type /Catalog /Pages 2 0 R >>
 endobj
 2 0 obj
-<< /Type /Pages /Kids [6 0 R 8 0 R] /Count 2 >>
+<< /Type /Pages /Kids [6 0 R 8 0 R 10 0 R] /Count 3 >>
 endobj
 3 0 obj
 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
@@ -27,7 +27,7 @@ BT
 /F2 8.5 Tf
 0.45 0.88 0.98 rg
 46 807.89 Td
-(SILLOW MILL / AKINOYA  |  FOLDER 01 - 2D PRODUCTION WORKFLOW  |  VERSION 2.4) Tj
+(SILLOW MILL / AKINOYA  |  FOLDER 01 - 2D PRODUCTION WORKFLOW  |  VERSION 2.5) Tj
 ET
 BT
 /F2 19 Tf
@@ -281,7 +281,7 @@ BT
 /F2 8.5 Tf
 0.20 0.25 0.34 rg
 499.28 36 Td
-(Page 1 of 2) Tj
+(Page 1 of 3) Tj
 ET
 endstream
 endobj
@@ -303,7 +303,7 @@ BT
 /F2 8.5 Tf
 0.45 0.88 0.98 rg
 46 807.89 Td
-(SILLOW MILL / AKINOYA  |  FOLDER 01 - 2D PRODUCTION WORKFLOW  |  VERSION 2.4) Tj
+(SILLOW MILL / AKINOYA  |  FOLDER 01 - 2D PRODUCTION WORKFLOW  |  VERSION 2.5) Tj
 ET
 BT
 /F2 19 Tf
@@ -531,26 +531,262 @@ BT
 /F2 8.5 Tf
 0.20 0.25 0.34 rg
 499.28 36 Td
-(Page 2 of 2) Tj
+(Page 2 of 3) Tj
 ET
 endstream
 endobj
 8 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 7 0 R >>
 endobj
+9 0 obj
+<< /Length 4366 >>
+stream
+0.985 0.988 0.994 rg
+0 0 595.28 841.89 re f
+0.035 0.055 0.11 rg
+0 723.89 595.28 118 re f
+0.18 0.78 0.95 rg
+0 719.89 386.93 4 re f
+0.95 0.72 0.20 rg
+386.93 719.89 208.35 4 re f
+BT
+/F2 8.5 Tf
+0.45 0.88 0.98 rg
+46 807.89 Td
+(SILLOW MILL / AKINOYA  |  FOLDER 01 - 2D PRODUCTION WORKFLOW  |  VERSION 2.5) Tj
+ET
+BT
+/F2 19 Tf
+1 1 1 rg
+46 777.89 Td
+(Odi's 2D Production Workflow Master Guide) Tj
+ET
+BT
+/F1 10.5 Tf
+0.82 0.87 0.94 rg
+46 753.89 Td
+(Part 3: Character Consistency & Reference Order \(with source receipts\)) Tj
+ET
+BT
+/F1 8.5 Tf
+0.96 0.80 0.38 rg
+46 735.89 Td
+(Written by Odi Selis \(Sillow Mill\)  -  Updated December 2026) Tj
+ET
+0.07 0.12 0.22 rg
+46 681.89 4 16 re f
+BT
+/F2 12.5 Tf
+0.06 0.10 0.19 rg
+58 685.89 Td
+(5. Character Sheets First, Video Second) Tj
+ET
+BT
+/F1 10 Tf
+0.18 0.22 0.30 rg
+58 665.89 Td
+(New in v2.5. These steps come from public tutorials I checked at the timecodes shown.) Tj
+ET
+BT
+/F1 10 Tf
+0.18 0.22 0.30 rg
+58 651.39 Td
+(Where I translate them to my own 2D style, I say so.) Tj
+ET
+0.10 0.58 0.78 rg
+60 634.89 4 4 re f
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 632.89 Td
+(Make one character sheet per character before any video. Tutorial: Anthony) Tj
+ET
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 618.89 Td
+(Mediaz, "How to Create AI Anime Videos with Consistent Characters", 00:41-03:27) Tj
+ET
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 604.89 Td
+(\(two sheets, Nano Banana 2, format Auto, quality 1K\).) Tj
+ET
+0.10 0.58 0.78 rg
+60 589.89 4 4 re f
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 587.89 Td
+(Sheet layout used by Creating with Conor, 03:13-03:45: outfit only on the left,) Tj
+ET
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 573.89 Td
+(view from behind in the middle, face close-up on the right, with a deliberately) Tj
+ET
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 559.89 Td
+(simple face.) Tj
+ET
+0.10 0.58 0.78 rg
+60 544.89 4 4 re f
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 542.89 Td
+(Lock fixed marks in the prompt, e.g. a patch that stays centred on the chest in) Tj
+ET
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 528.89 Td
+(every panel \(Conor, 03:53-04:09\).) Tj
+ET
+0.10 0.58 0.78 rg
+60 513.89 4 4 re f
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 511.89 Td
+(Tell the model which reference is which character: "reference picture one is ...,) Tj
+ET
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 497.89 Td
+(reference picture two is ..." \(Anthony, 05:41-06:04\).) Tj
+ET
+0.07 0.12 0.22 rg
+46 464.89 4 16 re f
+BT
+/F2 12.5 Tf
+0.06 0.10 0.19 rg
+58 468.89 Td
+(6. Reference Order & Camera Rules For Multi-Scene Work) Tj
+ET
+0.10 0.58 0.78 rg
+60 450.89 4 4 re f
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 448.89 Td
+(Upload references in a fixed order: character sheets first, location third; keep) Tj
+ET
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 434.89 Td
+(the same order across scenes \(Conor, 06:20 and 07:27-07:43\).) Tj
+ET
+0.10 0.58 0.78 rg
+60 419.89 4 4 re f
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 417.89 Td
+(Leave the mood-board style image out of the video step so stray characters from) Tj
+ET
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 403.89 Td
+(it cannot appear \(Conor, 06:28\).) Tj
+ET
+0.10 0.58 0.78 rg
+60 388.89 4 4 re f
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 386.89 Td
+(Start each new scene from a different camera angle so cuts feel smooth, and keep) Tj
+ET
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 372.89 Td
+(characters from looking into the camera \(Conor, 02:49\).) Tj
+ET
+0.10 0.58 0.78 rg
+60 357.89 4 4 re f
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 355.89 Td
+(Conor asks for 12 frames per second for a hand-drawn feel \(06:03\). ODI STUDIO) Tj
+ET
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 341.89 Td
+(STATUS: not yet tested by me on a full release loop - try it on one clip first.) Tj
+ET
+0.93 0.96 0.99 rg
+46 272.39 503.28 62.50 re f
+0.14 0.65 0.85 rg
+46 272.39 3.5 62.50 re f
+BT
+/F2 9 Tf
+0.06 0.34 0.50 rg
+58 318.89 Td
+(ODI'S STUDIO NOTE) Tj
+ET
+BT
+/F1 9.4 Tf
+0.14 0.20 0.28 rg
+58 304.89 Td
+(The video models mentioned here are the ones named in the tutorials. Menus and) Tj
+ET
+BT
+/F1 9.4 Tf
+0.14 0.20 0.28 rg
+58 291.39 Td
+(model names change often, so follow feature names, not button positions \(Thanh) Tj
+ET
+BT
+/F1 9.4 Tf
+0.14 0.20 0.28 rg
+58 277.89 Td
+(Bui, 00:42\).) Tj
+ET
+0.82 0.85 0.90 rg
+46 52 503.28 0.7 re f
+BT
+/F1 8.5 Tf
+0.40 0.45 0.54 rg
+46 36 Td
+(Sillow Mill - Pioneer Membership Vault \(Folder 01: 2D Production Workflow\)  |  sillowmill.com/community/pioneer-lounge) Tj
+ET
+BT
+/F2 8.5 Tf
+0.20 0.25 0.34 rg
+499.28 36 Td
+(Page 3 of 3) Tj
+ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 9 0 R >>
+endobj
 xref
-0 9
+0 11
 0000000000 65535 f 
 0000000019 00000 n 
 0000000068 00000 n 
-0000000131 00000 n 
-0000000201 00000 n 
-0000000276 00000 n 
-0000005502 00000 n 
-0000005644 00000 n 
-0000010382 00000 n 
+0000000138 00000 n 
+0000000208 00000 n 
+0000000283 00000 n 
+0000005509 00000 n 
+0000005651 00000 n 
+0000010389 00000 n 
+0000010531 00000 n 
+0000014949 00000 n 
 trailer
-<< /Size 9 /Root 1 0 R >>
+<< /Size 11 /Root 1 0 R >>
 startxref
-10524
+15092
 %%EOF

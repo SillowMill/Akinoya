@@ -249,6 +249,9 @@ if (fs.existsSync(lessonsPath) && fs.existsSync(playbookPath)) {
         if (/pending|nog te/i.test(String(l.timestampOrSection))) {
           fail('Gate 4 · Receipts & Playbook', `Active lesson ${tag} still has pending timestampOrSection`);
         }
+        if (l.sourceType === 'youtube_tutorial' && !/\d{1,2}:\d{2}/.test(String(l.timestampOrSection))) {
+          fail('Gate 4 · Receipts & Playbook', `Active YouTube lesson ${tag} needs an mm:ss timecode`);
+        }
       } else if (l.status === 'concept / gecheckt') {
         conceptCount++;
       }

@@ -8829,7 +8829,7 @@ function createSeedLoungeStore() {
         category: "Visualizer 2D",
         mediaUrl: null,
         attachment: null,
-        pitch: "A lot of Pioneers ask how to keep 2D line weight, twilight palettes, and character silhouettes locked when animating shots with Higgsfield and 2D motion tools. I break down my full keyframe-anchor method inside Folder 01 (Workflow PDF v2.4), and you can ask follow-up questions right here.",
+        pitch: "A lot of Pioneers ask how to keep 2D line weight, twilight palettes, and character silhouettes locked when animating shots with Higgsfield and 2D motion tools. I break down my full keyframe-anchor method inside Folder 01 (Workflow Master PDF, latest version), and you can ask follow-up questions right here.",
         feedbackQuestion: "What part of building your own 2D music visualizer would you like me to break down next \u2014 style locking, seamless looping, or beat-synced export?",
         likedBy: ["user-odi-founder"],
         replies: [

@@ -32,3 +32,9 @@ Elke aanpassing aan **Folder 01 (`01_Production_Workflow`)**, een **Workflow PDF
 - **Gate 4:** Beide pagina's direct opgehaald (HTTP 200). L-001 bevat aantoonbaar *aspect ratio*, *720p/1080p*, *motion prompt* en *camera movement*. L-002 bevat de *Dolly*-presets en *Camera Controls*.
 - **Herstelde zwakke plek:** "First/Last Frame" stond in L-002 maar werd niet op de camera-controls-pagina teruggevonden → verwijderd als receipt. De regel "motion intensity 20–30% lager" is gemarkeerd als Odi-studioregel (geen Higgsfield-instelling). Exacte paginatitels als `sourceTitle` vastgelegd.
 - **Automatische checks:** `npm run verify:engine` PASS.
+
+### 2026-12-09 — Tijdcode-inspectie L-004 t/m L-007 en PDF Master v2.5 / Playbook v1.3
+- **Gate 4:** Hoofdstukken uit de YouTube-beschrijvingen (L-004, L-006, L-007) en de transcripten van alle 4 video's via de gewone YouTube-interface uitgelezen; elke tijdcode in de lessen komt uit die tekst. De directe transcript-download gaf een lege respons en is niet omzeild.
+- **Herstelde zwakke plekken:** (1) L-007: lensmaten 24mm/85mm en de modelvergelijking Kling/WAN stonden niet in de video → verwijderd. (2) L-004: Higgsfield Elements zit niet in die video → verwijderd. (3) L-005: ping-pong-loops en stofoverlays stonden niet in de video → vervangen door wat er echt wordt getoond; video is gesponsord door Higgsfield, dat staat nu in de receipt. (4) L-006: "prompt van 2-3 zinnen" stond niet letterlijk in de video → verwijderd.
+- **Ongetest, bewust zo gemarkeerd:** 12 fps voor handgetekend gevoel (Conor, 06:03) staat in de PDF als "nog niet door Odi getest".
+- **Wijziging:** Master v2.4 → v2.5 en Playbook v1.2 → v1.3 (elk nu 3 pagina's); Folder 01 verwijst naar de nieuwe versies. Folders 02–05 ongemoeid.

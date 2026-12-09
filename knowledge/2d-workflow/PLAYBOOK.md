@@ -39,13 +39,13 @@ Werkwijze vastgelegd in [.agents/skills/higgsfield-2d-scout/SKILL.md](../../.age
 
 | ID | Onderwerp | Bron / Creator | Tijdstip / Sectie (Receipt) | Doel-PDF | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **L-001** | Higgsfield I2V Keyframe-Anchor & Motion Prompts | [Higgsfield Official Blog](https://higgsfield.ai/blog/photo-to-ai-video) | Gids direct opgehaald 2026-12-09 (aspect ratio, 720p/1080p, motion prompt) | `Playbook v1.2` | `actief in workflow` |
-| **L-002** | Higgsfield Camera Motion Controls (Camera vs. Subject) | [Higgsfield Camera Controls](https://higgsfield.ai/camera-controls) | Preset-pagina (Dolly & Camera Controls) direct opgehaald 2026-12-09 | `Playbook v1.2` | `actief in workflow` |
+| **L-001** | Higgsfield I2V Keyframe-Anchor & Motion Prompts | [Higgsfield Official Blog](https://higgsfield.ai/blog/photo-to-ai-video) | Gids direct opgehaald 2026-12-09 (aspect ratio, 720p/1080p, motion prompt) | `Playbook v1.3` | `actief in workflow` |
+| **L-002** | Higgsfield Camera Motion Controls (Camera vs. Subject) | [Higgsfield Camera Controls](https://higgsfield.ai/camera-controls) | Preset-pagina (Dolly & Camera Controls) direct opgehaald 2026-12-09 | `Playbook v1.3` | `actief in workflow` |
 | **L-003** | 2D Re-Grounding, 4-Bar BPM Loop & Anti-Banding Export | [Sillow Mill Checklist v1.1](https://www.sillowmill.com/assets/workflows/Odi_Visualizer_Export_And_Loop_Checklist_v1.1.pdf) | Checklist p.1 + Playbook v1.2 p.2 | `Checklist v1.1` | `actief in workflow` |
-| **L-004** | Consistente 2D/Anime Personages (Elements & Sheets) | [Anthony Mediaz (YouTube)](https://www.youtube.com/watch?v=INZO_VI5Iv0) | oEmbed geverifieerd; `mm:ss` frame-check openstaand | `Master v2.4 → v2.5` | `concept / gecheckt` |
-| **L-005** | 2D Animatiepijplijn: Higgsfield Clips → Timeline & Sync | [Creating with Conor (YouTube)](https://www.youtube.com/watch?v=xOCEMDqVd4I) | oEmbed geverifieerd; `mm:ss` frame-check openstaand | `Playbook v1.2 → v1.3` | `concept / gecheckt` |
-| **L-006** | Photo-to-Video Setup & Credit-Slimme 720p→1080p Lus | [Thanh Bui Blog (YouTube)](https://www.youtube.com/watch?v=fGTtcANTJvU) | oEmbed geverifieerd; `mm:ss` frame-check openstaand | `Playbook v1.2 → v1.3` | `concept / gecheckt` |
-| **L-007** | Cinema Studio: Elements, Lenskeuze (24mm/85mm) & Modellen | [Metics Media (YouTube)](https://www.youtube.com/watch?v=3W1VhiKLNp4) | oEmbed geverifieerd; `mm:ss` frame-check openstaand | `Master v2.4 → v2.5` | `concept / gecheckt` |
+| **L-004** | Karakterbladen eerst, referentievolgorde | [Anthony Mediaz (YouTube)](https://www.youtube.com/watch?v=INZO_VI5Iv0) | 00:41-03:27, 05:41-06:04, 06:40-07:43 | `Master v2.5` | `actief in workflow` |
+| **L-005** | Meerdere scenes: bladvolgorde, cameraregels, 12 fps-gevoel | [Creating with Conor (YouTube)](https://www.youtube.com/watch?v=xOCEMDqVd4I) | 02:49, 03:13-04:09, 06:03-06:28, 09:00-09:41 (gesponsord door Higgsfield) | `Master v2.5` | `actief in workflow` |
+| **L-006** | Test klein, wijzig één ding, render final | [Thanh Bui Blog (YouTube)](https://www.youtube.com/watch?v=fGTtcANTJvU) | 01:32-01:41, 02:31-02:56, 03:35-04:21, 04:40 | `Playbook v1.3` | `actief in workflow` |
+| **L-007** | Cinema Studio: projecten, Elements, @-verwijzingen | [Metics Media (YouTube)](https://www.youtube.com/watch?v=3W1VhiKLNp4) | 11:42-16:15, 16:25-17:59, 18:13-19:16 | `Playbook v1.3` | `actief in workflow` |
 
 ---
 
@@ -75,7 +75,7 @@ Werkwijze vastgelegd in [.agents/skills/higgsfield-2d-scout/SKILL.md](../../.age
 
 ### L-003 — Sillow Mill 2D Re-Grounding, 4-Bar BPM Looping & Anti-Banding Master Export
 - **Bron:** Odi's Studio Baseline (`https://www.sillowmill.com/assets/workflows/Odi_Visualizer_Export_And_Loop_Checklist_v1.1.pdf`)
-- **Tijdstip / Sectie:** Checklist v1.1 p.1 + Playbook v1.2 p.2 (`receiptVerified: true`)
+- **Tijdstip / Sectie:** Checklist v1.1 p.1 + Playbook v1.3 p.2 (`receiptVerified: true`)
 - **Concrete stappen & instellingen:**
   1. Split-and-swap op exacte 4-bar BPM-duur (bijv. `8.0s` op 120 BPM) met 12–18 frames crossfade in het midden.
   2. Compositing in 16-bit + 2–3% subtiele monochrome filmgrain over donkere achtergronden (`#040812`) tegen compressie-banding.
@@ -84,33 +84,51 @@ Werkwijze vastgelegd in [.agents/skills/higgsfield-2d-scout/SKILL.md](../../.age
 - **Relevantie voor Odi's 2D-stijl:** De vaste Sillow Mill kwaliteitsstempel vóór release.
 - **Status:** `actief in workflow`
 
-### L-004 — Consistente 2D/Anime Personages via Asset Sheets & Higgsfield Elements
-- **Bron / Video:** *How to Create AI Anime Videos with Consistent Characters* — Anthony Mediaz (`https://www.youtube.com/watch?v=INZO_VI5Iv0`)
-- **Tijdstip / Minuut:** oEmbed & samenvatting geverifieerd op 2026-12-09; exacte `mm:ss`-tijdcode nog te checken vóór promotie naar `Master v2.5`.
-- **Concrete stappen & instellingen:** 3-aanzicht 2D turnaround- en expressiesheet opslaan als herbruikbare *Higgsfield Elements*, gevolgd door subtiele micro-bewegingen (ademhaling, bewegend haar).
-- **Relevantie voor Odi's 2D-stijl:** Sluit direct aan op Sillow Mill Character Locking en toekomstige member-avatars in muziekvisualizers.
-- **Status:** `concept / gecheckt`
+### L-004 — Karakterbladen eerst, referentievolgorde vastleggen
+- **Bron / Video:** *How to Create AI Anime Videos with Consistent Characters* — Anthony Mediaz (YouTube) (https://www.youtube.com/watch?v=INZO_VI5Iv0)
+- **Tijdcodes (receipt):** 00:41-03:27 (twee karakterbladen), 05:41-06:04 (referentiebeelden benoemen), 06:40-07:43 (video-instellingen)
+- **Concrete stappen & instellingen:**
+  1. Maak per personage eerst een karakterblad voordat je video genereert (00:41-03:27; Nano Banana 2, format Auto, kwaliteit 1K).
+  2. Zeg in de prompt welk referentiebeeld welk personage is: "reference picture one is ..., two is ..." en controleer de volgorde (05:41-06:04).
+  3. Videomodel-instellingen in de video: 16:9, HD (4K optioneel), tot 15 s, hoge bitrate, geluid aan (06:40-07:34).
+- **Relevantie voor Odi's 2D-stijl:** Voor Character Locking en de latere member-avatars: eerst bladen, dan beweging. De video gebruikt geen Higgsfield Elements; dat staat bij L-007.
+- **Status:** `actief in workflow` (opgenomen in `Odi_2D_Production_Workflow_Master_v2.5.pdf`)
 
-### L-005 — End-to-End 2D Animatiepijplijn: Higgsfield Clips naar Timeline-Edit & Audio-Sync
-- **Bron / Video:** *How to Make 2D Animation Videos with AI (Full Guide)* — Creating with Conor (`https://www.youtube.com/watch?v=xOCEMDqVd4I`)
-- **Tijdstip / Minuut:** oEmbed & samenvatting geverifieerd op 2026-12-09; exacte `mm:ss`-tijdcode nog te checken vóór promotie.
-- **Concrete stappen & instellingen:** Korte losse 2D-clips (`4–8s`) monteren in CapCut / Premiere / After Effects op de beat met crossfade/ping-pong-loops en lichte stof/grain-overlays.
-- **Relevantie voor Odi's 2D-stijl:** Toegankelijke route voor leden in `#visualizers-2d` zonder zware VFX-software.
-- **Status:** `concept / gecheckt`
+### L-005 — Meerdere scenes: bladvolgorde, cameraregels en 12 fps-gevoel
+- **Bron / Video:** *How to Make 2D Animation Videos with AI (Full Guide)* — Creating with Conor (YouTube) (https://www.youtube.com/watch?v=xOCEMDqVd4I)
+- **Tijdcodes (receipt):** 02:49 (cameraregels), 03:13-04:09 (bladindeling), 06:03-06:28 (12 fps, referentievolgorde), 09:00-09:41 (CapCut-montage); video is gesponsord door Higgsfield (00:24)
+- **Concrete stappen & instellingen:**
+  1. Bladindeling: outfit links, achterkant midden, gezicht rechts, bewust simpel gezicht (03:13-03:45); vaste kenmerken in elk paneel vastzetten (04:01).
+  2. Referenties in vaste volgorde uploaden (bladen eerst, locatie derde); stijlbeeld weglaten zodat er geen vreemde personages in komen (06:20-06:28).
+  3. Elke scene vanuit een andere hoek starten en nooit in de camera laten kijken (02:49).
+  4. Prompt vraagt 12 beelden per seconde voor een handgetekend gevoel (06:03); montage in CapCut, fade-out 3 s, export 1080p MP4 30 fps (09:00-09:41).
+- **Relevantie voor Odi's 2D-stijl:** Bruikbaar voor multi-scene visualizers. 12 fps heb ik zelf nog niet getest op een volledige release-loop; eerst op een korte clip proberen.
+- **Status:** `actief in workflow` (opgenomen in `Odi_2D_Production_Workflow_Master_v2.5.pdf`)
 
-### L-006 — Snelle Photo-to-Video Setup & Credit-Slimme 720p→1080p Iteratielus
-- **Bron / Video:** *Higgsfield AI Beginner Tutorial: Turn a Photo into Video | 5-Minute Guide* — Thanh Bui Blog (`https://www.youtube.com/watch?v=fGTtcANTJvU`)
-- **Tijdstip / Minuut:** oEmbed & samenvatting geverifieerd op 2026-12-09; exacte `mm:ss`-tijdcode nog te checken vóór promotie.
-- **Concrete stappen & instellingen:** Eerst `16:9` / `9:16` en `5s` vastzetten, beweging testen op `720p`, korte gerichte motion prompt (2–3 zinnen) en pas definitieve take op `1080p` exporteren.
-- **Relevantie voor Odi's 2D-stijl:** Voorkomt credit-verspilling bij leden die voor het eerst een 2D-cover laten bewegen.
-- **Status:** `concept / gecheckt`
+### L-006 — Test klein, wijzig één ding, render dan final
+- **Bron / Video:** *Higgsfield AI Beginner Tutorial: Turn a Photo into Video | 5-Minute Guide* — Thanh Bui Blog (YouTube) (https://www.youtube.com/watch?v=fGTtcANTJvU)
+- **Tijdcodes (receipt):** 01:32-01:41 (10 s en 720p), 02:31-02:56 (push-in, cost check), 03:35-04:21 (één variabele, 1080p, download-check), 04:40 (rechten)
+- **Concrete stappen & instellingen:**
+  1. Testrender: 10 seconden en 720p (01:32-01:41).
+  2. Geen orbit, pan, zoom en push combineren; prompts geven geen garantie op exacte beweging (02:31-02:41).
+  3. Lees de actuele credit-kosten voor elke generate (02:48-02:56).
+  4. Pas bij een foute beweging maar één instructie aan, bv. zeer langzame push-in over de volle 10 s (03:35-03:45).
+  5. Final op 1080p als beschikbaar, daarna opnieuw bekijken; opgeslagen bestand lokaal afspelen en referentie plus prompt erbij bewaren (03:53-04:21).
+  6. Gebruik alleen beeld, gezichten en muziek waarvoor je toestemming hebt (04:40).
+- **Relevantie voor Odi's 2D-stijl:** Voorkomt credit-verspilling bij Pioneers in #visualizers-2d.
+- **Status:** `actief in workflow` (opgenomen in `Odi_Higgsfield_2D_Visualizer_Playbook_v1.3.pdf`)
 
-### L-007 — Higgsfield Cinema Studio Overzicht: Elements, Lenskeuze & Multi-Model Keuze
-- **Bron / Video:** *Master Higgsfield AI in 20 Minutes (Beginner Tutorial)* — Metics Media (`https://www.youtube.com/watch?v=3W1VhiKLNp4`)
-- **Tijdstip / Minuut:** oEmbed & samenvatting geverifieerd op 2026-12-09; exacte `mm:ss`-tijdcode nog te checken vóór promotie.
-- **Concrete stappen & instellingen:** Achtergrondstijl + karakter opslaan in *Cinema Studio Elements*, bewust kiezen tussen `24mm` (werelddiepte) en `85mm` (portretcompressie), en per shot het model kiezen dat 2D-contouren het strakst houdt.
-- **Relevantie voor Odi's 2D-stijl:** Goede basis voor een nieuw hoofdstuk *Lens- & Modelkeuze voor 2D-Visualizers* in de volgende PDF-update.
-- **Status:** `concept / gecheckt`
+### L-007 — Cinema Studio: projecten, Elements en @-verwijzingen
+- **Bron / Video:** *Master Higgsfield AI in 20 Minutes (Beginner Tutorial)* — Metics Media (YouTube) (https://www.youtube.com/watch?v=3W1VhiKLNp4)
+- **Tijdcodes (receipt):** 11:42-16:15 (project en Elements), 16:25-17:59 (Genre/Style/Camera en @-prompt), 18:13-19:16 (480p test, upscale 1080p)
+- **Concrete stappen & instellingen:**
+  1. Video > Cinema Studio > Projects > New Project (11:55-12:34).
+  2. Sla Character, Location en Prop op als Elements via Create Element (14:10-16:15).
+  3. Typ @ in de prompt om Elements te kiezen (17:22-17:59).
+  4. Genre, Style en Camera staan in de video op Auto (16:33-16:45).
+  5. Eerste generatie op 480p; daarna Edit > Upscale > 1080p (18:19 en 18:58-19:16).
+- **Relevantie voor Odi's 2D-stijl:** Basis voor herbruikbare personages en locaties. Eerdere aannames over lensmaten (24mm/85mm) en modelvergelijking (Kling/WAN) stonden NIET in de video en zijn verwijderd.
+- **Status:** `actief in workflow` (opgenomen in `Odi_Higgsfield_2D_Visualizer_Playbook_v1.3.pdf`)
 
 ---
 

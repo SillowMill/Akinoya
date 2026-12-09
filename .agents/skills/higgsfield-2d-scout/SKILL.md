@@ -62,7 +62,7 @@ Every lesson entry MUST contain:
 - `receiptVerified` (`true` only when source + timestamp/section was directly verified; `false` otherwise)
 - `concreteStepsAndSettings` (array of actionable steps / parameter settings)
 - `relevanceForOdi2DStyle` (explicit translation to Sillow Mill 2D visualizers)
-- `targetPdf` (which Folder 01 PDF it informs, e.g. `Odi_Higgsfield_2D_Visualizer_Playbook_v1.2.pdf`)
+- `targetPdf` (which Folder 01 PDF it informs, e.g. `Odi_Higgsfield_2D_Visualizer_Playbook_v1.3.pdf`)
 - `status`: `"concept / gecheckt"` or `"actief in workflow"`
 
 ## Step 5: Promote to PDFs & Run Mandatory Self-Check Loop

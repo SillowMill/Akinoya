@@ -180,6 +180,8 @@ function buildPageStream(docMeta, pageData, pageNum, totalPages) {
     y -= 12;
   }
 
+  if (y < 62) throw new Error(`Page ${pageNum} of ${docMeta.title} overflows (y=${y.toFixed(1)})`);
+
   // Footer rule & page counter
   ops.push('0.82 0.85 0.90 rg');
   ops.push(`46 52 ${(W - 92).toFixed(2)} 0.7 re f`);
@@ -259,9 +261,9 @@ function buildPdfBuffer(doc) {
 
 const DOCS = [
   {
-    filename: 'Odi_2D_Production_Workflow_Master_v2.4.pdf',
+    filename: 'Odi_2D_Production_Workflow_Master_v2.5.pdf',
     folderTag: 'FOLDER 01 - 2D PRODUCTION WORKFLOW',
-    versionLabel: 'VERSION 2.4',
+    versionLabel: 'VERSION 2.5',
     updatedDate: 'December 2026',
     title: "Odi's 2D Production Workflow Master Guide",
     pages: [
@@ -322,12 +324,39 @@ const DOCS = [
           },
         ],
       },
+      {
+        heading: 'Part 3: Character Consistency & Reference Order (with source receipts)',
+        sections: [
+          {
+            title: '5. Character Sheets First, Video Second',
+            intro:
+              'New in v2.5. These steps come from public tutorials I checked at the timecodes shown. Where I translate them to my own 2D style, I say so.',
+            bullets: [
+              'Make one character sheet per character before any video. Tutorial: Anthony Mediaz, "How to Create AI Anime Videos with Consistent Characters", 00:41-03:27 (two sheets, Nano Banana 2, format Auto, quality 1K).',
+              'Sheet layout used by Creating with Conor, 03:13-03:45: outfit only on the left, view from behind in the middle, face close-up on the right, with a deliberately simple face.',
+              'Lock fixed marks in the prompt, e.g. a patch that stays centred on the chest in every panel (Conor, 03:53-04:09).',
+              'Tell the model which reference is which character: "reference picture one is ..., reference picture two is ..." (Anthony, 05:41-06:04).',
+            ],
+          },
+          {
+            title: '6. Reference Order & Camera Rules For Multi-Scene Work',
+            bullets: [
+              'Upload references in a fixed order: character sheets first, location third; keep the same order across scenes (Conor, 06:20 and 07:27-07:43).',
+              'Leave the mood-board style image out of the video step so stray characters from it cannot appear (Conor, 06:28).',
+              'Start each new scene from a different camera angle so cuts feel smooth, and keep characters from looking into the camera (Conor, 02:49).',
+              'Conor asks for 12 frames per second for a hand-drawn feel (06:03). ODI STUDIO STATUS: not yet tested by me on a full release loop - try it on one clip first.',
+            ],
+            tipBox:
+              'The video models mentioned here are the ones named in the tutorials. Menus and model names change often, so follow feature names, not button positions (Thanh Bui, 00:42).',
+          },
+        ],
+      },
     ],
   },
   {
-    filename: 'Odi_Higgsfield_2D_Visualizer_Playbook_v1.2.pdf',
+    filename: 'Odi_Higgsfield_2D_Visualizer_Playbook_v1.3.pdf',
     folderTag: 'FOLDER 01 - HIGGSFIELD 2D PLAYBOOK',
-    versionLabel: 'VERSION 1.2',
+    versionLabel: 'VERSION 1.3',
     updatedDate: 'December 2026',
     title: 'Higgsfield to 2D Visualizer Playbook',
     pages: [
@@ -382,6 +411,33 @@ const DOCS = [
               'TikTok / Instagram Reels Teaser (9:16, 15-30 seconds with clean bottom/right safe zones for captions and buttons).',
               'Pioneer Lounge WIP Post: Drop your test loop or reference frame in #visualizers-2d for direct studio notes before release day.',
             ],
+          },
+        ],
+      },
+      {
+        heading: 'Part 3: Test-Then-Final Loop & Cinema Studio Elements (with source receipts)',
+        sections: [
+          {
+            title: '5. Cheap Test, One Change, Then Final Render',
+            intro:
+              'New in v1.3. Sources are public tutorials checked at the timecodes shown.',
+            bullets: [
+              'First test at low resolution: 10 seconds at 720p (Thanh Bui, 01:32-01:41) or 480p in Cinema Studio (Metics Media, 18:19).',
+              'If the move is wrong, change only one thing, e.g. a very slow push-in across the full length (Thanh Bui, 03:35-03:45).',
+              'Then render the final at 1080p if available and review it again, because it can differ from the test (Thanh Bui, 03:53-04:05). In Cinema Studio you can use Edit > Upscale > 1080p (Metics Media, 18:58-19:16).',
+              'Avoid combining orbit, pan, zoom and push in one prompt, and remember prompts do not guarantee exact movement (Thanh Bui, 02:31-02:41).',
+              'Read the credit cost before each generate, and play the saved file locally; keep reference and prompt next to it (Thanh Bui, 02:48-02:56 and 04:05-04:21).',
+            ],
+          },
+          {
+            title: '6. Reusable Elements (Cinema Studio)',
+            bullets: [
+              'Create a project, then save a Character, a Location and a Prop as Elements (Metics Media, 11:42-16:15).',
+              'In the prompt type @ to pull each Element in, so the model knows who, where and what they hold (17:22-17:59).',
+              'Genre, Style and Camera controls exist in Cinema Studio; the tutorial leaves them on Auto (16:33-16:45).',
+            ],
+            tipBox:
+              'Only use images, faces and music you have the right to use (Thanh Bui, 04:40). One of the tutorials above is sponsored by Higgsfield (Conor, 00:24), so I only keep settings I can see on screen.',
           },
         ],
       },
