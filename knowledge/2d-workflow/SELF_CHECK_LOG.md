@@ -51,3 +51,9 @@ Elke aanpassing aan **Folder 01 (`01_Production_Workflow`)**, een **Workflow PDF
 - **Gate 2/4:** De PDF bevat geen YouTube-tijdcodes, creator-namen of bot-taal: de generator controleert dat bij elke run en stopt anders. Alle bron-receipts blijven alleen in `lessons.json` en dit playbook.
 - **Gate 3:** Eén PDF (`Sillow_Mill_2D_Production_Workflow.pdf`, v3.0, 6 pagina's); `verify:engine` eist nu precies één PDF in `public/assets/workflows/`. Pagina-overflow wordt in de generator gecontroleerd.
 - **Eigen-projecten-regel:** 12 fps staat in het dossier als "not yet tested by me"; camera- en Higgsfield-punten zijn geformuleerd als eigen werkwijze of startpunt, zonder tests te claimen die niet zijn gedaan.
+
+### 2026-12-09 — Mobile app-polish Community Hub (390 px)
+- **Gate 1:** Alleen de Community Hub-shell (header + onderste balk-ruimte) aangepast; Folders 02–05 en alle inhoud ongemoeid.
+- **Oorzaak overlap:** het venster scrolt in de hub niet, maar de banner erboven maakte de hub 72 px te hoog, waardoor de onderkant buiten beeld viel en de vaste onderste balk echte inhoud afdekte. De hub is nu exact zo hoog als de ruimte onder de banner (gemeten), en de balk heeft een eigen strook.
+- **Header:** twee regels (kicker + sectienaam) in plaats van één afgekapte titel; op mobiel korte sectienamen, vanaf tablet de volledige naam. Geen `…`, geen overlap met de knoppen.
+- **Gemeten:** 390x844 onderkant hub = bovenkant balk (771), Unlock the Vault klikbaar boven de balk, geen horizontale overflow; ook 768x1024 en 1440x900 correct.

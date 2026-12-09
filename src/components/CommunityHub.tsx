@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -188,6 +188,7 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
   // Sticky header measurement: docks the sidebar exactly beneath the header on every
   // viewport (iPad portrait/landscape) so nothing floats or leaves a see-through gap.
   const hubHeaderRef = useRef<HTMLElement | null>(null);
+  const hubShellRef = useRef<HTMLDivElement | null>(null);
   // Isolated internal scroll container (the window itself never scrolls on this view):
   // eliminates iOS/iPadOS Safari rubber-banding, sticky recalculation lag & URL-bar reflows.
   const hubScrollRef = useRef<HTMLElement | null>(null);
@@ -216,6 +217,36 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
       apply.cancel();
       observer?.disconnect();
       window.removeEventListener('resize', apply);
+    };
+  }, []);
+
+  // The window never scrolls on this view, so the shell must be exactly as tall as the space
+  // below whatever sits above it (announcement banner etc.). Otherwise its bottom part is pushed
+  // off-screen, and the fixed bottom nav ends up covering real content and buttons.
+  useLayoutEffect(() => {
+    const el = hubShellRef.current;
+    if (!el || typeof window === 'undefined') return;
+    const apply = () => {
+      const top = Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY));
+      el.style.setProperty('--hub-top-offset', `${top}px`);
+    };
+    apply();
+    const observers: ResizeObserver[] = [];
+    if (typeof ResizeObserver !== 'undefined') {
+      let sib = el.previousElementSibling;
+      while (sib) {
+        const ro = new ResizeObserver(() => apply());
+        ro.observe(sib);
+        observers.push(ro);
+        sib = sib.previousElementSibling;
+      }
+    }
+    window.addEventListener('resize', apply, { passive: true });
+    window.addEventListener('orientationchange', apply);
+    return () => {
+      observers.forEach((o) => o.disconnect());
+      window.removeEventListener('resize', apply);
+      window.removeEventListener('orientationchange', apply);
     };
   }, []);
 
@@ -625,6 +656,43 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
     }
   };
 
+  const getFullSectionName = () => {
+    switch (activeSection) {
+      case 'welcome':
+        return 'Welcome & Vision';
+      case 'downloads':
+      case 'drive-vault':
+        return 'Drive Asset Vault';
+      case 'discussion':
+        return 'Pioneer Lounge';
+      case 'creators':
+        return 'Favorite Planets & Leaderboard';
+      case 'governance':
+        return 'Lore & Governance Portal';
+      default:
+        return 'Community Hub';
+    }
+  };
+
+  // Short, deliberate section names for the compact mobile header (no ellipsis)
+  const getMobileSectionName = () => {
+    switch (activeSection) {
+      case 'welcome':
+        return 'Welcome & Vision';
+      case 'downloads':
+      case 'drive-vault':
+        return 'Drive Asset Vault';
+      case 'discussion':
+        return 'Pioneer Lounge';
+      case 'creators':
+        return 'Leaderboard';
+      case 'governance':
+        return 'Lore & Governance';
+      default:
+        return 'Community Hub';
+    }
+  };
+
   // Paywall Upgrade Modal state
   const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
   const [upgradeModalReason, setUpgradeModalReason] = useState<string>(
@@ -979,7 +1047,7 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
 
 
   return (
-    <div className="app-shell community-app-shell community-scroll-container community-hub-container relative h-[100dvh] w-full overflow-hidden bg-[#03060c] text-white flex flex-col font-sans selection:bg-cyan-500/30 selection:text-cyan-200">
+    <div ref={hubShellRef} className="app-shell community-app-shell community-scroll-container community-hub-container relative h-[100dvh] w-full overflow-hidden bg-[#03060c] text-white flex flex-col font-sans selection:bg-cyan-500/30 selection:text-cyan-200">
       {/* Top Universal Header Bar (static: sits above the internal scroller, never repositions during scroll) */}
       <header
         ref={hubHeaderRef}
@@ -999,11 +1067,17 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
 
           <div className="flex items-center gap-2 min-w-0">
             <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse shrink-0" />
-            <span
-              key={activeSection}
-              className="scifi-header-morph text-xs sm:text-sm font-display font-bold tracking-wider text-white uppercase truncate"
-            >
-              {getDynamicHeaderTitle()}
+            {/* Two intentional lines (kicker + section) on every screen: nothing is cut off with an ellipsis */}
+            <span key={activeSection} data-hub-title="true" className="scifi-header-morph min-w-0">
+              <span className="flex flex-col leading-[1.15] min-w-0">
+                <span className="block text-[8.5px] sm:text-[10px] font-mono font-bold tracking-[0.16em] text-cyan-300/90 uppercase whitespace-nowrap">
+                  Äkinoya Community Hub
+                </span>
+                <span className="block text-[13px] sm:text-sm font-display font-bold tracking-[0.03em] sm:tracking-wider text-white sm:uppercase whitespace-nowrap">
+                  <span className="sm:hidden">{getMobileSectionName()}</span>
+                  <span className="hidden sm:inline">{getFullSectionName()}</span>
+                </span>
+              </span>
             </span>
           </div>
         </div>

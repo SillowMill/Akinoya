@@ -539,6 +539,11 @@ body:has(.community-scroll-container) {
 /* Community Hub isolated app-height: the window itself never scrolls (no iOS
    rubber-banding, no sticky recalculation against the root, no URL-bar reflow).
    All scrolling happens inside `.hub-main-scroll` / `.hub-sidebar-scroll`. */
+/* The hub fills exactly the space below any banner above it (measured in CommunityHub). */
+.community-hub-container {
+  height: calc(100dvh - var(--hub-top-offset, 0px)) !important;
+}
+
 html:has(.community-app-shell),
 body:has(.community-app-shell) {
   height: 100%;
@@ -947,9 +952,18 @@ canvas {
     display: none !important;
   }
 
-  /* Padding for Page Content to prevent overlap behind fixed bottom navigation */
+  /* Community Hub: the fixed bottom nav gets its own reserved strip, so the scrolling content
+     (and every button in it) ends above the bar instead of sliding underneath it. */
+  .community-hub-container {
+    padding-bottom: calc(59px + max(14px, env(safe-area-inset-bottom, 14px)));
+  }
+
   .portrait-bottom-safe-pad {
-    padding-bottom: calc(76px + env(safe-area-inset-bottom, 16px) + 1.5rem) !important;
+    padding-bottom: 1.5rem !important;
+  }
+
+  .community-hub-container .hub-main-scroll {
+    scroll-padding-bottom: 1rem;
   }
 
   .portrait-bottom-safe-pad-workflows {
