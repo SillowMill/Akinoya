@@ -3122,15 +3122,27 @@ function renderSillowMillEmailShell(opts) {
             <td height="3" bgcolor="#D4AF37" style="height:3px;line-height:3px;font-size:0;background:linear-gradient(90deg,#0C101B 0%,#D4AF37 25%,#F5C451 50%,#D4AF37 75%,#0C101B 100%);">&nbsp;</td>
           </tr>
 
-          <!-- SILLOW MILL Brand Header -->
+          <!-- SILLOW MILL Brand Header: [Logo] | [SILLOW MILL / \xC4KINOYA UNIVERSE (untouched)] -->
           <tr>
-            <td align="center" bgcolor="#0C101B" style="padding:32px 36px 24px 36px;border-bottom:1px solid #1E2436;">
-              <div style="font-size:20px;font-weight:800;letter-spacing:0.34em;text-transform:uppercase;color:#F8FAFC;line-height:1.2;margin:0 0 6px 0;">
-                SILLOW MILL
-              </div>
-              <div style="font-size:10px;font-weight:600;letter-spacing:0.28em;text-transform:uppercase;color:#D4AF37;line-height:1.4;margin:0;">
-                &Auml;KINOYA UNIVERSE
-              </div>
+            <td align="center" bgcolor="#0C101B" style="padding:32px 36px 24px 36px;border-bottom:1px solid #1E2436;background-color:#0C101B;">
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto;border-collapse:collapse;">
+                <tr>
+                  <td valign="middle" bgcolor="#0C101B" style="padding:0 16px 0 0;background-color:#0C101B;line-height:0;font-size:0;">
+                    <img src="https://www.sillowmill.com/Sillowmilllogo.png" alt="Sillow Mill" width="50" height="36" style="display:block;width:50px;height:36px;border:0;outline:none;text-decoration:none;background-color:#0C101B;" />
+                  </td>
+                  <td valign="middle" style="padding:0 16px 0 0;">
+                    <div style="width:1px;height:36px;background-color:#3D3422;line-height:36px;font-size:0;">&nbsp;</div>
+                  </td>
+                  <td valign="middle" align="center">
+                    <div style="font-size:20px;font-weight:800;letter-spacing:0.34em;text-transform:uppercase;color:#F8FAFC;line-height:1.2;margin:0 0 6px 0;">
+                      SILLOW MILL
+                    </div>
+                    <div style="font-size:10px;font-weight:600;letter-spacing:0.28em;text-transform:uppercase;color:#D4AF37;line-height:1.4;margin:0;">
+                      &Auml;KINOYA UNIVERSE
+                    </div>
+                  </td>
+                </tr>
+              </table>
             </td>
           </tr>
 
