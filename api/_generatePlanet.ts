@@ -3202,7 +3202,7 @@ export async function generateSingleWorldByIdentifier(options?: {
     };
   }
 
-  const { sendWorldReadyEmail } = await import('../src/server/resendEmailService');
+  const { sendWorldReadyEmail, validateGeneratedMainPlanetImageUrl } = await import('../src/server/resendEmailService');
   const { saveSubmissionRecord, findExistingSubmissionByAccount } = await import('../src/server/authVoteService');
 
   try {
@@ -3341,16 +3341,28 @@ export async function generateSingleWorldByIdentifier(options?: {
     let finalNotifCell = alreadyNotified ? existingNotifRaw : 'NEE';
 
     if (!alreadyNotified) {
-      emailRes = await sendWorldReadyEmail({
-        email: world.email,
-        authorName: world.authorName,
-        planetName: world.planetName,
-        biome: world.biome,
-        heroImageUrl: generatedRenders['01_main'],
-        videoUrl,
-      });
-      if (emailRes.sent) {
-        finalNotifCell = `JA (${emailRes.timestamp})`;
+      const mainPlanetViewUrl = String(generatedRenders['01_main'] || photoUrls[0] || '').trim();
+      const mainImgCheck = validateGeneratedMainPlanetImageUrl(mainPlanetViewUrl);
+      if (!mainImgCheck.valid) {
+        emailRes = {
+          sent: false,
+          blocked: true,
+          statusLabel: 'Geblokkeerd: Geen gegenereerde 01_Main_Planet_View URL',
+          error: mainImgCheck.reason,
+        };
+      } else {
+        emailRes = await sendWorldReadyEmail({
+          email: world.email,
+          authorName: world.authorName,
+          planetName: world.planetName,
+          biome: world.biome,
+          heroImageUrl: mainImgCheck.url,
+          videoUrl,
+          allowTestFallback: false,
+        });
+        if (emailRes.sent) {
+          finalNotifCell = `JA (${emailRes.timestamp})`;
+        }
       }
     }
 

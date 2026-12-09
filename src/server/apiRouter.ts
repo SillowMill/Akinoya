@@ -92,6 +92,7 @@ import {
   sendWallpaperPackEmail,
   sendWorldRegistrationConfirmationEmail,
   sendWorldReadyEmail,
+  validateGeneratedMainPlanetImageUrl,
 } from './resendEmailService';
 import { validatePlanetName, validateUserText } from '../utils/profanityFilter';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
@@ -1846,6 +1847,7 @@ apiRouter.post('/admin/send-test-email', async (req: Request, res: Response): Pr
         planetName: samplePlanetName,
         biome: sampleBiome,
         heroImageUrl: sampleHeroImageUrl || undefined,
+        allowTestFallback: true,
       });
     }
 
@@ -1900,33 +1902,56 @@ apiRouter.post('/admin/notify-ready-worlds', async (req: Request, res: Response)
         success: true,
         dryRun: true,
         eligibleCount: pendingWorlds.length,
-        worlds: pendingWorlds.map((w: any) => ({
-          rowNumber: w.rowNumber,
-          registrationId: w.registrationId,
-          email: w.email,
-          authorName: w.authorName,
-          planetName: w.planetName,
-          biome: w.biome,
-          hasHeroImage: Boolean(w.heroImageUrl),
-          generationStatus: w.generationStatus,
-          notificationMail: w.notificationMail,
-        })),
+        worlds: pendingWorlds.map((w: any) => {
+          const imgCheck = validateGeneratedMainPlanetImageUrl(w.heroImageUrl);
+          return {
+            rowNumber: w.rowNumber,
+            registrationId: w.registrationId,
+            email: w.email,
+            authorName: w.authorName,
+            planetName: w.planetName,
+            biome: w.biome,
+            mainPlanetViewUrl: w.heroImageUrl || null,
+            hasValidGeneratedMainPlanetView: imgCheck.valid,
+            blockedReason: imgCheck.valid ? null : imgCheck.reason,
+            generationStatus: w.generationStatus,
+            notificationMail: w.notificationMail,
+          };
+        }),
       });
       return;
     }
 
     const dispatched: any[] = [];
     let sentCount = 0;
+    let blockedCount = 0;
     let failedCount = 0;
 
     for (const world of pendingWorlds) {
+      // Strict guardrail: require real generated 01_Main_Planet_View (Foto_URLs[0]), NEVER static website fallback
+      const imgCheck = validateGeneratedMainPlanetImageUrl(world.heroImageUrl);
+      if (!imgCheck.valid) {
+        blockedCount++;
+        dispatched.push({
+          rowNumber: world.rowNumber,
+          registrationId: world.registrationId,
+          email: world.email,
+          planetName: world.planetName,
+          sent: false,
+          blocked: true,
+          error: imgCheck.reason,
+        });
+        continue;
+      }
+
       const mailRes = await sendWorldReadyEmail({
         email: world.email,
         authorName: world.authorName,
         planetName: world.planetName,
         biome: world.biome,
-        heroImageUrl: world.heroImageUrl || undefined,
+        heroImageUrl: imgCheck.url,
         videoUrl: world.videoUrl || undefined,
+        allowTestFallback: false,
       });
 
       if (mailRes.sent) {
@@ -1938,6 +1963,7 @@ apiRouter.post('/admin/notify-ready-worlds', async (req: Request, res: Response)
           registrationId: world.registrationId,
           email: world.email,
           planetName: world.planetName,
+          mainPlanetViewUrl: imgCheck.url,
           sent: true,
           resendId: mailRes.id,
           notificationLabel: label,
@@ -1957,10 +1983,11 @@ apiRouter.post('/admin/notify-ready-worlds', async (req: Request, res: Response)
     }
 
     res.status(200).json({
-      success: failedCount === 0,
+      success: failedCount === 0 && blockedCount === 0,
       dryRun: false,
       checked: pendingWorlds.length,
       sent: sentCount,
+      blocked: blockedCount,
       failed: failedCount,
       results: dispatched,
     });

@@ -388,10 +388,62 @@ export async function sendWallpaperPackEmail(params: {
   });
 }
 
+const STATIC_WEBSITE_FALLBACK_IMAGE_PATTERNS = [
+  /sillowmill\.com\/(assets|images)\//i,
+  /\/assets\/amlemi_renders\//i,
+  /\/assets\/wallpapers\//i,
+  /email_planet_bg\./i,
+  /akinoya_hero_bg/i,
+  /akinoya_exact_planet/i,
+  /planet_akinoya_/i,
+  /world_view_planet/i,
+  /akinoya-wallpaper/i,
+  /\/galaxy\.png/i,
+  /bingaa_comic_cover/i,
+];
+
+/**
+ * Validates that a `01_Main_Planet_View` URL is a real, user-specific generated render
+ * (e.g. fal.ai / Higgsfield / Supabase Storage / CDN) and NOT empty or a static website fallback asset.
+ */
+export function validateGeneratedMainPlanetImageUrl(rawUrl?: string): {
+  valid: boolean;
+  url: string;
+  reason?: string;
+} {
+  const url = String(rawUrl || '').trim();
+  if (!url) {
+    return {
+      valid: false,
+      url: '',
+      reason: 'MISSING_MAIN_PLANET_VIEW_URL: Real generated 01_Main_Planet_View (Foto_URLs[0]) is required before sending a World Ready email.',
+    };
+  }
+  if (!/^https?:\/\/[^\s]+$/i.test(url)) {
+    return {
+      valid: false,
+      url,
+      reason: 'INVALID_MAIN_PLANET_VIEW_URL: 01_Main_Planet_View must be a valid absolute http(s) URL.',
+    };
+  }
+  if (STATIC_WEBSITE_FALLBACK_IMAGE_PATTERNS.some((rx) => rx.test(url))) {
+    return {
+      valid: false,
+      url,
+      reason:
+        'STATIC_WEBSITE_FALLBACK_IMAGE_BLOCKED: Refusing to send a static website asset as a user-generated 01_Main_Planet_View in production.',
+    };
+  }
+  return { valid: true, url };
+}
+
 /**
  * 3. Post-Creation "Your World Has Come to Life" Notification Email (`sendWorldReadyEmail`)
  * Sent automatically (idempotently, only if Notificatie_Mail is not already "JA...")
- * from auth@sillowmill.com once a planet's 5 visuals + 16:9 drone video are ready in My Assets.
+ * from auth@sillowmill.com once a planet's real generated 01_Main_Planet_View + assets are ready.
+ *
+ * PRODUCTION GUARDRAIL: Unless `allowTestFallback === true` (ONLY used by `/api/admin/send-test-email`),
+ * sending is strictly BLOCKED if `heroImageUrl` is missing or points to a static website fallback image.
  */
 export async function sendWorldReadyEmail(params: {
   email: string;
@@ -400,7 +452,25 @@ export async function sendWorldReadyEmail(params: {
   biome?: string;
   heroImageUrl?: string;
   videoUrl?: string;
+  allowTestFallback?: boolean;
 }): Promise<EmailDispatchResult> {
+  const timestamp = formatStatusTimestamp();
+  const from = getResendFromAddress();
+  const isTestPreview = params.allowTestFallback === true;
+
+  if (!isTestPreview) {
+    const imgCheck = validateGeneratedMainPlanetImageUrl(params.heroImageUrl);
+    if (!imgCheck.valid) {
+      return {
+        sent: false,
+        timestamp,
+        from,
+        statusLabel: 'Geblokkeerd: Geen gegenereerde 01_Main_Planet_View URL',
+        error: imgCheck.reason,
+      };
+    }
+  }
+
   const name = escapeHtml(params.authorName || String(params.email || '').split('@')[0] || 'Explorer');
   const planet = escapeHtml(params.planetName || 'Your Äkinoya World');
   const biome = escapeHtml(params.biome || '');

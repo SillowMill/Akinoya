@@ -3007,7 +3007,8 @@ __export(resendEmailService_exports, {
   sendWallpaperPackEmail: () => sendWallpaperPackEmail,
   sendWorldReadyEmail: () => sendWorldReadyEmail,
   sendWorldReadyNotificationEmail: () => sendWorldReadyNotificationEmail,
-  sendWorldRegistrationConfirmationEmail: () => sendWorldRegistrationConfirmationEmail
+  sendWorldRegistrationConfirmationEmail: () => sendWorldRegistrationConfirmationEmail,
+  validateGeneratedMainPlanetImageUrl: () => validateGeneratedMainPlanetImageUrl
 });
 function escapeHtml(input) {
   return String(input || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -3303,7 +3304,47 @@ async function sendWallpaperPackEmail(params) {
     replyTo: "odi@sillowmill.com"
   });
 }
+function validateGeneratedMainPlanetImageUrl(rawUrl) {
+  const url = String(rawUrl || "").trim();
+  if (!url) {
+    return {
+      valid: false,
+      url: "",
+      reason: "MISSING_MAIN_PLANET_VIEW_URL: Real generated 01_Main_Planet_View (Foto_URLs[0]) is required before sending a World Ready email."
+    };
+  }
+  if (!/^https?:\/\/[^\s]+$/i.test(url)) {
+    return {
+      valid: false,
+      url,
+      reason: "INVALID_MAIN_PLANET_VIEW_URL: 01_Main_Planet_View must be a valid absolute http(s) URL."
+    };
+  }
+  if (STATIC_WEBSITE_FALLBACK_IMAGE_PATTERNS.some((rx) => rx.test(url))) {
+    return {
+      valid: false,
+      url,
+      reason: "STATIC_WEBSITE_FALLBACK_IMAGE_BLOCKED: Refusing to send a static website asset as a user-generated 01_Main_Planet_View in production."
+    };
+  }
+  return { valid: true, url };
+}
 async function sendWorldReadyEmail(params) {
+  const timestamp = formatStatusTimestamp();
+  const from = getResendFromAddress();
+  const isTestPreview = params.allowTestFallback === true;
+  if (!isTestPreview) {
+    const imgCheck = validateGeneratedMainPlanetImageUrl(params.heroImageUrl);
+    if (!imgCheck.valid) {
+      return {
+        sent: false,
+        timestamp,
+        from,
+        statusLabel: "Geblokkeerd: Geen gegenereerde 01_Main_Planet_View URL",
+        error: imgCheck.reason
+      };
+    }
+  }
   const name = escapeHtml(params.authorName || String(params.email || "").split("@")[0] || "Explorer");
   const planet = escapeHtml(params.planetName || "Your \xC4kinoya World");
   const biome = escapeHtml(params.biome || "");
@@ -3379,9 +3420,22 @@ async function sendWorldReadyEmail(params) {
     replyTo: "odi@sillowmill.com"
   });
 }
-var sendWorldReadyNotificationEmail;
+var STATIC_WEBSITE_FALLBACK_IMAGE_PATTERNS, sendWorldReadyNotificationEmail;
 var init_resendEmailService = __esm({
   "src/server/resendEmailService.ts"() {
+    STATIC_WEBSITE_FALLBACK_IMAGE_PATTERNS = [
+      /sillowmill\.com\/(assets|images)\//i,
+      /\/assets\/amlemi_renders\//i,
+      /\/assets\/wallpapers\//i,
+      /email_planet_bg\./i,
+      /akinoya_hero_bg/i,
+      /akinoya_exact_planet/i,
+      /planet_akinoya_/i,
+      /world_view_planet/i,
+      /akinoya-wallpaper/i,
+      /\/galaxy\.png/i,
+      /bingaa_comic_cover/i
+    ];
     sendWorldReadyNotificationEmail = sendWorldReadyEmail;
   }
 });
@@ -6734,7 +6788,7 @@ async function generateSingleWorldByIdentifier(options) {
       message: "FAL_GENERATION_ENABLED is false. Paid Nano Banana 2.1 + Seedance 2.5 execution is locked (0 API calls incurred). Enable FAL_GENERATION_ENABLED=true after January 9, 2027 to execute."
     };
   }
-  const { sendWorldReadyEmail: sendWorldReadyEmail2 } = await Promise.resolve().then(() => (init_resendEmailService(), resendEmailService_exports));
+  const { sendWorldReadyEmail: sendWorldReadyEmail2, validateGeneratedMainPlanetImageUrl: validateGeneratedMainPlanetImageUrl2 } = await Promise.resolve().then(() => (init_resendEmailService(), resendEmailService_exports));
   const { saveSubmissionRecord: saveSubmissionRecord2, findExistingSubmissionByAccount: findExistingSubmissionByAccount2 } = await Promise.resolve().then(() => (init_authVoteService(), authVoteService_exports));
   try {
     await updateWorldGenerationResultInMasterSheet2(world.rowNumber, {
@@ -6860,16 +6914,28 @@ async function generateSingleWorldByIdentifier(options) {
     };
     let finalNotifCell = alreadyNotified ? existingNotifRaw : "NEE";
     if (!alreadyNotified) {
-      emailRes = await sendWorldReadyEmail2({
-        email: world.email,
-        authorName: world.authorName,
-        planetName: world.planetName,
-        biome: world.biome,
-        heroImageUrl: generatedRenders["01_main"],
-        videoUrl
-      });
-      if (emailRes.sent) {
-        finalNotifCell = `JA (${emailRes.timestamp})`;
+      const mainPlanetViewUrl = String(generatedRenders["01_main"] || photoUrls[0] || "").trim();
+      const mainImgCheck = validateGeneratedMainPlanetImageUrl2(mainPlanetViewUrl);
+      if (!mainImgCheck.valid) {
+        emailRes = {
+          sent: false,
+          blocked: true,
+          statusLabel: "Geblokkeerd: Geen gegenereerde 01_Main_Planet_View URL",
+          error: mainImgCheck.reason
+        };
+      } else {
+        emailRes = await sendWorldReadyEmail2({
+          email: world.email,
+          authorName: world.authorName,
+          planetName: world.planetName,
+          biome: world.biome,
+          heroImageUrl: mainImgCheck.url,
+          videoUrl,
+          allowTestFallback: false
+        });
+        if (emailRes.sent) {
+          finalNotifCell = `JA (${emailRes.timestamp})`;
+        }
       }
     }
     const costSummaryNote = `5x ${NANO_BANANA_MODEL_ENDPOINT} + 1x ${videoModelUsed} (16:9 1080p) \xB7 Richtprijs ${estimatedCost.totalEstimateEur} \xB7 Mail: ${alreadyNotified ? "Reeds verzonden" : emailRes.sent ? emailRes.statusLabel : emailRes.error || "Fout"}`;
@@ -8619,7 +8685,8 @@ apiRouter.post("/admin/send-test-email", async (req, res) => {
         authorName: sampleAuthorName,
         planetName: samplePlanetName,
         biome: sampleBiome,
-        heroImageUrl: sampleHeroImageUrl || void 0
+        heroImageUrl: sampleHeroImageUrl || void 0,
+        allowTestFallback: true
       });
     }
     const allSent = Object.values(results).every((r) => Boolean(r?.sent));
@@ -8668,31 +8735,52 @@ apiRouter.post("/admin/notify-ready-worlds", async (req, res) => {
         success: true,
         dryRun: true,
         eligibleCount: pendingWorlds.length,
-        worlds: pendingWorlds.map((w) => ({
-          rowNumber: w.rowNumber,
-          registrationId: w.registrationId,
-          email: w.email,
-          authorName: w.authorName,
-          planetName: w.planetName,
-          biome: w.biome,
-          hasHeroImage: Boolean(w.heroImageUrl),
-          generationStatus: w.generationStatus,
-          notificationMail: w.notificationMail
-        }))
+        worlds: pendingWorlds.map((w) => {
+          const imgCheck = validateGeneratedMainPlanetImageUrl(w.heroImageUrl);
+          return {
+            rowNumber: w.rowNumber,
+            registrationId: w.registrationId,
+            email: w.email,
+            authorName: w.authorName,
+            planetName: w.planetName,
+            biome: w.biome,
+            mainPlanetViewUrl: w.heroImageUrl || null,
+            hasValidGeneratedMainPlanetView: imgCheck.valid,
+            blockedReason: imgCheck.valid ? null : imgCheck.reason,
+            generationStatus: w.generationStatus,
+            notificationMail: w.notificationMail
+          };
+        })
       });
       return;
     }
     const dispatched = [];
     let sentCount = 0;
+    let blockedCount = 0;
     let failedCount = 0;
     for (const world of pendingWorlds) {
+      const imgCheck = validateGeneratedMainPlanetImageUrl(world.heroImageUrl);
+      if (!imgCheck.valid) {
+        blockedCount++;
+        dispatched.push({
+          rowNumber: world.rowNumber,
+          registrationId: world.registrationId,
+          email: world.email,
+          planetName: world.planetName,
+          sent: false,
+          blocked: true,
+          error: imgCheck.reason
+        });
+        continue;
+      }
       const mailRes = await sendWorldReadyEmail({
         email: world.email,
         authorName: world.authorName,
         planetName: world.planetName,
         biome: world.biome,
-        heroImageUrl: world.heroImageUrl || void 0,
-        videoUrl: world.videoUrl || void 0
+        heroImageUrl: imgCheck.url,
+        videoUrl: world.videoUrl || void 0,
+        allowTestFallback: false
       });
       if (mailRes.sent) {
         const label = `JA (${mailRes.timestamp})`;
@@ -8703,6 +8791,7 @@ apiRouter.post("/admin/notify-ready-worlds", async (req, res) => {
           registrationId: world.registrationId,
           email: world.email,
           planetName: world.planetName,
+          mainPlanetViewUrl: imgCheck.url,
           sent: true,
           resendId: mailRes.id,
           notificationLabel: label,
@@ -8721,10 +8810,11 @@ apiRouter.post("/admin/notify-ready-worlds", async (req, res) => {
       }
     }
     res.status(200).json({
-      success: failedCount === 0,
+      success: failedCount === 0 && blockedCount === 0,
       dryRun: false,
       checked: pendingWorlds.length,
       sent: sentCount,
+      blocked: blockedCount,
       failed: failedCount,
       results: dispatched
     });
