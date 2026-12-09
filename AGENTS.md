@@ -26,6 +26,11 @@ These rules are always active inside this workspace (`sillowmill.com` / Äkinoya
   - Concrete steps & settings translated into **Odi's 2D Sillow Mill style** (silhouette-first, crisp hand-inked contours, twilight color palette, zero 3D/photoreal drift, 4-bar BPM loopability).
   - Status: `concept / gecheckt` (scouted & reviewed, not yet promoted) or `actief in workflow` (verified receipt + live in Folder 01 PDFs / Lounge guidance).
 
+## 3b. Own-Project Grounding (added 2026-12-09, by Odi)
+- Everything in the playbook, the 2D workflow PDFs and the Pioneer Lounge must be 100% based on Odi's own Sillow Mill / Äkinoya projects, his 2D pillars (silhouette, 2D line, nocturnal palette, BPM loop) and his voice.
+- Never publish generic templates or untested assumptions. External tutorial steps stay `concept / gecheckt` until Odi has tested them on his own visuals; anything untested must be labelled as such in PDFs and Lounge answers.
+- Open item: the 12 fps option (L-005, Conor 06:03) is being tested by Odi himself; keep the label "not yet tested by Odi" until he reports back.
+
 ## 4. Mandatory Self-Check Loop Before Delivery
 Before finalizing ANY workflow edit, Workflow PDF refresh, or Pioneer Lounge production/visualizer Q&A answer:
 1. Activate and follow `.agents/skills/odi-self-check-loop/SKILL.md`.
