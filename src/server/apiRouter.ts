@@ -1826,6 +1826,10 @@ apiRouter.post('/admin/send-test-email', async (req: Request, res: Response): Pr
       req.body?.heroImageUrl !== undefined
         ? String(req.body.heroImageUrl).trim()
         : 'https://www.sillowmill.com/assets/amlemi_renders/01-orbital.png';
+    const sampleCardPreviewUrl =
+      req.body?.cardPreviewUrl !== undefined
+        ? String(req.body.cardPreviewUrl).trim()
+        : 'https://www.sillowmill.com/assets/wallpapers/akinoya-wallpaper-iphone.jpg';
 
     const results: Record<string, any> = {};
 
@@ -1846,6 +1850,7 @@ apiRouter.post('/admin/send-test-email', async (req: Request, res: Response): Pr
         planetName: samplePlanetName,
         biome: sampleBiome,
         heroImageUrl: sampleHeroImageUrl || undefined,
+        cardPreviewUrl: sampleCardPreviewUrl || undefined,
       });
     }
 
