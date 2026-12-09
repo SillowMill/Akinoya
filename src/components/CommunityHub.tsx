@@ -391,6 +391,38 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
   const [tappingHubTab, setTappingHubTab] = useState<string | null>(null);
   const hubNavTouchStartRef = useRef<{ x: number; y: number; time: number; key: string } | null>(null);
   const lastHubTouchNavTimeRef = useRef<number>(0);
+  const bottomTrayRef = useRef<HTMLDivElement | null>(null);
+  const [bottomTrayFade, setBottomTrayFade] = useState<{ left: boolean; right: boolean }>({
+    left: false,
+    right: false,
+  });
+
+  const updateBottomTrayFade = () => {
+    const el = bottomTrayRef.current;
+    if (!el) return;
+    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+    const nextLeft = el.scrollLeft > 6;
+    const nextRight = maxScroll > 6 && el.scrollLeft < maxScroll - 6;
+    setBottomTrayFade((prev) =>
+      prev.left === nextLeft && prev.right === nextRight ? prev : { left: nextLeft, right: nextRight }
+    );
+  };
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const rafId = requestAnimationFrame(updateBottomTrayFade);
+    const el = bottomTrayRef.current;
+    const ro = typeof ResizeObserver !== 'undefined' && el ? new ResizeObserver(updateBottomTrayFade) : null;
+    if (ro && el) ro.observe(el);
+    window.addEventListener('resize', updateBottomTrayFade, { passive: true });
+    window.addEventListener('orientationchange', updateBottomTrayFade);
+    return () => {
+      cancelAnimationFrame(rafId);
+      ro?.disconnect();
+      window.removeEventListener('resize', updateBottomTrayFade);
+      window.removeEventListener('orientationchange', updateBottomTrayFade);
+    };
+  }, [activeSection]);
 
   const resetHubScrollInstant = () => {
     const scroller = hubScrollRef.current;
@@ -1231,54 +1263,91 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
                   onPointerDown={(e) => e.stopPropagation()}
                 >
                   {/* Primary Horizontally Swipable Bottom Tray with All 5 Hub Modules + Comic CTA */}
-                  <div className="scifi-bottom-tray-scroll px-2.5 py-0.5">
-                    {HUB_TABS.map((tab) => {
-                      const Icon = tab.icon;
-                      const isActive = activeSection === tab.id;
-                      const isTapping = tappingHubTab === tab.id;
-
-                      return (
-                        <button
-                          key={tab.id}
-                          type="button"
-                          {...getHubNavTouchHandlers(`hub-${tab.id}`, () => handleSwitchSection(tab.id as CreativeHubSection))}
-                          className={`scifi-nav-item shrink-0 flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-mono cursor-pointer whitespace-nowrap min-h-[46px] ${
-                            isActive
-                              ? 'is-active bg-amber-500/15 text-amber-200 border border-amber-400/45 font-bold'
-                              : 'bg-white/[0.04] hover:bg-white/[0.08] text-white/75 hover:text-white border border-white/10'
-                          } ${isTapping ? 'is-tapping' : ''}`}
-                        >
-                          <Icon
-                            className={`w-4 h-4 shrink-0 ${
-                              isActive ? 'text-[#ffb700]' : 'text-cyan-400'
-                            }`}
-                          />
-                          <span>{tab.label}</span>
-                          <span
-                            className={`text-[9.5px] px-1.5 py-0.5 rounded-full font-bold ${
-                              isActive
-                                ? 'bg-amber-400/25 text-amber-200'
-                                : 'bg-white/10 text-white/60'
-                            }`}
-                          >
-                            {tab.count}
-                          </span>
-                          <span className="scifi-gold-underline" />
-                        </button>
-                      );
-                    })}
-
-                    {/* Comic-First Funnel CTA in Swipable Tray (/#edition) */}
-                    <button
-                      type="button"
-                      {...getHubNavTouchHandlers('claim-world', () => {
-                        navigateToComicEdition();
-                      })}
-                      className="scifi-nav-item shrink-0 flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-amber-500/15 border border-amber-400/45 text-amber-300 font-mono text-xs font-bold tracking-wider cursor-pointer whitespace-nowrap min-h-[46px]"
+                  <div className="relative w-full">
+                    <div
+                      ref={bottomTrayRef}
+                      onScroll={updateBottomTrayFade}
+                      className="scifi-bottom-tray-scroll px-2.5 py-0.5"
                     >
-                      <Globe2 className="w-4 h-4 text-[#ffb700] shrink-0" />
-                      <span>Catch your comic to create your world</span>
-                    </button>
+                      {HUB_TABS.map((tab) => {
+                        const Icon = tab.icon;
+                        const isActive = activeSection === tab.id;
+                        const isTapping = tappingHubTab === tab.id;
+
+                        return (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            {...getHubNavTouchHandlers(`hub-${tab.id}`, () => handleSwitchSection(tab.id as CreativeHubSection))}
+                            className={`scifi-nav-item shrink-0 flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-mono cursor-pointer whitespace-nowrap min-h-[46px] ${
+                              isActive
+                                ? 'is-active bg-amber-500/15 text-amber-200 border border-amber-400/45 font-bold'
+                                : 'bg-white/[0.04] hover:bg-white/[0.08] text-white/75 hover:text-white border border-white/10'
+                            } ${isTapping ? 'is-tapping' : ''}`}
+                          >
+                            <Icon
+                              className={`w-4 h-4 shrink-0 ${
+                                isActive ? 'text-[#ffb700]' : 'text-cyan-400'
+                              }`}
+                            />
+                            <span>{tab.label}</span>
+                            <span
+                              className={`text-[9.5px] px-1.5 py-0.5 rounded-full font-bold ${
+                                isActive
+                                  ? 'bg-amber-400/25 text-amber-200'
+                                  : 'bg-white/10 text-white/60'
+                              }`}
+                            >
+                              {tab.count}
+                            </span>
+                            <span className="scifi-gold-underline" />
+                          </button>
+                        );
+                      })}
+
+                      {/* Comic-First Funnel CTA in Swipable Tray (/#edition) */}
+                      <button
+                        type="button"
+                        {...getHubNavTouchHandlers('claim-world', () => {
+                          navigateToComicEdition();
+                        })}
+                        className="scifi-nav-item shrink-0 flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-amber-500/15 border border-amber-400/45 text-amber-300 font-mono text-xs font-bold tracking-wider cursor-pointer whitespace-nowrap min-h-[46px]"
+                      >
+                        <Globe2 className="w-4 h-4 text-[#ffb700] shrink-0" />
+                        <span>Catch your comic to create your world</span>
+                      </button>
+                    </div>
+
+                    {/* Subtle Left Edge Fade (visible only after swiping right; never intercepts touch/clicks) */}
+                    <div
+                      aria-hidden="true"
+                      data-swipe-fade="left"
+                      className={`pointer-events-none select-none absolute inset-y-0 left-0 w-8 z-10 transition-opacity duration-200 ease-out ${
+                        bottomTrayFade.left ? 'opacity-100' : 'opacity-0'
+                      }`}
+                      style={{
+                        background:
+                          'linear-gradient(to right, rgba(6, 10, 18, 0.96) 0%, rgba(6, 10, 18, 0.65) 50%, rgba(6, 10, 18, 0) 100%)',
+                      }}
+                    />
+
+                    {/* Subtle Right Edge Swipe Fade-Hint (fades out cleanly at far right; never intercepts touch/clicks) */}
+                    <div
+                      aria-hidden="true"
+                      data-swipe-fade="right"
+                      className={`pointer-events-none select-none absolute inset-y-0 right-0 w-14 z-10 flex items-center justify-end pr-1.5 transition-opacity duration-200 ease-out ${
+                        bottomTrayFade.right ? 'opacity-100' : 'opacity-0'
+                      }`}
+                      style={{
+                        background:
+                          'linear-gradient(to left, rgba(6, 10, 18, 0.98) 0%, rgba(6, 10, 18, 0.84) 48%, rgba(6, 10, 18, 0) 100%)',
+                      }}
+                    >
+                      <ChevronRight
+                        className="w-3.5 h-3.5 text-amber-300/75 pointer-events-none"
+                        style={{ filter: 'drop-shadow(0 0 6px rgba(255, 183, 0, 0.45))' }}
+                      />
+                    </div>
                   </div>
                 </nav>,
                 document.body

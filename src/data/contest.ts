@@ -1476,6 +1476,33 @@ let _cachedSubmissionsFetch: { key: string; data: PlanetSubmission[]; expiresAt:
 const _inFlightMineFetch = new Map<string, Promise<PlanetSubmission | null>>();
 const _cachedMineFetch = new Map<string, { data: PlanetSubmission | null; expiresAt: number }>();
 
+// Direct browser queries to Supabase `public.user_dossiers` stay opt-in until the
+// migration is applied in the remote Supabase project (otherwise PostgREST emits
+// noisy 404 / PGRST205 console errors while `/api/dossier/*` already serves live data).
+// Set `VITE_ENABLE_SUPABASE_USER_DOSSIERS=true` once `public.user_dossiers` exists.
+let _supabaseUserDossiersMissing = false;
+
+const isMissingSupabaseRelationError = (err: any): boolean => {
+  if (!err) return false;
+  const code = String(err.code || '').toUpperCase();
+  const status = Number(err.status || err.statusCode || 0);
+  const message = String(err.message || err.details || '');
+  return (
+    code === 'PGRST205' ||
+    code === '42P01' ||
+    status === 404 ||
+    /could not find the table|relation .* does not exist/i.test(message)
+  );
+};
+
+const canQuerySupabaseUserDossiers = (): boolean => {
+  if (!isSupabaseConfigured || _supabaseUserDossiersMissing) return false;
+  const flag = String((import.meta as any).env?.VITE_ENABLE_SUPABASE_USER_DOSSIERS || '')
+    .trim()
+    .toLowerCase();
+  return flag === 'true' || flag === '1';
+};
+
 export const invalidateContestFetchCache = (): void => {
   _cachedSubmissionsFetch = null;
   _cachedMineFetch.clear();
@@ -1566,13 +1593,17 @@ export const fetchPlanetSubmissions = async (
       } catch {}
     }
 
-    // 2. Fetch from Supabase if configured
-  if (isSupabaseConfigured) {
+    // 2. Fetch from Supabase `user_dossiers` only when explicitly provisioned & enabled
+  if (canQuerySupabaseUserDossiers()) {
     try {
       const { data, error } = await supabase
         .from('user_dossiers')
         .select('*')
         .order('votes_count', { ascending: false });
+
+      if (error && isMissingSupabaseRelationError(error)) {
+        _supabaseUserDossiersMissing = true;
+      }
 
       if (!error && Array.isArray(data) && data.length > 0) {
         const live: PlanetSubmission[] = data
@@ -1996,7 +2027,7 @@ export const fetchUserContestSubmission = async (
 
   if (localMatch) return localMatch;
 
-  if (isSupabaseConfigured && (userId || email)) {
+  if (canQuerySupabaseUserDossiers() && (userId || email)) {
     try {
       let query = supabase.from('user_dossiers').select('*');
       if (userId) {
@@ -2005,6 +2036,9 @@ export const fetchUserContestSubmission = async (
         query = query.ilike('author_email', email);
       }
       const { data, error } = await query.maybeSingle();
+      if (error && isMissingSupabaseRelationError(error)) {
+        _supabaseUserDossiersMissing = true;
+      }
       if (!error && data) {
         if (isForbiddenSubmission(data)) return null;
         const isAmlemi = data.id === 'planet-amlemi-genesis-01' || data.planet_name === 'Ämlemi';
@@ -2535,7 +2569,7 @@ export const savePlanetSubmission = async (
     }
 
     // Step 3: Atomic Supabase cloud persistence (user_dossiers table: 5 photos + lore + 9:16 video_url + coordinates)
-    if (isSupabaseConfigured) {
+    if (canQuerySupabaseUserDossiers()) {
       try {
         const basePayload: Record<string, any> = {
           id: finalSubmission.id,
@@ -2589,7 +2623,11 @@ export const savePlanetSubmission = async (
           });
 
         if (firstErr) {
-          await supabase.from('user_dossiers').upsert(basePayload);
+          if (isMissingSupabaseRelationError(firstErr)) {
+            _supabaseUserDossiersMissing = true;
+          } else {
+            await supabase.from('user_dossiers').upsert(basePayload);
+          }
         }
       } catch (cloudErr) {
         console.warn('[Contest] user_dossiers cloud sync notice:', cloudErr);
@@ -2814,7 +2852,7 @@ export const togglePlanetSubmissionVote = async (
 export const subscribeToPlanetSubmissions = (
   onUpdate: (updatedSubmissions: PlanetSubmission[]) => void
 ) => {
-  if (!isSupabaseConfigured) return () => {};
+  if (!canQuerySupabaseUserDossiers()) return () => {};
 
   const channel = supabase
     .channel('realtime_user_dossiers')

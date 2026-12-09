@@ -57,3 +57,10 @@ Elke aanpassing aan **Folder 01 (`01_Production_Workflow`)**, een **Workflow PDF
 - **Oorzaak overlap:** het venster scrolt in de hub niet, maar de banner erboven maakte de hub 72 px te hoog, waardoor de onderkant buiten beeld viel en de vaste onderste balk echte inhoud afdekte. De hub is nu exact zo hoog als de ruimte onder de banner (gemeten), en de balk heeft een eigen strook.
 - **Header:** twee regels (kicker + sectienaam) in plaats van één afgekapte titel; op mobiel korte sectienamen, vanaf tablet de volledige naam. Geen `…`, geen overlap met de knoppen.
 - **Gemeten:** 390x844 onderkant hub = bovenkant balk (771), Unlock the Vault klikbaar boven de balk, geen horizontale overflow; ook 768x1024 en 1440x900 correct.
+
+
+### 2026-12-09 — Mobiele swipe fade-hint & diagnose/afvang `user_dossiers` 404
+- **Gate 1:** Alleen `src/components/CommunityHub.tsx` (mobiele onderste swipe-balk fade-hint) en `src/data/contest.ts` (veilige client-guard voor ontbrekende `public.user_dossiers` tabel) aangepast; Folders 02–05 ongemoeid, geen database-wijzigingen uitgevoerd.
+- **Gate 2:** Geen bot-/automatiseringstaal toegevoegd; puur visuele fade-hint (`aria-hidden`, `pointer-events-none`) en technische client-guard.
+- **Diagnose `user_dossiers` 404:** Live PostgREST gaf `HTTP 404` / `PGRST205` (`Could not find the table 'public.user_dossiers' in the schema cache`) omdat `supabase/migrations/20261013_user_dossiers_one_shot.sql` nog niet op de remote Supabase-database is uitgevoerd. Omdat `/api/dossier/submissions`, `/api/dossier/votes` en `/api/dossier/mine` de actuele werelden al serveren, zijn directe browser-aanroepen op `user_dossiers` in `src/data/contest.ts` opt-in gemaakt (`VITE_ENABLE_SUPABASE_USER_DOSSIERS=true`) met automatische sessie-afvang bij `PGRST205`/`42P01`/`404`.
+- **Automatische checks:** `npm run verify:engine` PASS · `npx tsc --noEmit` PASS · `npm run build` PASS.
