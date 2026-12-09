@@ -54,9 +54,9 @@ var init_holder = __esm({
     ];
     isValidPassId = (raw) => {
       if (!raw || typeof raw !== "string") return false;
-      const clean = raw.trim().toUpperCase().replace(/^#/, "");
-      if (clean.length > 32) return false;
-      return PASS_ID_PATTERNS.some((re) => re.test(clean));
+      const clean2 = raw.trim().toUpperCase().replace(/^#/, "");
+      if (clean2.length > 32) return false;
+      return PASS_ID_PATTERNS.some((re) => re.test(clean2));
     };
   }
 });
@@ -182,21 +182,21 @@ var init_vipTokens = __esm({
     };
     isFounderEmail = (email) => {
       if (!email) return false;
-      const clean = email.trim().toLowerCase();
-      return clean === PRIMARY_FOUNDER_EMAIL;
+      const clean2 = email.trim().toLowerCase();
+      return clean2 === PRIMARY_FOUNDER_EMAIL;
     };
     isRecognizedVipTokenPattern = (token) => {
-      const clean = normalizeVipToken(token);
-      if (!clean) return false;
-      if (clean === FOUNDER_PASS_TOKEN) {
+      const clean2 = normalizeVipToken(token);
+      if (!clean2) return false;
+      if (clean2 === FOUNDER_PASS_TOKEN) {
         return true;
       }
-      return isValidPassId(clean);
+      return isValidPassId(clean2);
     };
     checkVipTokenStatus = async (rawToken, currentUserId, currentUserEmail) => {
-      const clean = normalizeVipToken(rawToken);
+      const clean2 = normalizeVipToken(rawToken);
       const cleanEmail = (currentUserEmail || "").trim().toLowerCase();
-      if (!clean) {
+      if (!clean2) {
         return {
           valid: false,
           allowed: false,
@@ -206,7 +206,7 @@ var init_vipTokens = __esm({
           error: "Please enter a valid VIP token."
         };
       }
-      const isMasterToken = clean === FOUNDER_PASS_TOKEN || clean === "AKN-2027" || clean === "AKN-VIP-2027";
+      const isMasterToken = clean2 === FOUNDER_PASS_TOKEN || clean2 === "AKN-2027" || clean2 === "AKN-VIP-2027";
       if (isMasterToken) {
         if (cleanEmail && !isFounderEmail(cleanEmail)) {
           return {
@@ -214,7 +214,7 @@ var init_vipTokens = __esm({
             allowed: false,
             isAlreadyClaimed: true,
             isClaimedByMe: false,
-            tokenCode: clean,
+            tokenCode: clean2,
             boundEmail: PRIMARY_FOUNDER_EMAIL,
             error: PASS_ALREADY_CLAIMED_ERROR
           };
@@ -225,14 +225,14 @@ var init_vipTokens = __esm({
             allowed: true,
             isAlreadyClaimed: true,
             isClaimedByMe: true,
-            tokenCode: clean,
+            tokenCode: clean2,
             boundEmail: PRIMARY_FOUNDER_EMAIL
           };
         }
       }
       if (isSupabaseConfigured) {
         try {
-          const { data, error } = await supabase.from("vip_tokens").select("*").eq("token_code", clean).maybeSingle();
+          const { data, error } = await supabase.from("vip_tokens").select("*").eq("token_code", clean2).maybeSingle();
           if (!error && data) {
             const tokenRecord = data;
             const boundEmail = (tokenRecord.claimed_holder_email || "").trim().toLowerCase();
@@ -248,7 +248,7 @@ var init_vipTokens = __esm({
                   allowed: true,
                   isAlreadyClaimed: true,
                   isClaimedByMe: true,
-                  tokenCode: clean,
+                  tokenCode: clean2,
                   boundEmail: boundEmail || null,
                   record: tokenRecord
                 };
@@ -258,7 +258,7 @@ var init_vipTokens = __esm({
                 allowed: false,
                 isAlreadyClaimed: true,
                 isClaimedByMe: false,
-                tokenCode: clean,
+                tokenCode: clean2,
                 boundEmail: boundEmail || null,
                 error: PASS_ALREADY_CLAIMED_ERROR,
                 record: tokenRecord
@@ -269,7 +269,7 @@ var init_vipTokens = __esm({
               allowed: true,
               isAlreadyClaimed: false,
               isClaimedByMe: false,
-              tokenCode: clean,
+              tokenCode: clean2,
               boundEmail: null,
               record: tokenRecord
             };
@@ -279,7 +279,7 @@ var init_vipTokens = __esm({
         }
       }
       const localMap = getLocalClaimedMap();
-      const localRecord = localMap[clean];
+      const localRecord = localMap[clean2];
       if (localRecord && (localRecord.is_claimed || localRecord.claimed_holder_email)) {
         const localBoundEmail = (localRecord.claimed_holder_email || "").trim().toLowerCase();
         const isSameEmail = Boolean(cleanEmail && localBoundEmail && cleanEmail === localBoundEmail);
@@ -292,7 +292,7 @@ var init_vipTokens = __esm({
             allowed: true,
             isAlreadyClaimed: true,
             isClaimedByMe: true,
-            tokenCode: clean,
+            tokenCode: clean2,
             boundEmail: localBoundEmail || null
           };
         }
@@ -301,18 +301,18 @@ var init_vipTokens = __esm({
           allowed: false,
           isAlreadyClaimed: true,
           isClaimedByMe: false,
-          tokenCode: clean,
+          tokenCode: clean2,
           boundEmail: localBoundEmail || null,
           error: PASS_ALREADY_CLAIMED_ERROR
         };
       }
-      if (isRecognizedVipTokenPattern(clean)) {
+      if (isRecognizedVipTokenPattern(clean2)) {
         return {
           valid: true,
           allowed: true,
           isAlreadyClaimed: false,
           isClaimedByMe: false,
-          tokenCode: clean,
+          tokenCode: clean2,
           boundEmail: null
         };
       }
@@ -321,17 +321,17 @@ var init_vipTokens = __esm({
         allowed: false,
         isAlreadyClaimed: false,
         isClaimedByMe: false,
-        tokenCode: clean,
+        tokenCode: clean2,
         error: "Unrecognized VIP token."
       };
     };
     claimVipTokenForUser = async (rawToken, userId, holderName, holderEmail) => {
-      const clean = normalizeVipToken(rawToken);
+      const clean2 = normalizeVipToken(rawToken);
       const cleanEmail = (holderEmail || "").trim().toLowerCase();
-      if (!clean || !userId && !cleanEmail) {
+      if (!clean2 || !userId && !cleanEmail) {
         return { success: false, error: "Token and User Email/ID are required." };
       }
-      const isMasterToken = clean === FOUNDER_PASS_TOKEN || clean === "AKN-2027" || clean === "AKN-VIP-2027";
+      const isMasterToken = clean2 === FOUNDER_PASS_TOKEN || clean2 === "AKN-2027" || clean2 === "AKN-VIP-2027";
       if (isMasterToken) {
         if (!isFounderEmail(cleanEmail)) {
           return {
@@ -351,23 +351,23 @@ var init_vipTokens = __esm({
         };
         if (isSupabaseConfigured) {
           try {
-            const { data: existing } = await supabase.from("vip_tokens").select("id").eq("token_code", clean).maybeSingle();
+            const { data: existing } = await supabase.from("vip_tokens").select("id").eq("token_code", clean2).maybeSingle();
             if (existing) {
-              await supabase.from("vip_tokens").update(updateData).eq("token_code", clean);
+              await supabase.from("vip_tokens").update(updateData).eq("token_code", clean2);
             } else {
-              await supabase.from("vip_tokens").insert({ token_code: clean, ...updateData });
+              await supabase.from("vip_tokens").insert({ token_code: clean2, ...updateData });
             }
           } catch (err) {
             console.warn("[VipTokens] Founder token update notice:", err);
           }
         }
-        setLocalClaim(clean, userId, PRIMARY_FOUNDER_EMAIL, holderName || "Odi Selis");
+        setLocalClaim(clean2, userId, PRIMARY_FOUNDER_EMAIL, holderName || "Odi Selis");
         return {
           success: true,
           message: "Founders Pass (#0) bound to odi.selis3@gmail.com."
         };
       }
-      const status = await checkVipTokenStatus(clean, userId, cleanEmail);
+      const status = await checkVipTokenStatus(clean2, userId, cleanEmail);
       if (!status.valid) {
         return {
           success: false,
@@ -392,7 +392,7 @@ var init_vipTokens = __esm({
       if (isSupabaseConfigured) {
         try {
           const nowIso = (/* @__PURE__ */ new Date()).toISOString();
-          const { data: existing } = await supabase.from("vip_tokens").select("*").eq("token_code", clean).maybeSingle();
+          const { data: existing } = await supabase.from("vip_tokens").select("*").eq("token_code", clean2).maybeSingle();
           if (existing) {
             const existingBoundEmail = (existing.claimed_holder_email || "").trim().toLowerCase();
             if (existing.is_claimed || existingBoundEmail) {
@@ -419,18 +419,18 @@ var init_vipTokens = __esm({
             };
             if (holderName) updateData.claimed_holder_name = holderName.trim();
             if (cleanEmail) updateData.claimed_holder_email = cleanEmail;
-            const { data: updated, error: updateErr } = await supabase.from("vip_tokens").update(updateData).eq("token_code", clean).select().single();
+            const { data: updated, error: updateErr } = await supabase.from("vip_tokens").update(updateData).eq("token_code", clean2).select().single();
             if (updateErr) {
               console.warn("[VipTokens] Update error:", updateErr.message);
             } else if (updated) {
               await supabase.from("profiles").update({
                 has_vip_pass: true,
                 is_vip: true,
-                role: clean === FOUNDER_PASS_TOKEN ? "CREATOR" : "VIP_GUEST",
-                vip_code_redeemed: clean,
+                role: clean2 === FOUNDER_PASS_TOKEN ? "CREATOR" : "VIP_GUEST",
+                vip_code_redeemed: clean2,
                 updated_at: nowIso
               }).eq("id", userId);
-              setLocalClaim(clean, userId, cleanEmail, holderName);
+              setLocalClaim(clean2, userId, cleanEmail, holderName);
               return {
                 success: true,
                 message: "VIP Pass officially bound to your account.",
@@ -439,7 +439,7 @@ var init_vipTokens = __esm({
             }
           } else {
             const insertData = {
-              token_code: clean,
+              token_code: clean2,
               is_claimed: true,
               claimed_by_user_id: userId,
               claimed_at: nowIso,
@@ -454,11 +454,11 @@ var init_vipTokens = __esm({
               await supabase.from("profiles").update({
                 has_vip_pass: true,
                 is_vip: true,
-                role: clean === FOUNDER_PASS_TOKEN ? "CREATOR" : "VIP_GUEST",
-                vip_code_redeemed: clean,
+                role: clean2 === FOUNDER_PASS_TOKEN ? "CREATOR" : "VIP_GUEST",
+                vip_code_redeemed: clean2,
                 updated_at: nowIso
               }).eq("id", userId);
-              setLocalClaim(clean, userId, cleanEmail, holderName);
+              setLocalClaim(clean2, userId, cleanEmail, holderName);
               return {
                 success: true,
                 message: "VIP Pass officially bound to your account.",
@@ -470,7 +470,7 @@ var init_vipTokens = __esm({
           console.warn("[VipTokens] Claim exception:", err);
         }
       }
-      setLocalClaim(clean, userId, cleanEmail, holderName);
+      setLocalClaim(clean2, userId, cleanEmail, holderName);
       return {
         success: true,
         message: "VIP Pass officially bound to your account."
@@ -579,16 +579,16 @@ function isCanonPioneerIdOrName(world) {
   return Boolean(matchCanonPioneer(world));
 }
 function isForeignPioneerTrailerUrl(url, world) {
-  const clean = String(url || "").trim().toLowerCase();
-  if (!clean) return false;
+  const clean2 = String(url || "").trim().toLowerCase();
+  if (!clean2) return false;
   if (isCanonPioneerIdOrName(world)) return false;
-  return CANON_PIONEER_TRAILER_TOKENS.some((token) => clean.includes(token));
+  return CANON_PIONEER_TRAILER_TOKENS.some((token) => clean2.includes(token));
 }
 function isForeignPioneerRenderUrl(url, world) {
-  const clean = String(url || "").trim().toLowerCase();
-  if (!clean) return false;
+  const clean2 = String(url || "").trim().toLowerCase();
+  if (!clean2) return false;
   if (isCanonPioneerIdOrName(world)) return false;
-  return clean.includes("pioneer_worlds/") || clean.includes("amlemi_renders/") || clean.includes("01-orbital") || clean.includes("amlemi_01") || clean.includes("felix_01");
+  return clean2.includes("pioneer_worlds/") || clean2.includes("amlemi_renders/") || clean2.includes("01-orbital") || clean2.includes("amlemi_01") || clean2.includes("felix_01");
 }
 function hasOwnWorldRenders(world) {
   if (!world) return false;
@@ -2002,9 +2002,9 @@ function getUserWorldCreationSlots(email) {
   return user?.worldCreationSlots || 0;
 }
 function isOwnerAdminEmail(email) {
-  const clean = (email || "").trim().toLowerCase();
-  if (!clean) return false;
-  return isFounderEmail(clean) || clean === "odi@sillowmill.com" || clean === "sillowmill@gmail.com" || clean === "odi.selis3@gmail.com";
+  const clean2 = (email || "").trim().toLowerCase();
+  if (!clean2) return false;
+  return isFounderEmail(clean2) || clean2 === "odi@sillowmill.com" || clean2 === "sillowmill@gmail.com" || clean2 === "odi.selis3@gmail.com";
 }
 function markUserVerifiedComicPurchase(email, orderId) {
   const cleanEmail = (email || "").trim().toLowerCase();
@@ -2801,10 +2801,10 @@ async function sheetsGetValues(range, valueRenderOption = "UNFORMATTED_VALUE", o
       _sheetsCacheHits++;
       return cached.value;
     }
-    const inFlight = _sheetReadInFlight.get(cacheKey);
-    if (inFlight) {
+    const inFlight2 = _sheetReadInFlight.get(cacheKey);
+    if (inFlight2) {
       _sheetsCoalescedReads++;
-      return inFlight;
+      return inFlight2;
     }
   }
   const execute = async () => {
@@ -4001,21 +4001,21 @@ function normalizePassId(raw) {
   return raw.trim().toUpperCase().replace(/^#/, "");
 }
 function isValidPassId2(raw) {
-  const clean = normalizePassId(raw);
-  return clean.length > 0 && clean.length <= 32 && PASS_ID_PATTERNS2.some((re) => re.test(clean));
+  const clean2 = normalizePassId(raw);
+  return clean2.length > 0 && clean2.length <= 32 && PASS_ID_PATTERNS2.some((re) => re.test(clean2));
 }
 function deriveEditionNumber(passId) {
-  const clean = normalizePassId(passId);
-  if (clean.includes("X0914") || clean.includes("0914") || clean === "AKN-VIP-2027-X0914" || clean === "AKN-2027" || clean === "AKN-VIP-2027") {
+  const clean2 = normalizePassId(passId);
+  if (clean2.includes("X0914") || clean2.includes("0914") || clean2 === "AKN-VIP-2027-X0914" || clean2 === "AKN-2027" || clean2 === "AKN-VIP-2027") {
     return 0;
   }
-  const xMatch = clean.match(/X(\d{3,4})$/);
+  const xMatch = clean2.match(/X(\d{3,4})$/);
   if (xMatch) {
     const num = parseInt(xMatch[1], 10);
     if (num === 914) return 1;
     return Math.min(Math.max(num, 1), TOTAL_EDITION_LIMIT);
   }
-  const match = clean.match(/(\d+)/g);
+  const match = clean2.match(/(\d+)/g);
   if (!match || match.length === 0) return 1;
   const parsedNumber = parseInt(match[match.length - 1], 10);
   if (isNaN(parsedNumber)) return 1;
@@ -4026,17 +4026,17 @@ function generateCardPin(passId) {
   return sixDigits(hmacHex(PIN_SECRET, `PIN|${normalizePassId(passId)}`));
 }
 function verifyCardPin(passId, pin) {
-  const clean = String(pin || "").replace(/\D/g, "");
-  return clean.length === 6 && safeEqual(clean, generateCardPin(passId));
+  const clean2 = String(pin || "").replace(/\D/g, "");
+  return clean2.length === 6 && safeEqual(clean2, generateCardPin(passId));
 }
 function otpForWindow(passId, email, windowIndex) {
   return sixDigits(hmacHex(OTP_SECRET, `OTP|${normalizePassId(passId)}|${normalizeEmail2(email)}|${windowIndex}`));
 }
 function verifyEmailOtp(passId, email, otp) {
-  const clean = String(otp || "").replace(/\D/g, "");
-  if (clean.length !== 6) return false;
+  const clean2 = String(otp || "").replace(/\D/g, "");
+  if (clean2.length !== 6) return false;
   const now = Math.floor(Date.now() / OTP_WINDOW_MS);
-  return [now, now - 1].some((w) => safeEqual(clean, otpForWindow(passId, email, w)));
+  return [now, now - 1].some((w) => safeEqual(clean2, otpForWindow(passId, email, w)));
 }
 function isEmailOtpConfigured() {
   return Boolean(process.env.RESEND_API_KEY);
@@ -4827,9 +4827,9 @@ import dotenv2 from "dotenv";
 import dotenv from "dotenv";
 dotenv.config();
 function normalizeCountryCode(raw) {
-  const clean = (raw || "").trim();
-  if (clean.length === 2) return clean.toUpperCase();
-  const lower = clean.toLowerCase();
+  const clean2 = (raw || "").trim();
+  if (clean2.length === 2) return clean2.toUpperCase();
+  const lower = clean2.toLowerCase();
   const map = {
     netherlands: "NL",
     nederland: "NL",
@@ -4862,7 +4862,7 @@ function normalizeCountryCode(raw) {
     japan: "JP",
     luxembourg: "LU"
   };
-  return map[lower] || clean.slice(0, 2).toUpperCase() || "NL";
+  return map[lower] || clean2.slice(0, 2).toUpperCase() || "NL";
 }
 async function dispatchGelatoOrder(params) {
   const apiKey = process.env.GELATO_API_KEY || process.env.GELATO_SECRET_KEY || process.env.GELATO_KEY || "";
@@ -5582,11 +5582,11 @@ var _store = {
 };
 function normalizeTokenId(raw) {
   if (!raw) return "AKN-VIP-2027-X0914";
-  let clean = raw.trim().toUpperCase().replace(/^#/, "");
-  if (clean === "FOUNDING" || clean === "VIP" || clean === "1") {
+  let clean2 = raw.trim().toUpperCase().replace(/^#/, "");
+  if (clean2 === "FOUNDING" || clean2 === "VIP" || clean2 === "1") {
     return "AKN-VIP-2027-X0914";
   }
-  return clean;
+  return clean2;
 }
 var PASS_ID_PATTERNS3 = [
   /^AKN-VIP-\d{4}-[A-Z]\d{3,4}$/,
@@ -5598,18 +5598,18 @@ var PASS_ID_PATTERNS3 = [
 ];
 function isValidPassId3(raw) {
   if (!raw || typeof raw !== "string") return false;
-  const clean = raw.trim().toUpperCase().replace(/^#/, "");
-  if (clean.length > 32) return false;
+  const clean2 = raw.trim().toUpperCase().replace(/^#/, "");
+  if (clean2.length > 32) return false;
   const allowlist = (process.env.NFC_VALID_PASS_IDS || "").split(",").map((s) => s.trim().toUpperCase()).filter(Boolean);
-  if (allowlist.length > 0) return allowlist.includes(clean);
-  return PASS_ID_PATTERNS3.some((re) => re.test(clean));
+  if (allowlist.length > 0) return allowlist.includes(clean2);
+  return PASS_ID_PATTERNS3.some((re) => re.test(clean2));
 }
 function deriveEdition(tokenId) {
-  const clean = normalizeTokenId(tokenId);
-  if (clean.includes("X0914") || clean.includes("0914") || clean === "AKN-VIP-2027-X0914" || clean === "AKN-2027" || clean === "AKN-VIP-2027") {
+  const clean2 = normalizeTokenId(tokenId);
+  if (clean2.includes("X0914") || clean2.includes("0914") || clean2 === "AKN-VIP-2027-X0914" || clean2 === "AKN-2027" || clean2 === "AKN-VIP-2027") {
     return { edition: "Founders Pass (#0)", editionNumber: 0 };
   }
-  const xMatch = clean.match(/X(\d{3,4})$/);
+  const xMatch = clean2.match(/X(\d{3,4})$/);
   if (xMatch) {
     const num = parseInt(xMatch[1], 10);
     const editionNum = num === 914 ? 0 : Math.min(Math.max(num, 1), 100);
@@ -5618,7 +5618,7 @@ function deriveEdition(tokenId) {
       editionNumber: editionNum
     };
   }
-  const match = clean.match(/(\d+)/g);
+  const match = clean2.match(/(\d+)/g);
   if (match && match.length > 0) {
     const lastNum = parseInt(match[match.length - 1], 10);
     if (!isNaN(lastNum)) {
@@ -6079,14 +6079,14 @@ var formatAkinoyaPlanetName = (rawName, allowFallback = false) => {
   if (!rawName || !rawName.trim()) {
     return allowFallback ? generateOrganicPlanetName() : "\xC4kinoya Frontier Sector";
   }
-  let clean = rawName.trim();
-  clean = clean.replace(/^(Planet|MyPlanet|Sector|World|System|Zone|Star)\s*[_#-]?\s*\d*/i, "").trim();
-  clean = clean.replace(/[_\-#0-9]/g, "").trim();
-  clean = clean.replace(/\b[A-Z]{1,3}\d+\b/gi, "").trim();
-  if (!clean || clean.length < 2) {
+  let clean2 = rawName.trim();
+  clean2 = clean2.replace(/^(Planet|MyPlanet|Sector|World|System|Zone|Star)\s*[_#-]?\s*\d*/i, "").trim();
+  clean2 = clean2.replace(/[_\-#0-9]/g, "").trim();
+  clean2 = clean2.replace(/\b[A-Z]{1,3}\d+\b/gi, "").trim();
+  if (!clean2 || clean2.length < 2) {
     return allowFallback ? generateOrganicPlanetName() : rawName.trim();
   }
-  return clean.charAt(0).toUpperCase() + clean.slice(1).toLowerCase();
+  return clean2.charAt(0).toUpperCase() + clean2.slice(1).toLowerCase();
 };
 function generateDeterministicPlanetSeed(planetName, architectName, answers) {
   const normPlanet = (planetName || "").trim().toLowerCase();
@@ -8600,6 +8600,236 @@ init_resilience();
 import fs7 from "fs";
 import path7 from "path";
 import crypto5 from "crypto";
+
+// src/server/linkPreview.ts
+import dns from "dns/promises";
+import net from "net";
+var FETCH_TIMEOUT_MS = 4e3;
+var MAX_BYTES = 300 * 1024;
+var MAX_REDIRECTS = 3;
+var CACHE_TTL_MS = 60 * 60 * 1e3;
+var CACHE_MAX = 200;
+var MAX_IN_FLIGHT = 4;
+var cache = /* @__PURE__ */ new Map();
+var inFlight = 0;
+function getLinkDomain(url) {
+  try {
+    return new URL(url).hostname.replace(/^www\./i, "");
+  } catch {
+    return "";
+  }
+}
+function classifyLink(url) {
+  const d = getLinkDomain(url).toLowerCase();
+  if (d.endsWith("soundcloud.com") || d === "on.soundcloud.com") return "soundcloud";
+  if (d.endsWith("youtube.com") || d === "youtu.be") return "youtube";
+  if (d === "drive.google.com" || d === "docs.google.com") return "drive";
+  if (d.endsWith("instagram.com")) return "instagram";
+  return "other";
+}
+function isPrivateIp(ip) {
+  if (net.isIPv4(ip)) {
+    const [a, b] = ip.split(".").map(Number);
+    return a === 0 || a === 10 || a === 127 || a === 100 && b >= 64 && b <= 127 || a === 169 && b === 254 || a === 172 && b >= 16 && b <= 31 || a === 192 && b === 168 || a === 192 && b === 0 || a >= 224;
+  }
+  if (net.isIPv6(ip)) {
+    const l = ip.toLowerCase();
+    if (l === "::1" || l === "::") return true;
+    if (l.startsWith("fc") || l.startsWith("fd") || l.startsWith("fe8") || l.startsWith("fe9") || l.startsWith("fea") || l.startsWith("feb")) return true;
+    const mapped = l.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+    if (mapped) return isPrivateIp(mapped[1]);
+    return false;
+  }
+  return true;
+}
+async function assertPublicHttpUrl(raw) {
+  const u = new URL(raw);
+  if (u.protocol !== "http:" && u.protocol !== "https:") throw new Error("protocol");
+  if (u.username || u.password) throw new Error("credentials");
+  const port = u.port || (u.protocol === "https:" ? "443" : "80");
+  if (port !== "80" && port !== "443") throw new Error("port");
+  const host = u.hostname;
+  if (net.isIP(host)) {
+    if (isPrivateIp(host)) throw new Error("private-ip");
+    return u;
+  }
+  if (host === "localhost" || host.endsWith(".local") || host.endsWith(".internal")) throw new Error("local-host");
+  const addrs = await dns.lookup(host, { all: true });
+  if (addrs.length === 0 || addrs.some((a) => isPrivateIp(a.address))) throw new Error("private-ip");
+  return u;
+}
+function decodeEntities(s) {
+  return s.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16) || 32)).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10) || 32));
+}
+function clean(s, max) {
+  if (!s) return null;
+  const t = decodeEntities(s).replace(/\s+/g, " ").trim();
+  return t ? t.slice(0, max) : null;
+}
+function metaContent(html, keys) {
+  for (const key of keys) {
+    const re1 = new RegExp(`<meta[^>]+(?:property|name)=["']${key}["'][^>]*content=["']([^"']*)["']`, "i");
+    const re2 = new RegExp(`<meta[^>]+content=["']([^"']*)["'][^>]*(?:property|name)=["']${key}["']`, "i");
+    const m = html.match(re1) || html.match(re2);
+    if (m?.[1]) return m[1];
+  }
+  return null;
+}
+function fallbackPreview(url, status) {
+  return {
+    url,
+    domain: getLinkDomain(url),
+    kind: classifyLink(url),
+    title: null,
+    description: null,
+    imageUrl: null,
+    siteName: null,
+    status,
+    fetchedAt: (/* @__PURE__ */ new Date()).toISOString()
+  };
+}
+async function readLimited(res) {
+  const reader = res.body?.getReader();
+  if (!reader) return "";
+  const chunks = [];
+  let total = 0;
+  while (total < MAX_BYTES) {
+    const { done, value } = await reader.read();
+    if (done || !value) break;
+    chunks.push(value);
+    total += value.length;
+  }
+  try {
+    await reader.cancel();
+  } catch {
+  }
+  return Buffer.concat(chunks.map((c) => Buffer.from(c))).toString("utf8");
+}
+async function fetchOEmbedPreview(rawUrl, kind) {
+  const endpoint = kind === "youtube" ? "https://www.youtube.com/oembed?format=json&url=" : kind === "soundcloud" ? "https://soundcloud.com/oembed?format=json&url=" : null;
+  if (!endpoint) return null;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const res = await fetch(endpoint + encodeURIComponent(rawUrl), { signal: ctrl.signal, headers: { Accept: "application/json" } });
+    if (!res.ok) return null;
+    const j = await res.json();
+    const title = clean(j?.title, 140);
+    if (!title) return null;
+    const img = typeof j?.thumbnail_url === "string" && /^https:\/\//i.test(j.thumbnail_url) ? j.thumbnail_url.slice(0, 600) : null;
+    return {
+      url: rawUrl,
+      domain: getLinkDomain(rawUrl),
+      kind,
+      title,
+      description: clean(j?.author_name ? `by ${j.author_name}` : null, 240),
+      imageUrl: img,
+      siteName: clean(j?.provider_name, 60),
+      status: img ? "ok" : "partial",
+      fetchedAt: (/* @__PURE__ */ new Date()).toISOString()
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+async function fetchLinkPreview(rawUrl) {
+  const cached = cache.get(rawUrl);
+  if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.value;
+  if (inFlight >= MAX_IN_FLIGHT) return fallbackPreview(rawUrl, "unavailable");
+  inFlight++;
+  let result;
+  try {
+    const oembed = await fetchOEmbedPreview(rawUrl, classifyLink(rawUrl));
+    if (oembed) {
+      cache.set(rawUrl, { at: Date.now(), value: oembed });
+      return oembed;
+    }
+    let current = rawUrl;
+    let html = "";
+    let finalUrl = rawUrl;
+    for (let i = 0; i <= MAX_REDIRECTS; i++) {
+      const safe = await assertPublicHttpUrl(current);
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
+      try {
+        const res = await fetch(safe.toString(), {
+          redirect: "manual",
+          signal: ctrl.signal,
+          headers: {
+            "User-Agent": "Mozilla/5.0 (compatible; SillowMillLinkPreview/1.0)",
+            Accept: "text/html,application/xhtml+xml"
+          }
+        });
+        if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
+          current = new URL(res.headers.get("location"), safe).toString();
+          continue;
+        }
+        const ct = String(res.headers.get("content-type") || "").toLowerCase();
+        if (res.ok && ct.includes("html")) {
+          html = await readLimited(res);
+          finalUrl = safe.toString();
+        }
+        break;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    if (!html) {
+      result = fallbackPreview(rawUrl, "unavailable");
+    } else {
+      const title = clean(metaContent(html, ["og:title", "twitter:title"]) || html.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1], 140);
+      const description = clean(metaContent(html, ["og:description", "twitter:description", "description"]), 240);
+      const siteName = clean(metaContent(html, ["og:site_name"]), 60);
+      let imageUrl = null;
+      const img = metaContent(html, ["og:image", "og:image:url", "twitter:image"]);
+      if (img) {
+        try {
+          const abs = new URL(decodeEntities(img), finalUrl);
+          if (abs.protocol === "https:") imageUrl = abs.toString().slice(0, 600);
+        } catch {
+        }
+      }
+      result = {
+        url: rawUrl,
+        domain: getLinkDomain(rawUrl),
+        kind: classifyLink(rawUrl),
+        title,
+        description,
+        imageUrl,
+        siteName,
+        status: title || description || imageUrl ? title && imageUrl ? "ok" : "partial" : "unavailable",
+        fetchedAt: (/* @__PURE__ */ new Date()).toISOString()
+      };
+    }
+  } catch {
+    result = fallbackPreview(rawUrl, "unavailable");
+  } finally {
+    inFlight--;
+  }
+  if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
+  cache.set(rawUrl, { at: Date.now(), value: result });
+  return result;
+}
+function sanitizeLinkPreview(raw, url) {
+  if (!url || !raw || typeof raw !== "object") return null;
+  const img = typeof raw.imageUrl === "string" && /^https:\/\//i.test(raw.imageUrl) ? raw.imageUrl.slice(0, 600) : null;
+  const status = raw.status === "ok" || raw.status === "partial" ? raw.status : "unavailable";
+  return {
+    url,
+    domain: getLinkDomain(url),
+    kind: classifyLink(url),
+    title: clean(raw.title, 140),
+    description: clean(raw.description, 240),
+    imageUrl: img,
+    siteName: clean(raw.siteName, 60),
+    status,
+    fetchedAt: typeof raw.fetchedAt === "string" ? raw.fetchedAt : (/* @__PURE__ */ new Date()).toISOString()
+  };
+}
+
+// src/server/pioneerLoungeService.ts
 var VALID_SHOWCASE_CATEGORIES = [
   "Visualizer 2D",
   "Remix",
@@ -8609,12 +8839,12 @@ var VALID_SHOWCASE_CATEGORIES = [
   "Lore"
 ];
 function normalizeLoungeChannel(raw) {
-  const clean = String(raw || "").trim().toLowerCase();
-  if (clean === "lounge" || clean === "general-lounge" || clean === "general") return "lounge";
-  if (clean === "visualizers-2d" || clean === "visualizers" || clean === "2d" || clean === "remixes-collabs") {
+  const clean2 = String(raw || "").trim().toLowerCase();
+  if (clean2 === "lounge" || clean2 === "general-lounge" || clean2 === "general") return "lounge";
+  if (clean2 === "visualizers-2d" || clean2 === "visualizers" || clean2 === "2d" || clean2 === "remixes-collabs") {
     return "visualizers-2d";
   }
-  if (clean === "feedback" || clean === "wip-feedback" || clean === "wip") return "feedback";
+  if (clean2 === "feedback" || clean2 === "wip-feedback" || clean2 === "wip") return "feedback";
   return "lounge";
 }
 var DATA_DIR2 = path7.resolve(process.cwd(), "data");
@@ -8741,14 +8971,14 @@ function saveLoungeUploadedFile(params) {
   };
 }
 function readLoungeUploadedFile(filename) {
-  const clean = String(filename || "").trim();
-  if (!/^upl_[a-zA-Z0-9_-]+\.(png|jpg|webp|mp3|wav|mp4)$/.test(clean)) {
+  const clean2 = String(filename || "").trim();
+  if (!/^upl_[a-zA-Z0-9_-]+\.(png|jpg|webp|mp3|wav|mp4)$/.test(clean2)) {
     return { found: false };
   }
-  const ext = clean.split(".").pop().toLowerCase();
+  const ext = clean2.split(".").pop().toLowerCase();
   const mimeType = EXT_TO_MIME_FALLBACK[ext] || "application/octet-stream";
   for (const dir of [TMP_UPLOADS_DIR, LOCAL_UPLOADS_DIR]) {
-    const fullPath = path7.join(dir, clean);
+    const fullPath = path7.join(dir, clean2);
     try {
       if (fs7.existsSync(fullPath)) {
         return { found: true, buffer: fs7.readFileSync(fullPath), mimeType };
@@ -8873,7 +9103,8 @@ function normalizeStoredShowcase(s) {
     ...s,
     postType: s.postType === "question" ? "question" : "feedback",
     category: VALID_SHOWCASE_CATEGORIES.includes(s.category) ? s.category : "Remix",
-    attachment: s.attachment || null
+    attachment: s.attachment || null,
+    linkPreview: s.linkPreview || null
   };
 }
 function mergeSeedIfEmpty(store) {
@@ -9069,6 +9300,7 @@ function toPublicShowcase(post, viewerKey) {
     category: post.category,
     mediaUrl: post.mediaUrl || null,
     attachment: post.attachment || null,
+    linkPreview: post.linkPreview || null,
     pitch: post.pitch,
     feedbackQuestion: post.feedbackQuestion,
     likesCount: likedBy.length,
@@ -9221,6 +9453,7 @@ function createLoungeShowcasePost(params) {
     category,
     mediaUrl: urlCheck.url,
     attachment,
+    linkPreview: sanitizeLinkPreview(params.linkPreview, urlCheck.url),
     pitch: pitch.slice(0, 700),
     feedbackQuestion,
     likedBy: [],
@@ -12160,9 +12393,12 @@ apiRouter.post("/lounge/showcase", async (req, res) => {
       });
       return;
     }
+    const linkCheck = sanitizeOptionalHttpUrl(req.body?.mediaUrl || req.body?.url);
+    const linkPreview = linkCheck.valid && linkCheck.url ? await fetchLinkPreview(linkCheck.url) : null;
     const result = await loungeWriteMutex.run(
       "lounge:store",
       async () => createLoungeShowcasePost({
+        linkPreview,
         postType: req.body?.postType,
         title: req.body?.title,
         category: req.body?.category,

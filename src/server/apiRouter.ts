@@ -124,11 +124,13 @@ import {
   addLoungeShowcaseReply,
   toggleLoungeShowcaseLike,
   saveLoungeUploadedFile,
+  sanitizeOptionalHttpUrl,
   readLoungeUploadedFile,
   purgeLoungeTestDataByMarker,
   MAX_LOUNGE_UPLOAD_BYTES,
   type LoungeActor,
 } from './pioneerLoungeService';
+import { fetchLinkPreview } from './linkPreview';
 
 const EXTERNAL_SYNC_TIMEOUT_MS = 6500;
 const mediaProxyRateLimiter = new SlidingWindowRateLimiter({
@@ -3452,8 +3454,13 @@ apiRouter.post('/lounge/showcase', async (req: Request, res: Response): Promise<
       return;
     }
 
+    // Link preview is fetched server-side (SSRF-guarded, cached) BEFORE taking the store lock
+    const linkCheck = sanitizeOptionalHttpUrl(req.body?.mediaUrl || req.body?.url);
+    const linkPreview = linkCheck.valid && linkCheck.url ? await fetchLinkPreview(linkCheck.url) : null;
+
     const result = await loungeWriteMutex.run('lounge:store', async () =>
       createLoungeShowcasePost({
+        linkPreview,
         postType: req.body?.postType,
         title: req.body?.title,
         category: req.body?.category,

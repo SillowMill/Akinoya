@@ -10,6 +10,7 @@ import { isFounderEmail } from '../lib/vipTokens';
 import { isOwnerAdminEmail, getSubmissionRecordByIdOrAccount, getUserByEmail } from './authVoteService';
 import { atomicWriteFileSync, invalidateDossierCaches } from './resilience';
 import { validateUserText } from '../utils/profanityFilter';
+import { sanitizeLinkPreview, type LinkPreview } from './linkPreview';
 
 export type LoungeChatChannel = 'lounge' | 'visualizers-2d' | 'feedback';
 export type LoungePostType = 'feedback' | 'question';
@@ -89,6 +90,7 @@ export interface LoungeShowcasePostRecord {
   category: ShowcaseCategory;
   mediaUrl?: string | null;
   attachment?: LoungeAttachmentRecord | null;
+  linkPreview?: LinkPreview | null;
   pitch: string;
   feedbackQuestion: string;
   likedBy: string[];
@@ -141,6 +143,7 @@ export interface PublicLoungeShowcasePost {
   category: ShowcaseCategory;
   mediaUrl?: string | null;
   attachment?: LoungeAttachmentRecord | null;
+  linkPreview?: LinkPreview | null;
   pitch: string;
   feedbackQuestion: string;
   likesCount: number;
@@ -480,6 +483,7 @@ function normalizeStoredShowcase(s: any): LoungeShowcasePostRecord {
     postType: s.postType === 'question' ? 'question' : 'feedback',
     category: VALID_SHOWCASE_CATEGORIES.includes(s.category) ? s.category : 'Remix',
     attachment: s.attachment || null,
+    linkPreview: s.linkPreview || null,
   };
 }
 
@@ -648,7 +652,7 @@ function resolveActorIdentity(actor: LoungeActor): {
   };
 }
 
-function sanitizeOptionalHttpUrl(raw?: string | null): { valid: boolean; url: string | null; error?: string } {
+export function sanitizeOptionalHttpUrl(raw?: string | null): { valid: boolean; url: string | null; error?: string } {
   const trimmed = String(raw || '').trim();
   if (!trimmed) return { valid: true, url: null };
   try {
@@ -715,6 +719,7 @@ function toPublicShowcase(post: LoungeShowcasePostRecord, viewerKey?: string): P
     category: post.category,
     mediaUrl: post.mediaUrl || null,
     attachment: post.attachment || null,
+    linkPreview: post.linkPreview || null,
     pitch: post.pitch,
     feedbackQuestion: post.feedbackQuestion,
     likesCount: likedBy.length,
@@ -854,6 +859,7 @@ export function createLoungeShowcasePost(params: {
   category: string;
   mediaUrl?: string | null;
   attachment?: any;
+  linkPreview?: any;
   pitch?: string | null;
   feedbackQuestion: string;
   actor: LoungeActor;
@@ -925,6 +931,7 @@ export function createLoungeShowcasePost(params: {
     category,
     mediaUrl: urlCheck.url,
     attachment,
+    linkPreview: sanitizeLinkPreview(params.linkPreview, urlCheck.url),
     pitch: pitch.slice(0, 700),
     feedbackQuestion,
     likedBy: [],

@@ -43,3 +43,7 @@ npm-debug.log*
 .vercel
 supabase/.temp/
 scratch/
+
+# Lounge workspace output (contains member names)
+knowledge/2d-workflow/drafts/
+knowledge/2d-workflow/inbox/
