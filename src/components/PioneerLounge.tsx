@@ -4,38 +4,52 @@ import {
   BookOpen,
   CalendarClock,
   Crown,
+  Download,
   ExternalLink,
+  FileAudio2,
+  FileImage,
+  FileText,
+  FileVideo2,
   Film,
   FolderOpen,
   Globe2,
   Hash,
   Headphones,
   Heart,
+  HelpCircle,
   Link2,
+  Loader2,
   LogIn,
   MessageCircle,
   MessagesSquare,
   MicVocal,
   Music2,
   Palette,
+  Paperclip,
   Pin,
   Plus,
   RefreshCw,
   ScrollText,
   Send,
   Sparkles,
+  Upload,
   Vote,
   X,
 } from 'lucide-react';
 import { soundManager } from '../utils/audio';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { VAULT_FOLDER_IDS } from '../utils/drive';
 import {
   DROP_SCHEDULE,
   LOUNGE_CHAT_CHANNELS,
+  LOUNGE_MAX_UPLOAD_BYTES,
+  LOUNGE_MAX_UPLOAD_MB,
+  LOUNGE_UPLOAD_ACCEPT,
   ODI_STUDIO_PULSE,
   SHOWCASE_CATEGORIES,
   isDropLive,
   type LoungeChatChannelId,
+  type LoungePostType,
   type RoadmapDrop,
   type ShowcaseCategoryType,
 } from '../data/pioneerVault';
@@ -57,6 +71,16 @@ interface PioneerLoungeProps {
 }
 
 type LoungeRoleBadge = 'FOUNDER · ODI' | 'PIONEER MEMBER' | 'ARTIST' | 'PIONEER';
+
+interface LoungeAttachment {
+  id: string;
+  filename: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  kind: 'image' | 'audio' | 'video';
+  url: string;
+}
 
 interface LoungeChatMessage {
   id: string;
@@ -83,6 +107,7 @@ interface LoungeShowcaseReply {
 
 interface LoungeShowcasePost {
   id: string;
+  postType: LoungePostType;
   authorId: string;
   authorName: string;
   roleBadge: LoungeRoleBadge;
@@ -91,6 +116,7 @@ interface LoungeShowcasePost {
   title: string;
   category: ShowcaseCategoryType;
   mediaUrl?: string | null;
+  attachment?: LoungeAttachment | null;
   pitch: string;
   feedbackQuestion: string;
   likesCount: number;
@@ -109,6 +135,8 @@ interface LoungeStats {
   uniqueContributors: number;
 }
 
+type WallTypeFilter = 'all' | 'question' | 'feedback' | 'odi';
+
 const POLL_INTERVAL_MS = 5000;
 
 const ROADMAP_ICONS: Record<RoadmapDrop['kind'], React.ElementType> = {
@@ -122,6 +150,10 @@ const CATEGORY_META: Record<
   ShowcaseCategoryType,
   { icon: React.ElementType; pill: string }
 > = {
+  'Visualizer 2D': {
+    icon: Film,
+    pill: 'bg-sky-950/80 border-sky-400/40 text-sky-200',
+  },
   Remix: {
     icon: Music2,
     pill: 'bg-cyan-950/80 border-cyan-400/35 text-cyan-200',
@@ -185,10 +217,14 @@ function formatLinkHost(url: string): string {
   }
 }
 
-async function getAuthHeaders(): Promise<Record<string, string>> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (typeof window === 'undefined') return headers;
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB';
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
 
+async function getBearerToken(): Promise<string> {
+  if (typeof window === 'undefined') return '';
   let token = localStorage.getItem('akinoya_session_token') || '';
   if (!token && isSupabaseConfigured) {
     try {
@@ -198,6 +234,12 @@ async function getAuthHeaders(): Promise<Record<string, string>> {
       }
     } catch {}
   }
+  return token;
+}
+
+async function getAuthHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const token = await getBearerToken();
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }
@@ -219,13 +261,13 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
   onNavigateToPlanets,
 }) => {
   // Live Lounge State (synced from /api/lounge/state)
-  const [activeChannel, setActiveChannel] = useState<LoungeChatChannelId>('general-lounge');
+  const [activeChannel, setActiveChannel] = useState<LoungeChatChannelId>('lounge');
   const [messages, setMessages] = useState<LoungeChatMessage[]>([]);
   const [showcasePosts, setShowcasePosts] = useState<LoungeShowcasePost[]>([]);
   const [channelCounts, setChannelCounts] = useState<Record<LoungeChatChannelId, number>>({
-    'general-lounge': 0,
-    'wip-feedback': 0,
-    'remixes-collabs': 0,
+    lounge: 0,
+    'visualizers-2d': 0,
+    feedback: 0,
   });
   const [stats, setStats] = useState<LoungeStats>({
     totalMessages: 0,
@@ -241,14 +283,19 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
   const [chatSending, setChatSending] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
 
-  // Showcase & Feedback Wall state
+  // Showcase & Production Q&A Wall state
+  const [wallTypeFilter, setWallTypeFilter] = useState<WallTypeFilter>('all');
   const [categoryFilter, setCategoryFilter] = useState<'All' | ShowcaseCategoryType>('All');
   const [isShareOpen, setIsShareOpen] = useState(false);
+  const [composerMode, setComposerMode] = useState<LoungePostType>('feedback');
   const [workTitle, setWorkTitle] = useState('');
-  const [workCategory, setWorkCategory] = useState<ShowcaseCategoryType>('Remix');
+  const [workCategory, setWorkCategory] = useState<ShowcaseCategoryType>('Visualizer 2D');
   const [workUrl, setWorkUrl] = useState('');
   const [workPitch, setWorkPitch] = useState('');
   const [workQuestion, setWorkQuestion] = useState('');
+  const [uploadedAttachment, setUploadedAttachment] = useState<LoungeAttachment | null>(null);
+  const [isUploadingFile, setIsUploadingFile] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [workSubmitting, setWorkSubmitting] = useState(false);
   const [workError, setWorkError] = useState<string | null>(null);
   const [workSuccess, setWorkSuccess] = useState<string | null>(null);
@@ -264,6 +311,7 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const chatInputRef = useRef<HTMLInputElement | null>(null);
   const showcaseSectionRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const now = useMemo(() => new Date(), []);
 
   const hasPersonalName =
@@ -359,9 +407,14 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
   );
 
   const filteredShowcase = useMemo(() => {
-    if (categoryFilter === 'All') return showcasePosts;
-    return showcasePosts.filter((p) => p.category === categoryFilter);
-  }, [showcasePosts, categoryFilter]);
+    return showcasePosts.filter((p) => {
+      if (wallTypeFilter === 'question' && p.postType !== 'question') return false;
+      if (wallTypeFilter === 'feedback' && p.postType !== 'feedback') return false;
+      if (wallTypeFilter === 'odi' && !p.odiReplied) return false;
+      if (categoryFilter !== 'All' && p.category !== categoryFilter) return false;
+      return true;
+    });
+  }, [showcasePosts, wallTypeFilter, categoryFilter]);
 
   const scrollChatToBottom = useCallback(() => {
     requestAnimationFrame(() => {
@@ -378,19 +431,81 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
 
   const handleJumpToChat = () => {
     soundManager.playTone(620, 0.05);
-    setActiveChannel('general-lounge');
+    setActiveChannel('lounge');
     chatInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     setTimeout(() => {
       if (isAuthenticated) chatInputRef.current?.focus();
     }, 260);
   };
 
-  const handleJumpToShareWork = () => {
+  const openComposer = (mode: LoungePostType) => {
     soundManager.playTone(660, 0.05);
+    setComposerMode(mode);
+    if (mode === 'question') {
+      setWorkCategory('Visualizer 2D');
+    }
+    setWorkError(null);
+    setUploadError(null);
     setIsShareOpen(true);
     requestAnimationFrame(() => {
       showcaseSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
+  };
+
+  const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setUploadError(null);
+    if (!isAuthenticated) {
+      onOpenAuthModal();
+      return;
+    }
+
+    if (file.size === 0) {
+      setUploadError('The selected file is empty.');
+      return;
+    }
+
+    if (file.size > LOUNGE_MAX_UPLOAD_BYTES) {
+      setUploadError(
+        `Direct file uploads are capped at ${LOUNGE_MAX_UPLOAD_MB} MB. For larger audio/video exports, paste a Drive, SoundCloud, or YouTube link below.`
+      );
+      return;
+    }
+
+    setIsUploadingFile(true);
+    try {
+      const token = await getBearerToken();
+      const headers: Record<string, string> = {
+        'Content-Type': file.type || 'application/octet-stream',
+        'X-File-Name': encodeURIComponent(file.name),
+      };
+      if (token) headers.Authorization = `Bearer ${token}`;
+      if (userId) headers['X-User-Id'] = userId;
+      if (userEmail) headers['X-User-Email'] = userEmail;
+      if (hasPersonalName) headers['X-User-Name'] = userDisplayName;
+
+      const res = await fetch('/api/lounge/upload', {
+        method: 'POST',
+        headers,
+        body: file,
+      });
+
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success || !json?.attachment) {
+        setUploadError(json?.error || 'Could not upload file. Check format (PNG/JPG/WebP/MP3/WAV/MP4, max 4 MB).');
+        return;
+      }
+
+      setUploadedAttachment(json.attachment);
+      soundManager.playTone(780, 0.05);
+    } catch {
+      setUploadError('Upload connection hiccup — please try again.');
+    } finally {
+      setIsUploadingFile(false);
+    }
   };
 
   const handleSendChat = async (e: React.FormEvent) => {
@@ -448,7 +563,7 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
       onOpenAuthModal();
       return;
     }
-    if (workSubmitting) return;
+    if (workSubmitting || isUploadingFile) return;
 
     setWorkSubmitting(true);
     try {
@@ -457,9 +572,11 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
         method: 'POST',
         headers,
         body: JSON.stringify({
+          postType: composerMode,
           title: workTitle.trim(),
           category: workCategory,
           mediaUrl: workUrl.trim() || undefined,
+          attachment: uploadedAttachment || undefined,
           pitch: workPitch.trim(),
           feedbackQuestion: workQuestion.trim(),
           ...buildActorPayload(),
@@ -467,7 +584,7 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
       });
       const json = await res.json().catch(() => null);
       if (!res.ok || !json?.success) {
-        setWorkError(json?.error || 'Could not publish your creation. Check the fields and try again.');
+        setWorkError(json?.error || 'Could not publish right now. Check the fields and try again.');
         return;
       }
       if (json.post) {
@@ -483,9 +600,16 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
       setWorkUrl('');
       setWorkPitch('');
       setWorkQuestion('');
+      setUploadedAttachment(null);
+      setUploadError(null);
       setIsShareOpen(false);
+      setWallTypeFilter('all');
       setCategoryFilter('All');
-      setWorkSuccess('Your creation is live on the Feedback Wall! Odi & the Pioneers can now listen and reply.');
+      setWorkSuccess(
+        composerMode === 'question'
+          ? 'Your production question is live! Odi & fellow Pioneers can now reply directly below.'
+          : 'Your upload is live on the Feedback Wall! Odi & fellow Pioneers can now review and reply.'
+      );
       etagRef.current = null;
       soundManager.playTone(840, 0.06);
     } catch {
@@ -584,20 +708,78 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
     }
   };
 
+  const renderAttachmentBlock = (att: LoungeAttachment) => {
+    const AttIcon =
+      att.kind === 'image' ? FileImage : att.kind === 'audio' ? FileAudio2 : FileVideo2;
+
+    return (
+      <div className="rounded-xl bg-black/50 border border-white/12 overflow-hidden">
+        {att.kind === 'image' && (
+          <a
+            href={att.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="block bg-black/70 border-b border-white/10"
+          >
+            <img
+              src={att.url}
+              alt={att.originalName}
+              loading="lazy"
+              className="w-full max-h-[300px] object-contain mx-auto"
+            />
+          </a>
+        )}
+
+        {att.kind === 'video' && (
+          <div className="bg-black border-b border-white/10">
+            <video
+              controls
+              playsInline
+              preload="metadata"
+              src={att.url}
+              className="w-full max-h-[320px] mx-auto"
+            />
+          </div>
+        )}
+
+        {att.kind === 'audio' && (
+          <div className="px-3.5 pt-3 pb-2 border-b border-white/10 bg-[#070b15]">
+            <audio controls preload="metadata" src={att.url} className="w-full h-9" />
+          </div>
+        )}
+
+        <div className="px-3 py-2 flex items-center justify-between gap-2 text-[11px] font-mono">
+          <div className="flex items-center gap-2 min-w-0">
+            <AttIcon className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+            <span className="text-white/85 truncate">{att.originalName}</span>
+            <span className="text-white/40 shrink-0">({formatBytes(att.sizeBytes)})</span>
+          </div>
+          <a
+            href={`${att.url}?download=1`}
+            download={att.originalName}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/[0.05] hover:bg-cyan-500/20 border border-white/10 hover:border-cyan-400/40 text-cyan-200 transition-colors shrink-0"
+          >
+            <Download className="w-3 h-3" />
+            <span className="hidden sm:inline">Download</span>
+          </a>
+        </div>
+      </div>
+    );
+  };
+
   return (
-    <div className="relative w-full max-w-7xl mx-auto space-y-6 sm:space-y-8 pb-6 transform-gpu">
+    <div className="relative w-full max-w-7xl mx-auto space-y-6 sm:space-y-8 pb-6 transform-gpu overflow-x-clip">
       {/* ===================================================================== */}
       {/* 1. WARM PERSONAL WELCOME FROM ODI + STUDIO PULSE PINNED NOTE          */}
       {/* ===================================================================== */}
       <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0e1428] via-[#070b16] to-[#120b1d] border border-amber-400/30 p-5 sm:p-7 lg:p-8 shadow-[0_0_55px_rgba(0,0,0,0.65)]">
-        {/* Soft warm golden & cyan ambient glow */}
         <div className="absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/75 to-transparent pointer-events-none" />
         <div className="absolute -top-24 -right-20 w-72 h-72 rounded-full bg-amber-500/14 blur-3xl pointer-events-none" />
         <div className="absolute -bottom-24 -left-20 w-72 h-72 rounded-full bg-cyan-500/10 blur-3xl pointer-events-none" />
 
         <div className="relative z-10 grid grid-cols-1 lg:grid-cols-[1.2fr_0.95fr] gap-6 lg:gap-8 items-stretch">
           {/* Left: Personal Gratitude & Welcome */}
-          <div className="flex flex-col justify-between gap-5">
+          <div className="flex flex-col justify-between gap-5 min-w-0">
             <div className="space-y-3.5">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-300/45 text-amber-200 text-[10.5px] font-mono font-bold tracking-wider uppercase">
@@ -646,7 +828,7 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
                   Thank you for being a Pioneer Member &amp; supporting Äkinoya.
                 </p>
                 <p className="text-xs sm:text-sm text-white/75 font-sans leading-relaxed max-w-xl">
-                  Building an independent sci-fi music &amp; comic universe only happens because of people who care deeply about the craft. You&apos;re part of this inner circle — grab a seat, chat live with me and fellow Pioneers, share what you&apos;re making, and let&apos;s grow Äkinoya together.
+                  Building an independent sci-fi music &amp; comic universe only happens because of people who truly care about the craft. Pull up a chair — chat live with me and fellow Pioneers, upload your own tracks or 2D visualizer tests for personal feedback, or ask any production question anytime.
                 </p>
               </div>
             </div>
@@ -663,17 +845,36 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
               </button>
               <button
                 type="button"
-                onClick={handleJumpToShareWork}
-                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-cyan-100 text-xs font-mono font-bold tracking-wide transition-colors cursor-pointer"
+                onClick={() => openComposer('question')}
+                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/45 text-sky-100 text-xs font-mono font-bold tracking-wide transition-colors cursor-pointer"
               >
-                <Plus className="w-4 h-4 shrink-0" />
-                <span>Drop a Track / WIP</span>
+                <HelpCircle className="w-4 h-4 shrink-0" />
+                <span>Ask Production Q&amp;A</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => openComposer('feedback')}
+                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 border border-purple-400/40 text-purple-100 text-xs font-mono font-bold tracking-wide transition-colors cursor-pointer"
+              >
+                <Upload className="w-4 h-4 shrink-0" />
+                <span>Upload Work</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  soundManager.playTone(620, 0.05);
+                  onNavigateToVault(VAULT_FOLDER_IDS.PRODUCTION_WORKFLOW);
+                }}
+                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/15 text-white/85 text-xs font-mono font-bold transition-colors cursor-pointer"
+              >
+                <FileText className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+                <span>2D Workflow PDFs</span>
               </button>
               {!isAuthenticated && (
                 <button
                   type="button"
                   onClick={onOpenAuthModal}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-white text-xs font-mono font-bold transition-colors cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-black text-xs font-mono font-extrabold transition-colors cursor-pointer"
                 >
                   <LogIn className="w-3.5 h-3.5 shrink-0" />
                   <span>Sign In</span>
@@ -683,7 +884,7 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
           </div>
 
           {/* Right: Odi's Studio Pulse / Pinned Note */}
-          <aside className="rounded-2xl bg-black/45 border border-amber-400/25 p-4 sm:p-5 flex flex-col justify-between gap-4">
+          <aside className="rounded-2xl bg-black/45 border border-amber-400/25 p-4 sm:p-5 flex flex-col justify-between gap-4 min-w-0">
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-2.5 min-w-0">
@@ -715,7 +916,7 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
                 <h2 className="text-sm font-display font-bold text-white leading-snug">
                   {ODI_STUDIO_PULSE.headline}
                 </h2>
-                <p className="text-xs text-white/72 font-sans leading-relaxed">
+                <p className="text-xs text-white/74 font-sans leading-relaxed">
                   &ldquo;{ODI_STUDIO_PULSE.note}&rdquo;
                 </p>
               </div>
@@ -733,7 +934,7 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
                 <div className="text-sm font-display font-black text-purple-200">
                   {stats.totalShowcasePosts}
                 </div>
-                <div className="text-[9.5px] font-mono text-white/45 uppercase">Shared Works</div>
+                <div className="text-[9.5px] font-mono text-white/45 uppercase">Uploads &amp; Q&amp;A</div>
               </div>
               <div className="rounded-xl bg-white/[0.03] border border-white/8 py-2 px-2">
                 <div className="text-sm font-display font-black text-amber-200">
@@ -747,12 +948,11 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
       </section>
 
       {/* ===================================================================== */}
-      {/* 2. HEART OF THE LOUNGE: LIVE CHAT + MEMBER SHOWCASE & FEEDBACK WALL   */}
-      {/*    Desktop split-view side-by-side; mobile cleanly stacked            */}
+      {/* 2. HEART OF THE LOUNGE: LIVE CHAT + UPLOADS & PRODUCTION Q&A WALL     */}
       {/* ===================================================================== */}
-      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.18fr)] gap-5 lg:gap-6 items-start">
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,0.96fr)_minmax(0,1.22fr)] gap-5 lg:gap-6 items-start">
         {/* ─────────────────────── LEFT: LIVE PIONEER CHAT ─────────────────── */}
-        <section className="rounded-3xl bg-[#070b15] border border-cyan-500/25 overflow-hidden flex flex-col shadow-[0_0_40px_rgba(0,0,0,0.55)]">
+        <section className="rounded-3xl bg-[#070b15] border border-cyan-500/25 overflow-hidden flex flex-col shadow-[0_0_40px_rgba(0,0,0,0.55)] min-w-0">
           {/* Chat Header */}
           <div className="px-4 sm:px-5 py-4 bg-[#0a1020] border-b border-white/10 space-y-3">
             <div className="flex items-center justify-between gap-2">
@@ -786,7 +986,7 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
               </button>
             </div>
 
-            {/* Channel Tabs */}
+            {/* Channel Tabs: #lounge, #visualizers-2d, #feedback */}
             <div
               className="flex flex-wrap gap-1.5"
               role="tablist"
@@ -830,7 +1030,7 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
           {/* Chat Feed */}
           <div
             ref={chatScrollRef}
-            className="flex-1 min-h-[320px] max-h-[440px] xl:h-[520px] xl:max-h-[520px] overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-3.5 bg-[#050811]"
+            className="flex-1 min-h-[320px] max-h-[440px] xl:h-[540px] xl:max-h-[540px] overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-3.5 bg-[#050811]"
           >
             {isInitialLoading && visibleMessages.length === 0 ? (
               <div className="h-full flex items-center justify-center py-12 text-xs font-mono text-white/45">
@@ -896,7 +1096,7 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
             )}
           </div>
 
-          {/* Chat Composer (Live for Signed-In Accounts · Warm Read-Only Prompt for Guests) */}
+          {/* Chat Composer */}
           <div className="p-3.5 sm:p-4 bg-[#0a1020] border-t border-white/10">
             {isAuthenticated ? (
               <form onSubmit={handleSendChat} className="space-y-2">
@@ -946,42 +1146,91 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
           </div>
         </section>
 
-        {/* ─────────────── RIGHT: MEMBER SHOWCASE & FEEDBACK WALL ──────────── */}
+        {/* ────────── RIGHT: MEMBER FILE UPLOADS, WORK FEEDBACK & Q&A ──────── */}
         <section
           ref={showcaseSectionRef}
-          className="rounded-3xl bg-[#070b15] border border-purple-400/25 p-4 sm:p-6 space-y-5 shadow-[0_0_40px_rgba(0,0,0,0.55)]"
+          className="rounded-3xl bg-[#070b15] border border-purple-400/25 p-4 sm:p-6 space-y-5 shadow-[0_0_40px_rgba(0,0,0,0.55)] min-w-0"
         >
-          {/* Showcase Header */}
-          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-            <div className="space-y-1 min-w-0">
-              <div className="inline-flex items-center gap-1.5 text-[10px] font-mono font-bold tracking-[0.16em] text-amber-300 uppercase">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>SHARE YOUR WORK · STUDIO FEEDBACK WALL</span>
+          {/* Showcase & Q&A Header */}
+          <div className="flex flex-col gap-3.5">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+              <div className="space-y-1 min-w-0">
+                <div className="inline-flex items-center gap-1.5 text-[10px] font-mono font-bold tracking-[0.16em] text-amber-300 uppercase">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>MEMBER UPLOADS · WORK FEEDBACK &amp; PRODUCTION Q&amp;A</span>
+                </div>
+                <h2 className="text-lg sm:text-xl font-display font-extrabold text-white leading-snug">
+                  Share Work or Ask Odi a Production Question
+                </h2>
+                <p className="text-xs text-white/65 font-sans leading-relaxed">
+                  Upload a 2D test frame, audio bounce, short clip, or link — or ask how to build your own 2D visualizer, lock style consistency, or export seamless loops. Helpful answers from Odi also fold into our updated{' '}
+                  <button
+                    type="button"
+                    onClick={() => onNavigateToVault(VAULT_FOLDER_IDS.PRODUCTION_WORKFLOW)}
+                    className="text-cyan-300 hover:text-cyan-200 underline underline-offset-2 cursor-pointer"
+                  >
+                    2D Workflow PDFs
+                  </button>
+                  .
+                </p>
               </div>
-              <h2 className="text-lg sm:text-xl font-display font-extrabold text-white leading-snug">
-                Get Feedback from Odi &amp; Pioneers
-              </h2>
-              <p className="text-xs text-white/62 font-sans leading-relaxed">
-                Drop a remix, beat, vocal take, visual concept, or lore sketch. Fellow Pioneers and Odi reply directly under your card.
-              </p>
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                soundManager.playTone(640, 0.05);
-                setIsShareOpen((prev) => !prev);
-                setWorkError(null);
-              }}
-              className={`inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 py-2 rounded-xl text-xs font-mono font-extrabold transition-all cursor-pointer shrink-0 ${
-                isShareOpen
-                  ? 'bg-white/10 border border-white/20 text-white'
-                  : 'bg-gradient-to-r from-purple-400 via-fuchsia-400 to-cyan-300 hover:brightness-110 text-black shadow-[0_0_20px_rgba(168,85,247,0.3)]'
-              }`}
-            >
-              {isShareOpen ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-              <span>{isShareOpen ? 'Close Form' : 'Share Your Work'}</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (isShareOpen && composerMode === 'feedback') {
+                    setIsShareOpen(false);
+                  } else {
+                    openComposer('feedback');
+                  }
+                }}
+                className={`inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 py-2 rounded-xl text-xs font-mono font-extrabold transition-all cursor-pointer ${
+                  isShareOpen && composerMode === 'feedback'
+                    ? 'bg-white/12 border border-white/25 text-white'
+                    : 'bg-gradient-to-r from-purple-400 via-fuchsia-400 to-cyan-300 hover:brightness-110 text-black shadow-[0_0_20px_rgba(168,85,247,0.28)]'
+                }`}
+              >
+                {isShareOpen && composerMode === 'feedback' ? (
+                  <X className="w-3.5 h-3.5" />
+                ) : (
+                  <Upload className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {isShareOpen && composerMode === 'feedback'
+                    ? 'Close Form'
+                    : 'Share Work for Feedback'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (isShareOpen && composerMode === 'question') {
+                    setIsShareOpen(false);
+                  } else {
+                    openComposer('question');
+                  }
+                }}
+                className={`inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 py-2 rounded-xl text-xs font-mono font-extrabold transition-all cursor-pointer border ${
+                  isShareOpen && composerMode === 'question'
+                    ? 'bg-sky-400/20 border-sky-300/60 text-sky-100'
+                    : 'bg-sky-500/15 hover:bg-sky-500/25 border-sky-400/45 text-sky-100'
+                }`}
+              >
+                {isShareOpen && composerMode === 'question' ? (
+                  <X className="w-3.5 h-3.5" />
+                ) : (
+                  <HelpCircle className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {isShareOpen && composerMode === 'question'
+                    ? 'Close Q&A Form'
+                    : 'Ask a Production Question'}
+                </span>
+              </button>
+            </div>
           </div>
 
           {workSuccess && (
@@ -997,17 +1246,52 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
             </div>
           )}
 
-          {/* Collapsible Inline Work-Sharing Form */}
+          {/* Collapsible Inline Upload / Production Q&A Composer */}
           {isShareOpen && (
-            <div className="rounded-2xl bg-[#0b1020] border border-purple-400/35 p-4 sm:p-5 space-y-4">
+            <div className="rounded-2xl bg-[#0b1020] border border-cyan-400/35 p-4 sm:p-5 space-y-4">
+              {/* Mode Switch Tabs */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-1 rounded-xl bg-black/50 border border-white/10">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setComposerMode('feedback');
+                    setWorkError(null);
+                  }}
+                  className={`flex items-center justify-center gap-2 min-h-[38px] px-3 py-2 rounded-lg text-xs font-mono font-bold transition-colors cursor-pointer ${
+                    composerMode === 'feedback'
+                      ? 'bg-purple-500/25 border border-purple-400/50 text-purple-100'
+                      : 'text-white/55 hover:text-white border border-transparent'
+                  }`}
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Share Work for Feedback</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setComposerMode('question');
+                    setWorkCategory('Visualizer 2D');
+                    setWorkError(null);
+                  }}
+                  className={`flex items-center justify-center gap-2 min-h-[38px] px-3 py-2 rounded-lg text-xs font-mono font-bold transition-colors cursor-pointer ${
+                    composerMode === 'question'
+                      ? 'bg-sky-500/25 border border-sky-400/50 text-sky-100'
+                      : 'text-white/55 hover:text-white border border-transparent'
+                  }`}
+                >
+                  <HelpCircle className="w-3.5 h-3.5" />
+                  <span>Ask a Production Question</span>
+                </button>
+              </div>
+
               {!isAuthenticated ? (
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="space-y-0.5">
                     <div className="text-xs font-mono font-bold text-white">
-                      Sign in with your account to share your work
+                      Sign in with your account to upload files or ask Odi a question
                     </div>
                     <p className="text-xs text-white/60 font-sans">
-                      Once signed in, you can post tracks, remixes, visuals, or lore and receive personal feedback from Odi &amp; the lounge.
+                      Once signed in, you can attach images, audio, or short clips and get personal studio replies from Odi &amp; fellow Pioneers.
                     </p>
                   </div>
                   <button
@@ -1023,7 +1307,7 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
                 <form onSubmit={handlePublishWork} className="space-y-3.5">
                   <div className="space-y-1.5">
                     <label className="text-[10.5px] font-mono font-bold uppercase tracking-wider text-white/65 block">
-                      Category
+                      Topic / Category
                     </label>
                     <div className="flex flex-wrap gap-1.5">
                       {SHOWCASE_CATEGORIES.map((cat) => {
@@ -1048,22 +1332,111 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div className="space-y-1">
-                      <label className="text-[10.5px] font-mono text-white/60 uppercase">Title *</label>
+                  <div className="space-y-1">
+                    <label className="text-[10.5px] font-mono text-white/65 uppercase">
+                      {composerMode === 'question' ? 'Question Headline *' : 'Work Title *'}
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={120}
+                      value={workTitle}
+                      onChange={(e) => setWorkTitle(e.target.value)}
+                      placeholder={
+                        composerMode === 'question'
+                          ? 'e.g. How to lock 2D linework when building a seamless chorus visualizer loop?'
+                          : "e.g. Don't Need — 2D Visualizer Test Frame / Late-Night Remix"
+                      }
+                      className="w-full min-h-[42px] px-3.5 rounded-xl bg-black/60 border border-white/15 focus:border-cyan-400/60 outline-none text-xs sm:text-sm text-white placeholder:text-white/35"
+                    />
+                  </div>
+
+                  {/* Direct File Upload + Optional External Link */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <label className="text-[10.5px] font-mono text-cyan-200/90 uppercase flex items-center gap-1.5">
+                        <Paperclip className="w-3 h-3" />
+                        <span>Direct File Upload (max {LOUNGE_MAX_UPLOAD_MB} MB)</span>
+                      </label>
+
                       <input
-                        type="text"
-                        required
-                        maxLength={100}
-                        value={workTitle}
-                        onChange={(e) => setWorkTitle(e.target.value)}
-                        placeholder="e.g. Don't Need — Late Night Ambient Flip"
-                        className="w-full min-h-[42px] px-3.5 rounded-xl bg-black/60 border border-white/15 focus:border-purple-400/60 outline-none text-xs sm:text-sm text-white placeholder:text-white/35"
+                        ref={fileInputRef}
+                        type="file"
+                        accept={LOUNGE_UPLOAD_ACCEPT}
+                        onChange={handleFileSelected}
+                        className="hidden"
+                        aria-label="Upload image, audio, or short video file"
                       />
+
+                      {uploadedAttachment ? (
+                        <div className="rounded-xl bg-emerald-950/35 border border-emerald-400/40 p-2.5 flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            {uploadedAttachment.kind === 'image' ? (
+                              <img
+                                src={uploadedAttachment.url}
+                                alt={uploadedAttachment.originalName}
+                                className="w-9 h-9 rounded-lg object-cover border border-white/15 shrink-0"
+                              />
+                            ) : (
+                              <span className="w-9 h-9 rounded-lg bg-cyan-500/15 border border-cyan-400/35 flex items-center justify-center text-cyan-200 shrink-0">
+                                {uploadedAttachment.kind === 'audio' ? (
+                                  <FileAudio2 className="w-4 h-4" />
+                                ) : (
+                                  <FileVideo2 className="w-4 h-4" />
+                                )}
+                              </span>
+                            )}
+                            <div className="min-w-0">
+                              <div className="text-xs font-mono text-emerald-100 truncate">
+                                {uploadedAttachment.originalName}
+                              </div>
+                              <div className="text-[10px] font-mono text-emerald-300/75">
+                                Uploaded · {formatBytes(uploadedAttachment.sizeBytes)}
+                              </div>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setUploadedAttachment(null)}
+                            className="p-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.15] text-white/70 hover:text-white cursor-pointer shrink-0"
+                            title="Remove uploaded file"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={isUploadingFile}
+                          onClick={() => fileInputRef.current?.click()}
+                          className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-black/55 hover:bg-cyan-950/35 border border-dashed border-cyan-400/45 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                        >
+                          <span className="flex items-center gap-2 min-w-0 text-xs font-mono text-cyan-100">
+                            {isUploadingFile ? (
+                              <Loader2 className="w-4 h-4 animate-spin text-cyan-300 shrink-0" />
+                            ) : (
+                              <Upload className="w-4 h-4 text-cyan-300 shrink-0" />
+                            )}
+                            <span className="truncate">
+                              {isUploadingFile
+                                ? 'Uploading securely...'
+                                : 'Choose PNG, JPG, WebP, MP3, WAV or MP4'}
+                            </span>
+                          </span>
+                          <span className="text-[10px] font-mono text-white/45 shrink-0">
+                            Browse
+                          </span>
+                        </button>
+                      )}
+
+                      {uploadError && (
+                        <p className="text-[11px] font-mono text-amber-300">{uploadError}</p>
+                      )}
                     </div>
-                    <div className="space-y-1">
+
+                    <div className="space-y-1.5">
                       <label className="text-[10.5px] font-mono text-white/60 uppercase">
-                        Link (SoundCloud, Drive, YouTube, Audio)
+                        Or External Link (SoundCloud, Drive, YouTube)
                       </label>
                       <div className="relative">
                         <Link2 className="w-3.5 h-3.5 text-white/35 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -1071,8 +1444,8 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
                           type="url"
                           value={workUrl}
                           onChange={(e) => setWorkUrl(e.target.value)}
-                          placeholder="https://soundcloud.com/..."
-                          className="w-full min-h-[42px] pl-9 pr-3.5 rounded-xl bg-black/60 border border-white/15 focus:border-purple-400/60 outline-none text-xs sm:text-sm text-white placeholder:text-white/35"
+                          placeholder="https://drive.google.com/... or soundcloud.com/..."
+                          className="w-full min-h-[44px] pl-9 pr-3.5 rounded-xl bg-black/60 border border-white/15 focus:border-purple-400/60 outline-none text-xs sm:text-sm text-white placeholder:text-white/35"
                         />
                       </div>
                     </div>
@@ -1080,29 +1453,41 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
 
                   <div className="space-y-1">
                     <label className="text-[10.5px] font-mono text-white/60 uppercase">
-                      Short Pitch / Creative Context
+                      {composerMode === 'question'
+                        ? 'Your Setup & Context (Tools, BPM, Aspect Ratio, What You Tried)'
+                        : 'Short Pitch / Creative Context'}
                     </label>
                     <textarea
                       rows={2}
-                      maxLength={600}
+                      maxLength={700}
                       value={workPitch}
                       onChange={(e) => setWorkPitch(e.target.value)}
-                      placeholder="Tell us the vibe, BPM, tools used, or story behind your piece..."
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-black/60 border border-white/15 focus:border-purple-400/60 outline-none text-xs sm:text-sm text-white placeholder:text-white/35 resize-none"
+                      placeholder={
+                        composerMode === 'question'
+                          ? 'Share your current workflow steps (e.g. 2D keyframe in Procreate/Photoshop -> Higgsfield motion -> export specs)...'
+                          : 'Tell us the vibe, BPM, 2D tools used, or story behind your upload...'
+                      }
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-black/60 border border-white/15 focus:border-cyan-400/60 outline-none text-xs sm:text-sm text-white placeholder:text-white/35 resize-none"
                     />
                   </div>
 
                   <div className="space-y-1">
                     <label className="text-[10.5px] font-mono text-amber-300/90 uppercase">
-                      What feedback would help you most? *
+                      {composerMode === 'question'
+                        ? 'Your Specific Production Question for Odi *'
+                        : 'What feedback would help you most? *'}
                     </label>
                     <input
                       type="text"
                       required
-                      maxLength={400}
+                      maxLength={450}
                       value={workQuestion}
                       onChange={(e) => setWorkQuestion(e.target.value)}
-                      placeholder="e.g. How does the vocal pocket sit in the chorus, or does the low-end feel balanced?"
+                      placeholder={
+                        composerMode === 'question'
+                          ? 'e.g. Which motion strength & camera setting keeps my 2D outlines clean without warping?'
+                          : 'e.g. How does the pacing & color palette feel for a 9:16 visualizer loop?'
+                      }
                       className="w-full min-h-[42px] px-3.5 rounded-xl bg-black/60 border border-amber-400/25 focus:border-amber-400/60 outline-none text-xs sm:text-sm text-white placeholder:text-white/35"
                     />
                   </div>
@@ -1119,11 +1504,17 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
                     </button>
                     <button
                       type="submit"
-                      disabled={workSubmitting}
+                      disabled={workSubmitting || isUploadingFile}
                       className="inline-flex items-center gap-2 min-h-[42px] px-5 rounded-xl bg-cyan-400 hover:bg-cyan-300 disabled:opacity-50 text-black text-xs font-mono font-extrabold cursor-pointer transition-colors"
                     >
                       <Send className="w-3.5 h-3.5" />
-                      <span>{workSubmitting ? 'Publishing...' : 'Publish to Feedback Wall'}</span>
+                      <span>
+                        {workSubmitting
+                          ? 'Publishing...'
+                          : composerMode === 'question'
+                          ? 'Post Production Question'
+                          : 'Publish to Feedback Wall'}
+                      </span>
                     </button>
                   </div>
                 </form>
@@ -1131,56 +1522,111 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
             </div>
           )}
 
-          {/* Category Filter Strip */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(['All', ...SHOWCASE_CATEGORIES] as const).map((cat) => {
-              const active = categoryFilter === cat;
-              const count =
-                cat === 'All'
-                  ? showcasePosts.length
-                  : showcasePosts.filter((p) => p.category === cat).length;
-              return (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setCategoryFilter(cat)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[11px] font-mono font-bold transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-white text-black border-white'
-                      : 'bg-white/[0.03] border-white/10 text-white/60 hover:text-white hover:border-white/25'
-                  }`}
-                >
-                  <span>{cat}</span>
-                  <span className={`text-[9.5px] ${active ? 'text-black/70' : 'text-white/40'}`}>
-                    {count}
-                  </span>
-                </button>
-              );
-            })}
+          {/* Type & Category Filter Strips */}
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: 'all', label: 'All Posts', count: showcasePosts.length },
+                  {
+                    id: 'question',
+                    label: 'Production Q&A',
+                    count: showcasePosts.filter((p) => p.postType === 'question').length,
+                  },
+                  {
+                    id: 'feedback',
+                    label: 'Work Feedback',
+                    count: showcasePosts.filter((p) => p.postType === 'feedback').length,
+                  },
+                  {
+                    id: 'odi',
+                    label: 'Odi Replied',
+                    count: showcasePosts.filter((p) => p.odiReplied).length,
+                  },
+                ] as const
+              ).map((tab) => {
+                const active = wallTypeFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setWallTypeFilter(tab.id)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-mono font-bold transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-cyan-400 text-black border-cyan-300'
+                        : 'bg-white/[0.03] border-white/10 text-white/65 hover:text-white hover:border-white/25'
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    <span className={`text-[9.5px] ${active ? 'text-black/75' : 'text-white/40'}`}>
+                      {tab.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(['All', ...SHOWCASE_CATEGORIES] as const).map((cat) => {
+                const active = categoryFilter === cat;
+                const count =
+                  cat === 'All'
+                    ? showcasePosts.length
+                    : showcasePosts.filter((p) => p.category === cat).length;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setCategoryFilter(cat)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[10.5px] font-mono font-bold transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-white text-black border-white'
+                        : 'bg-white/[0.025] border-white/10 text-white/55 hover:text-white hover:border-white/25'
+                    }`}
+                  >
+                    <span>{cat}</span>
+                    <span className={`text-[9px] ${active ? 'text-black/70' : 'text-white/35'}`}>
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          {/* Showcase Submissions Feed */}
+          {/* Showcase & Q&A Feed */}
           <div className="space-y-4">
             {filteredShowcase.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-white/12 p-7 text-center space-y-2.5">
                 <p className="text-xs font-mono text-white/65">
-                  No {categoryFilter === 'All' ? '' : `${categoryFilter} `}submissions on the wall yet.
+                  No matching posts on the wall yet.
                 </p>
-                <button
-                  type="button"
-                  onClick={handleJumpToShareWork}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 border border-purple-400/40 text-purple-100 text-xs font-mono font-bold cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Be the First to Share</span>
-                </button>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openComposer('question')}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 text-sky-100 text-xs font-mono font-bold cursor-pointer"
+                  >
+                    <HelpCircle className="w-3.5 h-3.5" />
+                    <span>Ask a Production Question</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openComposer('feedback')}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 border border-purple-400/40 text-purple-100 text-xs font-mono font-bold cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Share Work</span>
+                  </button>
+                </div>
               </div>
             ) : (
               filteredShowcase.map((post) => {
                 const catMeta = CATEGORY_META[post.category] || CATEGORY_META.Remix;
                 const CatIcon = catMeta.icon;
+                const isQuestion = post.postType === 'question';
                 const isExpanded =
-                  expandedPostIds[post.id] ?? (post.replies.length > 0 && post.pinned);
+                  expandedPostIds[post.id] ?? (post.replies.length > 0 && (post.pinned || post.odiReplied));
 
                 return (
                   <article
@@ -1191,13 +1637,15 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
                         : 'bg-[#090e1c] border-white/10 hover:border-purple-400/35'
                     }`}
                   >
-                    {/* Author + Category + ODI REPLIED Highlight */}
+                    {/* Author + Badges + ODI STUDIO FEEDBACK Highlight */}
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="flex items-center gap-2.5 min-w-0">
                         <span
                           className={`w-9 h-9 rounded-xl flex items-center justify-center font-display font-black text-xs shrink-0 ${
                             post.isFounder
                               ? 'bg-gradient-to-br from-amber-300 to-amber-500 text-black'
+                              : isQuestion
+                              ? 'bg-sky-500/18 border border-sky-400/35 text-sky-100'
                               : 'bg-purple-500/18 border border-purple-400/35 text-purple-100'
                           }`}
                         >
@@ -1231,9 +1679,23 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
                         {post.odiReplied && (
                           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-400/20 border border-amber-300/60 text-amber-200 text-[9.5px] font-mono font-extrabold tracking-wider uppercase shadow-[0_0_12px_rgba(245,158,11,0.2)]">
                             <Crown className="w-3 h-3 text-amber-300 shrink-0" />
-                            ODI REPLIED · STUDIO FEEDBACK
+                            ODI · STUDIO FEEDBACK
                           </span>
                         )}
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[9.5px] font-mono font-bold uppercase ${
+                            isQuestion
+                              ? 'bg-sky-500/15 border-sky-400/45 text-sky-200'
+                              : 'bg-purple-500/15 border-purple-400/40 text-purple-200'
+                          }`}
+                        >
+                          {isQuestion ? (
+                            <HelpCircle className="w-3 h-3 shrink-0" />
+                          ) : (
+                            <Upload className="w-3 h-3 shrink-0" />
+                          )}
+                          {isQuestion ? 'PRODUCTION Q&A' : 'WORK FEEDBACK'}
+                        </span>
                         <span
                           className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[9.5px] font-mono font-bold uppercase ${catMeta.pill}`}
                         >
@@ -1243,9 +1705,9 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
                       </div>
                     </div>
 
-                    {/* Title, Pitch & External Media Link */}
-                    <div className="space-y-2">
-                      <h3 className="text-sm sm:text-base font-display font-extrabold text-white leading-snug">
+                    {/* Title, Context, Uploaded Attachment & External Link */}
+                    <div className="space-y-2.5">
+                      <h3 className="text-sm sm:text-base font-display font-extrabold text-white leading-snug break-words">
                         {post.title}
                       </h3>
                       {post.pitch && (
@@ -1253,30 +1715,45 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
                           {post.pitch}
                         </p>
                       )}
+
+                      {post.attachment && renderAttachmentBlock(post.attachment)}
+
                       {post.mediaUrl && (
                         <a
                           href={post.mediaUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-cyan-500/12 hover:bg-cyan-500/22 border border-cyan-400/35 text-cyan-100 text-xs font-mono font-bold transition-colors"
+                          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-cyan-500/12 hover:bg-cyan-500/22 border border-cyan-400/35 text-cyan-100 text-xs font-mono font-bold transition-colors max-w-full"
                         >
                           <ExternalLink className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
-                          <span>Listen / View Work ({formatLinkHost(post.mediaUrl)})</span>
+                          <span className="truncate">
+                            Open External Link ({formatLinkHost(post.mediaUrl)})
+                          </span>
                         </a>
                       )}
                     </div>
 
-                    {/* Highlighted Feedback Question */}
-                    <div className="rounded-xl bg-white/[0.03] border border-white/10 px-3.5 py-2.5 space-y-0.5">
-                      <div className="text-[9.5px] font-mono font-bold uppercase tracking-wider text-cyan-300/85">
-                        Looking for feedback on
+                    {/* Highlighted Question / Feedback Prompt */}
+                    <div
+                      className={`rounded-xl px-3.5 py-2.5 space-y-0.5 border ${
+                        isQuestion
+                          ? 'bg-sky-950/25 border-sky-400/25'
+                          : 'bg-white/[0.03] border-white/10'
+                      }`}
+                    >
+                      <div
+                        className={`text-[9.5px] font-mono font-bold uppercase tracking-wider ${
+                          isQuestion ? 'text-sky-300' : 'text-cyan-300/85'
+                        }`}
+                      >
+                        {isQuestion ? 'Production Question' : 'Looking for feedback on'}
                       </div>
-                      <p className="text-xs text-white/85 font-sans leading-relaxed">
+                      <p className="text-xs text-white/88 font-sans leading-relaxed break-words">
                         &ldquo;{post.feedbackQuestion}&rdquo;
                       </p>
                     </div>
 
-                    {/* Appreciation + Feedback Toggle Bar */}
+                    {/* Appreciation + Reply Toggle Bar */}
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-white/10">
                       <div className="flex items-center gap-2">
                         <button
@@ -1289,7 +1766,11 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
                               : 'bg-white/[0.03] hover:bg-white/[0.08] border-white/10 text-white/70 hover:text-white'
                           }`}
                         >
-                          <Heart className={`w-3.5 h-3.5 ${post.hasLiked ? 'fill-rose-400 text-rose-400' : ''}`} />
+                          <Heart
+                            className={`w-3.5 h-3.5 ${
+                              post.hasLiked ? 'fill-rose-400 text-rose-400' : ''
+                            }`}
+                          />
                           <span>{post.likesCount}</span>
                         </button>
 
@@ -1303,8 +1784,12 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
                           <MessageCircle className="w-3.5 h-3.5 text-cyan-300" />
                           <span>
                             {post.replies.length === 0
-                              ? 'Give Feedback'
-                              : `${post.replies.length} ${post.replies.length === 1 ? 'Reply' : 'Replies'}`}
+                              ? isQuestion
+                                ? 'Answer Question'
+                                : 'Give Feedback'
+                              : `${post.replies.length} ${
+                                  post.replies.length === 1 ? 'Reply' : 'Replies'
+                                }`}
                           </span>
                         </button>
                       </div>
@@ -1317,7 +1802,7 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
                           }
                           className="text-[11px] font-mono font-bold text-purple-300 hover:text-purple-200 cursor-pointer"
                         >
-                          Write a note →
+                          {isQuestion ? 'Reply to Q&A →' : 'Write a note →'}
                         </button>
                       )}
                     </div>
@@ -1332,18 +1817,18 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
                                 key={rep.id}
                                 className={`rounded-xl p-3 border space-y-1 ${
                                   rep.isFounder
-                                    ? 'bg-amber-950/30 border-amber-400/40'
+                                    ? 'bg-amber-950/32 border-amber-400/45 shadow-[0_0_16px_rgba(245,158,11,0.08)]'
                                     : 'bg-black/40 border-white/10'
                                 }`}
                               >
                                 <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono">
                                   <span className="font-bold text-white">{rep.authorName}</span>
                                   <span
-                                    className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-full border ${getRoleBadgeStyle(
+                                    className={`text-[9px] font-bold uppercase px-2 py-0.5 rounded-full border ${getRoleBadgeStyle(
                                       rep.roleBadge
                                     )}`}
                                   >
-                                    {rep.isFounder ? 'STUDIO FEEDBACK · ODI' : rep.roleBadge}
+                                    {rep.isFounder ? 'ODI · STUDIO FEEDBACK' : rep.roleBadge}
                                   </span>
                                   {rep.planetTag && (
                                     <span className="text-white/50">🪐 {rep.planetTag}</span>
@@ -1352,7 +1837,7 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
                                     {formatRelativeTime(rep.createdAt)}
                                   </span>
                                 </div>
-                                <p className="text-xs text-white/82 font-sans leading-relaxed whitespace-pre-wrap break-words">
+                                <p className="text-xs text-white/85 font-sans leading-relaxed whitespace-pre-wrap break-words">
                                   {rep.body}
                                 </p>
                               </div>
@@ -1368,12 +1853,16 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
                             <div className="flex items-center gap-2">
                               <input
                                 type="text"
-                                maxLength={600}
+                                maxLength={800}
                                 value={replyDrafts[post.id] || ''}
                                 onChange={(e) =>
                                   setReplyDrafts((prev) => ({ ...prev, [post.id]: e.target.value }))
                                 }
-                                placeholder="Leave encouraging, constructive studio feedback..."
+                                placeholder={
+                                  isQuestion
+                                    ? 'Share your studio tip or production answer...'
+                                    : 'Leave encouraging, constructive studio feedback...'
+                                }
                                 className="flex-1 min-w-0 min-h-[40px] px-3 rounded-xl bg-black/60 border border-white/15 focus:border-cyan-400/60 outline-none text-xs text-white placeholder:text-white/35"
                               />
                               <button
@@ -1397,7 +1886,7 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
                         ) : (
                           <div className="flex items-center justify-between gap-2 rounded-xl bg-black/40 border border-white/10 px-3 py-2.5 text-xs">
                             <span className="text-white/60 font-sans">
-                              Sign in with your account to leave feedback or appreciate this piece.
+                              Sign in with your account to reply or appreciate this post.
                             </span>
                             <button
                               type="button"
@@ -1420,7 +1909,6 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
 
       {/* ===================================================================== */}
       {/* 3. COMPACT BOTTOM STRIP: UPCOMING DROPS & QUICK VAULT ACCESS          */}
-      {/*    Calm, low-profile strip so people & conversation stay front-center */}
       {/* ===================================================================== */}
       <section className="rounded-2xl bg-[#060a14] border border-white/10 p-4 sm:p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1433,12 +1921,23 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
                 Upcoming Drops &amp; Quick Vault Access
               </h2>
               <p className="text-[11px] text-white/50 font-sans">
-                4-week launch cadence starting January 9, 2027 — all files drop straight into your Drive Asset Vault.
+                4-week launch cadence starting January 9, 2027 — plus continuously updated 2D Workflow PDFs inside Folder 01.
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                soundManager.playTone(620, 0.05);
+                onNavigateToVault(VAULT_FOLDER_IDS.PRODUCTION_WORKFLOW);
+              }}
+              className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 rounded-xl bg-amber-400/12 hover:bg-amber-400/22 border border-amber-400/35 text-amber-100 text-[11px] font-mono font-bold transition-colors cursor-pointer"
+            >
+              <FileText className="w-3.5 h-3.5 text-amber-300" />
+              <span>2D Workflow PDFs</span>
+            </button>
             <button
               type="button"
               onClick={() => {

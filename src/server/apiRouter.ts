@@ -123,6 +123,10 @@ import {
   createLoungeShowcasePost,
   addLoungeShowcaseReply,
   toggleLoungeShowcaseLike,
+  saveLoungeUploadedFile,
+  readLoungeUploadedFile,
+  purgeLoungeTestDataByMarker,
+  MAX_LOUNGE_UPLOAD_BYTES,
   type LoungeActor,
 } from './pioneerLoungeService';
 
@@ -360,6 +364,78 @@ apiApp.post(
     }
 
     res.status(200).json({ received: true, event: event.type });
+  }
+);
+
+// ─── Pioneer Lounge Binary File Upload (raw body BEFORE json parser, 4MB max) ─
+const loungeRawUploadParser = express.raw({
+  type: '*/*',
+  limit: `${Math.ceil(MAX_LOUNGE_UPLOAD_BYTES / (1024 * 1024)) + 0.25}mb`,
+});
+apiApp.post(
+  ['/api/lounge/upload', '/lounge/upload'],
+  (req: Request, res: Response, next: NextFunction) => {
+    if (Buffer.isBuffer(req.body) && req.body.length > 0) {
+      next();
+      return;
+    }
+    loungeRawUploadParser(req, res, next);
+  },
+  async (req: Request, res: Response): Promise<void> => {
+    try {
+      const rate = loungeWriteRateLimiter.check(`upload:${getClientIp(req)}`);
+      if (!rate.allowed) {
+        res.setHeader('Retry-After', String(rate.retryAfterSeconds));
+        res.status(429).json({
+          success: false,
+          code: 'RATE_LIMITED',
+          error: 'Too many uploads in a short moment. Please retry shortly.',
+          retryAfterSeconds: rate.retryAfterSeconds,
+        });
+        return;
+      }
+
+      const { authenticated } = await resolveLoungeActorFromReq(req);
+      if (!authenticated) {
+        res.status(401).json({
+          success: false,
+          code: 'AUTH_REQUIRED',
+          error: 'Sign in with your account to upload files to the Pioneer Lounge.',
+        });
+        return;
+      }
+
+      const rawHeaderName = String(req.headers['x-file-name'] || req.query?.filename || 'member-upload').trim();
+      let decodedName = rawHeaderName;
+      try {
+        decodedName = decodeURIComponent(rawHeaderName);
+      } catch {
+        decodedName = rawHeaderName;
+      }
+
+      const buf = Buffer.isBuffer(req.body)
+        ? req.body
+        : typeof req.body === 'string'
+        ? Buffer.from(req.body, 'binary')
+        : Buffer.alloc(0);
+
+      const saved = saveLoungeUploadedFile({
+        buffer: buf,
+        contentType: String(req.headers['content-type'] || ''),
+        originalName: decodedName,
+      });
+
+      if (!saved.success) {
+        const status = saved.code === 'FILE_TOO_LARGE' ? 413 : 400;
+        res.status(status).json(saved);
+        return;
+      }
+
+      res.status(200).json(saved);
+    } catch (err: any) {
+      console.error('[API Lounge] POST /lounge/upload error:', err);
+      res.status(500).json({ success: false, error: err?.message || 'File upload failed.' });
+    }
   }
 );
 
@@ -3181,10 +3257,10 @@ async function resolveLoungeActorFromReq(req: Request): Promise<{
     ? rawAuthHeader.slice(7).trim()
     : '';
 
-  const body = req.body || {};
-  let userId = String(body.userId || body.authorId || '').trim() || null;
-  let email = String(body.email || body.authorEmail || '').trim().toLowerCase() || null;
-  let displayName = String(body.authorName || body.displayName || '').trim() || null;
+  const body = req.body && !Buffer.isBuffer(req.body) ? req.body : {};
+  let userId = String(body.userId || body.authorId || req.headers['x-user-id'] || '').trim() || null;
+  let email = String(body.email || body.authorEmail || req.headers['x-user-email'] || '').trim().toLowerCase() || null;
+  let displayName = String(body.authorName || body.displayName || req.headers['x-user-name'] || '').trim() || null;
   let role = String(body.role || '').trim().toUpperCase() || null;
   let isMember = Boolean(body.isMember);
   let isArtist = Boolean(body.isArtist);
@@ -3309,7 +3385,7 @@ apiRouter.post('/lounge/chat', async (req: Request, res: Response): Promise<void
       return;
     }
 
-    const channel = String(req.body?.channel || 'general-lounge').trim();
+    const channel = String(req.body?.channel || 'lounge').trim();
     const bodyText = String(req.body?.body || req.body?.message || '');
 
     const result = await loungeWriteMutex.run('lounge:store', async () =>
@@ -3320,6 +3396,35 @@ apiRouter.post('/lounge/chat', async (req: Request, res: Response): Promise<void
   } catch (err: any) {
     console.error('[API Lounge] POST /lounge/chat error:', err);
     res.status(500).json({ success: false, error: err?.message || 'Failed to send chat message.' });
+  }
+});
+
+apiRouter.get('/lounge/uploads/:filename', (req: Request, res: Response): void => {
+  try {
+    const filename = String(req.params?.filename || '').trim();
+    const file = readLoungeUploadedFile(filename);
+    if (!file.found || !file.buffer || !file.mimeType) {
+      res.status(404).json({ success: false, code: 'NOT_FOUND', error: 'Uploaded file not found.' });
+      return;
+    }
+
+    res.setHeader('Content-Type', file.mimeType);
+    res.setHeader('Content-Length', String(file.buffer.byteLength));
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+    res.setHeader('Cache-Control', 'public, max-age=86400, immutable');
+
+    const wantsDownload = String(req.query?.download || '') === '1';
+    if (wantsDownload) {
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    } else {
+      res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
+    }
+
+    res.status(200).send(file.buffer);
+  } catch (err: any) {
+    console.error('[API Lounge] GET /lounge/uploads/:filename error:', err);
+    res.status(500).json({ success: false, error: err?.message || 'Failed to serve uploaded file.' });
   }
 });
 
@@ -3342,16 +3447,18 @@ apiRouter.post('/lounge/showcase', async (req: Request, res: Response): Promise<
       res.status(401).json({
         success: false,
         code: 'AUTH_REQUIRED',
-        error: 'Sign in with your account to share your work on the Feedback Wall.',
+        error: 'Sign in with your account to share work or ask a production question.',
       });
       return;
     }
 
     const result = await loungeWriteMutex.run('lounge:store', async () =>
       createLoungeShowcasePost({
+        postType: req.body?.postType,
         title: req.body?.title,
         category: req.body?.category,
         mediaUrl: req.body?.mediaUrl || req.body?.url,
+        attachment: req.body?.attachment || null,
         pitch: req.body?.pitch || req.body?.description,
         feedbackQuestion: req.body?.feedbackQuestion || req.body?.question,
         actor,
@@ -3439,6 +3546,41 @@ apiRouter.post('/lounge/showcase/:id/like', async (req: Request, res: Response):
   }
 });
 
+apiRouter.post('/lounge/admin/purge-test', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { verifiedSession, actor } = await resolveLoungeActorFromReq(req);
+    const isFounderSession =
+      verifiedSession &&
+      Boolean(actor.email && (isFounderEmail(actor.email) || isOwnerAdminEmail(actor.email)));
+    if (!hasValidAdminKey(req) && !isFounderSession) {
+      res.status(403).json({
+        success: false,
+        code: 'UNAUTHORIZED',
+        error: 'Founder session or admin key required.',
+      });
+      return;
+    }
+
+    const marker = String(req.body?.marker || '').trim();
+    if (marker.length < 6) {
+      res.status(400).json({
+        success: false,
+        code: 'INVALID_MARKER',
+        error: 'Marker must be at least 6 characters.',
+      });
+      return;
+    }
+
+    const summary = await loungeWriteMutex.run('lounge:store', async () =>
+      purgeLoungeTestDataByMarker(marker)
+    );
+    res.status(200).json({ success: true, marker, ...summary });
+  } catch (err: any) {
+    console.error('[API Lounge] POST /lounge/admin/purge-test error:', err);
+    res.status(500).json({ success: false, error: err?.message || 'Failed to purge test entries.' });
+  }
+});
+
 // ─── Mount router at both /api and / for Express & Vercel Serverless ──────────
 apiApp.use('/api', apiRouter);
 apiApp.use('/', apiRouter);
@@ -3472,7 +3614,7 @@ apiApp.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     res.status(413).json({
       success: false,
       code: 'PAYLOAD_TOO_LARGE',
-      error: 'Request payload exceeds the 2MB maximum size limit.',
+      error: 'Request payload exceeds the maximum upload size limit (4 MB for direct files).',
     });
     return;
   }

@@ -103,60 +103,66 @@ export interface DriveFolder {
 
 const VAULT_FOLDERS: DriveFolder[] = [
   // =========================================================================
-  // FOLDER 1 — Production Workflow (Workflow PDF)
+  // FOLDER 1 — 2D Production Workflow (Continuously Updated Workflow PDFs)
   // =========================================================================
   {
     id: VAULT_FOLDER_IDS.PRODUCTION_WORKFLOW,
     numberLabel: 'FOLDER 01',
     name: '01_Production_Workflow',
-    displayName: 'Production Workflow',
-    subtitleTag: 'Workflow PDF',
+    displayName: '2D Production Workflow',
+    subtitleTag: 'Updated Workflow PDFs · Dec 2026',
     description:
-      "Directly view and download Odi's complete Production Workflow PDF—compiled with visual references, production assets, and behind-the-scenes breakdown videos.",
+      "Download Odi's continuously updated 2D Production Workflow PDFs—covering Sillow Mill's signature 2D visual style, Higgsfield & 2D motion workflows translated into hand-crafted 2D visualizers, seamless looping, and export checklists.",
     accentClass: 'border-cyan-400/40 hover:border-cyan-300/75',
     iconBgClass: 'bg-cyan-950/80 border-cyan-400/45 text-cyan-300',
     itemCount: 3,
-    totalSize: '248 MB',
-    previewHighlights: ['Workflow Master PDF', 'Compiled References & Assets', 'Breakdown Videos'],
+    totalSize: '3 PDFs · Latest v2.4',
+    previewHighlights: ['2D Workflow Master v2.4', 'Higgsfield 2D Playbook v1.2', 'Export & Loop Checklist v1.1'],
     files: [
       {
         id: 'wf-pdf-master',
-        name: 'Odi_Akinoya_Production_Workflow_Master.pdf',
-        title: "Odi's Production Workflow PDF (Complete Guide)",
+        name: 'Odi_2D_Production_Workflow_Master_v2.4.pdf',
+        title: "Odi's 2D Production Workflow Master Guide (v2.4)",
         extension: 'PDF',
-        size: '42.4 MB',
-        typeBadge: 'WORKFLOW PDF',
+        size: '11 KB · 2 Pages',
+        typeBadge: 'WORKFLOW PDF · v2.4',
         badgeColor: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/45',
-        modified: 'Updated Master',
+        modified: 'Updated Dec 2026',
+        downloadUrl: '/assets/workflows/Odi_2D_Production_Workflow_Master_v2.4.pdf',
+        downloadFileName: 'Odi_2D_Production_Workflow_Master_v2.4.pdf',
         previewImg: stage01Img,
         description:
-          "Odi's full step-by-step Production Workflow PDF covering concept framing, Blender 3D previs, @TAG visual consistency, lighting direction, and links to compiled reference assets and videos.",
+          "Odi's full step-by-step 2D Production Workflow PDF covering silhouette-first 2D composition, locked twilight palettes, translating Higgsfield & 2D-AI motion tools into Sillow Mill's 2D style, and character consistency.",
       },
       {
-        id: 'wf-references-pack',
-        name: 'Akinoya_Compiled_References_And_Assets.zip',
-        title: 'Compiled Visual References & Production Assets',
-        extension: 'ZIP',
-        size: '118.0 MB',
-        typeBadge: 'REFERENCES & ASSETS',
-        badgeColor: 'bg-sky-500/20 text-sky-200 border-sky-400/40',
-        modified: 'Updated Master',
+        id: 'wf-higgsfield-2d-playbook',
+        name: 'Odi_Higgsfield_2D_Visualizer_Playbook_v1.2.pdf',
+        title: 'Higgsfield to 2D Visualizer Playbook (v1.2)',
+        extension: 'PDF',
+        size: '9 KB · 2 Pages',
+        typeBadge: 'HIGGSFIELD 2D · v1.2',
+        badgeColor: 'bg-sky-500/20 text-sky-200 border-sky-400/45',
+        modified: 'Updated Dec 2026',
+        downloadUrl: '/assets/workflows/Odi_Higgsfield_2D_Visualizer_Playbook_v1.2.pdf',
+        downloadFileName: 'Odi_Higgsfield_2D_Visualizer_Playbook_v1.2.pdf',
         previewImg: stage04Img,
         description:
-          'Curated lighting look-up plates, moodboards, @TAG visual reference sheets, and 3D scene starter assets referenced inside the Workflow PDF.',
+          'Practical studio recipes for preparing clean 2D keyframe plates, selecting restrained Higgsfield camera moves that preserve 2D linework, and building seamless 4-bar BPM music visualizer loops.',
       },
       {
-        id: 'wf-breakdown-videos',
-        name: 'Akinoya_Workflow_Walkthrough_Videos.mp4',
-        title: 'Behind-the-Scenes Workflow Breakdown Videos',
-        extension: 'MP4',
-        size: '87.6 MB',
-        typeBadge: 'BREAKDOWN VIDEOS',
-        badgeColor: 'bg-purple-500/20 text-purple-200 border-purple-400/40',
-        modified: 'Updated Master',
+        id: 'wf-export-loop-checklist',
+        name: 'Odi_Visualizer_Export_And_Loop_Checklist_v1.1.pdf',
+        title: '2D Visualizer Export & Loop Checklist (v1.1)',
+        extension: 'PDF',
+        size: '8 KB · 2 Pages',
+        typeBadge: 'EXPORT GUIDE · v1.1',
+        badgeColor: 'bg-purple-500/20 text-purple-200 border-purple-400/45',
+        modified: 'Updated Dec 2026',
+        downloadUrl: '/assets/workflows/Odi_Visualizer_Export_And_Loop_Checklist_v1.1.pdf',
+        downloadFileName: 'Odi_Visualizer_Export_And_Loop_Checklist_v1.1.pdf',
         previewImg: stage03Img,
         description:
-          'Compiled screen-recorded workflow walkthroughs showing camera framing, timing passes, and final visual polish from start to finish.',
+          'Verified Sillow Mill render settings for YouTube 4K (16:9), Spotify Canvas & Reels (9:16), anti-banding film-grain settings for dark 2D gradients, and Odi’s 5-minute pre-release quality checklist.',
       },
     ],
   },
@@ -1137,6 +1143,20 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                   </p>
                 </div>
               </div>
+
+              {currentFolder.id === VAULT_FOLDER_IDS.PRODUCTION_WORKFLOW && (
+                <div className="rounded-xl bg-cyan-950/45 border border-cyan-400/35 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                  <div className="flex items-start sm:items-center gap-2 text-cyan-100/90 min-w-0">
+                    <Sparkles className="w-4 h-4 text-cyan-300 shrink-0 mt-0.5 sm:mt-0" />
+                    <span className="font-sans leading-relaxed">
+                      <strong className="text-white">Continuously Updated by Odi:</strong> Every PDF reflects my current 2D visual direction, Higgsfield-to-2D motion workflow, and answers to member visualizer questions from the Pioneer Lounge.
+                    </span>
+                  </div>
+                  <span className="text-[10px] font-mono font-bold px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 uppercase whitespace-nowrap shrink-0 w-fit">
+                    LATEST RELEASE · DEC 2026
+                  </span>
+                </div>
+              )}
             </div>
           )}
 
@@ -1766,6 +1786,9 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                               <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono text-white/55">
                                 <span className={`px-1.5 py-0.5 rounded border text-[9px] font-bold ${file.badgeColor}`}>
                                   {file.typeBadge}
+                                </span>
+                                <span className="px-1.5 py-0.5 rounded bg-white/[0.05] border border-white/10 text-emerald-300/90 text-[9px] font-semibold">
+                                  {file.modified}
                                 </span>
                                 <span>{file.size}</span>
                               </div>

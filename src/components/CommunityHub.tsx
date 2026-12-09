@@ -1495,7 +1495,7 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
               <div className="p-4 rounded-xl bg-black/60 border border-white/10 space-y-2 text-xs font-sans text-white/80">
                 <div className="flex items-start gap-2">
                   <Check className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
-                  <span>VIP &amp; Member Lounge Access — Personal feedback from Odi on your submitted work + community discussion</span>
+                  <span>Pioneer Lounge Access — Live chat, file uploads, personal studio feedback from Odi &amp; direct production/2D visualizer Q&amp;A</span>
                 </div>
                 <div className="flex items-start gap-2">
                   <Check className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
@@ -1503,7 +1503,7 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
                 </div>
                 <div className="flex items-start gap-2">
                   <Check className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
-                  <span>Production Workflow Folder — Downloadable Workflow PDF with compiled references, assets &amp; video guides</span>
+                  <span>2D Production Workflow Folder — Continuously updated 2D Workflow PDFs (Odi&apos;s 2D style guide, Higgsfield 2D playbook &amp; export checklists)</span>
                 </div>
                 <div className="flex items-start gap-2">
                   <Check className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />

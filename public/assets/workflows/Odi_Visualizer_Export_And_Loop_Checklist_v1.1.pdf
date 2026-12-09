@@ -1,0 +1,420 @@
+%PDF-1.4
+%âãÏÓ
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [6 0 R 8 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+5 0 obj
+<< /Length 4124 >>
+stream
+0.985 0.988 0.994 rg
+0 0 595.28 841.89 re f
+0.035 0.055 0.11 rg
+0 723.89 595.28 118 re f
+0.18 0.78 0.95 rg
+0 719.89 386.93 4 re f
+0.95 0.72 0.20 rg
+386.93 719.89 208.35 4 re f
+BT
+/F2 8.5 Tf
+0.45 0.88 0.98 rg
+46 807.89 Td
+(SILLOW MILL / AKINOYA  |  FOLDER 01 - EXPORT & QC CHECKLIST  |  VERSION 1.1) Tj
+ET
+BT
+/F2 19 Tf
+1 1 1 rg
+46 777.89 Td
+(2D Visualizer Export & Loop Checklist) Tj
+ET
+BT
+/F1 10.5 Tf
+0.82 0.87 0.94 rg
+46 753.89 Td
+(Part 1: Exact Render Settings for YouTube, Spotify Canvas & Socials) Tj
+ET
+BT
+/F1 8.5 Tf
+0.96 0.80 0.38 rg
+46 735.89 Td
+(Written by Odi Selis \(Sillow Mill\)  -  Updated December 2026) Tj
+ET
+0.07 0.12 0.22 rg
+46 681.89 4 16 re f
+BT
+/F2 12.5 Tf
+0.06 0.10 0.19 rg
+58 685.89 Td
+(1. Platform-Ready Master Export Specs) Tj
+ET
+BT
+/F1 10 Tf
+0.18 0.22 0.30 rg
+58 665.89 Td
+(Use these verified Sillow Mill export settings so dark atmospheric 2D gradients stay) Tj
+ET
+BT
+/F1 10 Tf
+0.18 0.22 0.30 rg
+58 651.39 Td
+(rich and free of ugly compression blocks:) Tj
+ET
+0.10 0.58 0.78 rg
+60 634.89 4 4 re f
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 632.89 Td
+(YouTube 4K Visualizer: 3840x2160 \(16:9\), 24 fps, H.264 / MP4 \(or ProRes 422) Tj
+ET
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 618.89 Td
+(Master\), 45-60 Mbps VBR 2-pass, AAC 320 kbps 48 kHz stereo audio.) Tj
+ET
+0.10 0.58 0.78 rg
+60 603.89 4 4 re f
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 601.89 Td
+(Spotify Canvas: 1080x1920 \(9:16\), 24 fps, MP4 H.264, 3 to 8 seconds exact loop,) Tj
+ET
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 587.89 Td
+(no audio stream, no burned-in text or logos.) Tj
+ET
+0.10 0.58 0.78 rg
+60 572.89 4 4 re f
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 570.89 Td
+(Instagram Reels & TikTok: 1080x1920 \(9:16\), 24 or 30 fps, H.264 MP4 at 18-24) Tj
+ET
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 556.89 Td
+(Mbps, keep focal art inside the middle 1080x1320 safe zone.) Tj
+ET
+0.10 0.58 0.78 rg
+60 541.89 4 4 re f
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 539.89 Td
+(Pioneer Lounge Quick Upload \(Feedback\): Compress short preview clips under 4 MB) Tj
+ET
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 525.89 Td
+(\(720p MP4, 4-8 seconds\) or export a crisp PNG hero frame for direct wall upload.) Tj
+ET
+0.07 0.12 0.22 rg
+46 492.89 4 16 re f
+BT
+/F2 12.5 Tf
+0.06 0.10 0.19 rg
+58 496.89 Td
+(2. Anti-Banding Secret for Dark Nocturnal 2D Art) Tj
+ET
+BT
+/F1 10 Tf
+0.18 0.22 0.30 rg
+58 476.89 Td
+(Streaming platforms aggressively compress dark navy and purple skies. Two small steps) Tj
+ET
+BT
+/F1 10 Tf
+0.18 0.22 0.30 rg
+58 462.39 Td
+(protect your gradients:) Tj
+ET
+0.10 0.58 0.78 rg
+60 445.89 4 4 re f
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 443.89 Td
+(Work in 16-bit color depth inside your compositor before final 8-bit MP4) Tj
+ET
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 429.89 Td
+(delivery.) Tj
+ET
+0.10 0.58 0.78 rg
+60 414.89 4 4 re f
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 412.89 Td
+(Add 2% to 3% subtle monochrome film grain over the final master adjustment layer) Tj
+ET
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 398.89 Td
+(- this dithers dark gradients so YouTube and Instagram preserve smooth twilight) Tj
+ET
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 384.89 Td
+(transitions.) Tj
+ET
+0.10 0.58 0.78 rg
+60 369.89 4 4 re f
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 367.89 Td
+(Avoid pure #000000 crush unless intentional; lifting deepest shadows to #040812) Tj
+ET
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 353.89 Td
+(keeps rich depth on OLED phone displays.) Tj
+ET
+0.93 0.96 0.99 rg
+46 284.39 503.28 62.50 re f
+0.14 0.65 0.85 rg
+46 284.39 3.5 62.50 re f
+BT
+/F2 9 Tf
+0.06 0.34 0.50 rg
+58 330.89 Td
+(ODI'S STUDIO NOTE) Tj
+ET
+BT
+/F1 9.4 Tf
+0.14 0.20 0.28 rg
+58 316.89 Td
+(Always preview your final MP4 on your own phone at 50% screen brightness before) Tj
+ET
+BT
+/F1 9.4 Tf
+0.14 0.20 0.28 rg
+58 303.39 Td
+(publishing. If the character silhouette and atmosphere pop on mobile, your) Tj
+ET
+BT
+/F1 9.4 Tf
+0.14 0.20 0.28 rg
+58 289.89 Td
+(visualizer is release-ready.) Tj
+ET
+0.82 0.85 0.90 rg
+46 52 503.28 0.7 re f
+BT
+/F1 8.5 Tf
+0.40 0.45 0.54 rg
+46 36 Td
+(Sillow Mill - Pioneer Membership Vault \(Folder 01: 2D Production Workflow\)  |  sillowmill.com/community/pioneer-lounge) Tj
+ET
+BT
+/F2 8.5 Tf
+0.20 0.25 0.34 rg
+499.28 36 Td
+(Page 1 of 2) Tj
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 5 0 R >>
+endobj
+7 0 obj
+<< /Length 2988 >>
+stream
+0.985 0.988 0.994 rg
+0 0 595.28 841.89 re f
+0.035 0.055 0.11 rg
+0 723.89 595.28 118 re f
+0.18 0.78 0.95 rg
+0 719.89 386.93 4 re f
+0.95 0.72 0.20 rg
+386.93 719.89 208.35 4 re f
+BT
+/F2 8.5 Tf
+0.45 0.88 0.98 rg
+46 807.89 Td
+(SILLOW MILL / AKINOYA  |  FOLDER 01 - EXPORT & QC CHECKLIST  |  VERSION 1.1) Tj
+ET
+BT
+/F2 19 Tf
+1 1 1 rg
+46 777.89 Td
+(2D Visualizer Export & Loop Checklist) Tj
+ET
+BT
+/F1 10.5 Tf
+0.82 0.87 0.94 rg
+46 753.89 Td
+(Part 2: 5-Minute Pre-Release Quality Control Sign-Off) Tj
+ET
+BT
+/F1 8.5 Tf
+0.96 0.80 0.38 rg
+46 735.89 Td
+(Written by Odi Selis \(Sillow Mill\)  -  Updated December 2026) Tj
+ET
+0.07 0.12 0.22 rg
+46 681.89 4 16 re f
+BT
+/F2 12.5 Tf
+0.06 0.10 0.19 rg
+58 685.89 Td
+(3. Final Studio Sign-Off Before Upload) Tj
+ET
+BT
+/F1 10 Tf
+0.18 0.22 0.30 rg
+58 665.89 Td
+(Run through these six quick checks right before you schedule a music release or) Tj
+ET
+BT
+/F1 10 Tf
+0.18 0.22 0.30 rg
+58 651.39 Td
+(teaser:) Tj
+ET
+0.10 0.58 0.78 rg
+60 634.89 4 4 re f
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 632.89 Td
+([Check 1] Loop Seam Test: Watch the loop turn over 3 times with audio on -) Tj
+ET
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 618.89 Td
+(confirm zero visual stutter or pop at the seam.) Tj
+ET
+0.10 0.58 0.78 rg
+60 603.89 4 4 re f
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 601.89 Td
+([Check 2] Palette Match: Place your static single/album cover next to frame 1 of) Tj
+ET
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 587.89 Td
+(the visualizer - highlights and shadows should feel like the same universe.) Tj
+ET
+0.10 0.58 0.78 rg
+60 572.89 4 4 re f
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 570.89 Td
+([Check 3] Audio Loudness & Sync: Verify vocal transient alignment at 00:00 and) Tj
+ET
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 556.89 Td
+(confirm integrated loudness sits cleanly around -14 LUFS for streaming teasers.) Tj
+ET
+0.10 0.58 0.78 rg
+60 541.89 4 4 re f
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 539.89 Td
+([Check 4] UI Safe Zones: Overlay a Reels/TikTok guide to make sure handles,) Tj
+ET
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 525.89 Td
+(icons, and captions never cover your title or character face.) Tj
+ET
+0.10 0.58 0.78 rg
+60 510.89 4 4 re f
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 508.89 Td
+([Check 5] Thumbnail Frame: Pick one crisp, uncluttered still frame that reads) Tj
+ET
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 494.89 Td
+(clearly even at tiny feed size.) Tj
+ET
+0.10 0.58 0.78 rg
+60 479.89 4 4 re f
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 477.89 Td
+([Check 6] Need a Second Pair of Eyes? Post your clip or question in the Pioneer) Tj
+ET
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 463.89 Td
+(Lounge \(sillowmill.com/community/pioneer-lounge\) - I check in to help Pioneers) Tj
+ET
+BT
+/F1 9.8 Tf
+0.14 0.18 0.25 rg
+72 449.89 Td
+(ship with confidence.) Tj
+ET
+0.82 0.85 0.90 rg
+46 52 503.28 0.7 re f
+BT
+/F1 8.5 Tf
+0.40 0.45 0.54 rg
+46 36 Td
+(Sillow Mill - Pioneer Membership Vault \(Folder 01: 2D Production Workflow\)  |  sillowmill.com/community/pioneer-lounge) Tj
+ET
+BT
+/F2 8.5 Tf
+0.20 0.25 0.34 rg
+499.28 36 Td
+(Page 2 of 2) Tj
+ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 7 0 R >>
+endobj
+xref
+0 9
+0000000000 65535 f 
+0000000019 00000 n 
+0000000068 00000 n 
+0000000131 00000 n 
+0000000201 00000 n 
+0000000276 00000 n 
+0000004452 00000 n 
+0000004594 00000 n 
+0000007634 00000 n 
+trailer
+<< /Size 9 /Root 1 0 R >>
+startxref
+7776
+%%EOF

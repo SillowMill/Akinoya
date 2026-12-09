@@ -13,6 +13,12 @@ import { apiApp } from './apiRouter';
  * - POST /api/whitelist/subscribe
  * - POST /api/create-checkout-session, GET /api/inventory/status, GET /api/checkout/session/:id, POST /api/webhooks/stripe
  */
+export const config = {
+  api: {
+    bodyParser: false,
+  },
+};
+
 export default function handler(req: Request, res: Response) {
   try {
     const rawUrl = req.url || '/api';

@@ -2,7 +2,8 @@
  * PIONEER LOUNGE — CONTENT & DROP SCHEDULE CONFIG
  * ------------------------------------------------
  * Warm, human VIP Community Lounge configuration for Sillow Mill / Äkinoya.
- * Zero pricing clutter — focused on gratitude, live conversation, work-sharing & studio feedback.
+ * Written authentically from Odi Selis — zero pricing clutter, focused on gratitude,
+ * live conversation, real member uploads, 2D visualizer Q&A & personal studio feedback.
  */
 
 import { VAULT_FOLDER_IDS, type VaultFolderId } from '../utils/drive';
@@ -16,12 +17,13 @@ export const ODI_STUDIO_PULSE = {
   author: 'Odi Selis',
   roleLabel: 'FOUNDER · STUDIO PULSE',
   statusLabel: 'IN THE STUDIO · COUNTDOWN TO JAN 9, 2027',
-  headline: 'Finalizing the January 9 Launch Stems & Visualizers',
-  note: 'Right now I am bouncing the dry & wet 24-bit Dream of Äkinoya vocal stems, cleaning up the Logic Pro vocal chains for easy import, and putting the final cinematic polish on the upcoming visualizers. Say hello in the chat or drop a track/WIP on the Feedback Wall — I check in personally every week.',
+  headline: '2D Visualizer Workflow PDFs Updated + Studio Q&A Open',
+  note: 'I just updated the 2D Production Workflow PDFs in Folder 01 with my latest Higgsfield and 2D motion pipeline notes translated into Sillow Mill’s 2D style. Say hello in the chat, upload a test frame, audio bounce, or clip, or ask any production question — like how to build and loop your own 2D visualizer. I read and reply personally.',
   updatedLabel: 'Pinned Studio Note',
 };
 
-export type LoungeChatChannelId = 'general-lounge' | 'wip-feedback' | 'remixes-collabs';
+export type LoungeChatChannelId = 'lounge' | 'visualizers-2d' | 'feedback';
+export type LoungePostType = 'feedback' | 'question';
 
 export interface LoungeChatChannelMeta {
   id: LoungeChatChannelId;
@@ -33,37 +35,50 @@ export interface LoungeChatChannelMeta {
 
 export const LOUNGE_CHAT_CHANNELS: LoungeChatChannelMeta[] = [
   {
-    id: 'general-lounge',
-    label: 'general-lounge',
-    shortLabel: 'general',
-    description: 'Say hello, hang out & talk Äkinoya',
-    placeholder: 'Say hello to Odi & fellow Pioneers in #general-lounge...',
+    id: 'lounge',
+    label: 'lounge',
+    shortLabel: 'lounge',
+    description: 'Say hello, hang out & talk Äkinoya with Odi & Pioneers',
+    placeholder: 'Say hello to Odi & fellow Pioneers in #lounge...',
   },
   {
-    id: 'wip-feedback',
-    label: 'wip-feedback',
-    shortLabel: 'wip-feedback',
-    description: 'Rough demos, vocal takes & quick studio notes',
-    placeholder: 'Share a quick WIP note or production question in #wip-feedback...',
+    id: 'visualizers-2d',
+    label: 'visualizers-2d',
+    shortLabel: 'visualizers-2d',
+    description: '2D visualizers, Higgsfield motion, loops & style locking',
+    placeholder: 'Ask about 2D visualizers, loops, or export settings in #visualizers-2d...',
   },
   {
-    id: 'remixes-collabs',
-    label: 'remixes-collabs',
-    shortLabel: 'remixes',
-    description: 'Stem flips, remixes & creative collaborations',
-    placeholder: 'Pitch a remix idea or find a collaborator in #remixes-collabs...',
+    id: 'feedback',
+    label: 'feedback',
+    shortLabel: 'feedback',
+    description: 'WIP tracks, stems, test frames & studio notes',
+    placeholder: 'Share a quick WIP note or studio thought in #feedback...',
   },
 ];
 
-export type ShowcaseCategoryType = 'Remix' | 'Beat' | 'Vocals' | 'Visual Art' | 'Lore';
+export type ShowcaseCategoryType =
+  | 'Visualizer 2D'
+  | 'Remix'
+  | 'Beat'
+  | 'Vocals'
+  | 'Visual Art'
+  | 'Lore';
 
 export const SHOWCASE_CATEGORIES: ReadonlyArray<ShowcaseCategoryType> = [
+  'Visualizer 2D',
   'Remix',
   'Beat',
   'Vocals',
   'Visual Art',
   'Lore',
 ];
+
+export const LOUNGE_UPLOAD_ACCEPT =
+  '.png,.jpg,.jpeg,.webp,.mp3,.wav,.mp4,image/png,image/jpeg,image/webp,audio/mpeg,audio/wav,video/mp4';
+
+export const LOUNGE_MAX_UPLOAD_MB = 4;
+export const LOUNGE_MAX_UPLOAD_BYTES = LOUNGE_MAX_UPLOAD_MB * 1024 * 1024;
 
 /* ───────────────── COMPACT 4-WEEK DROP ROADMAP (JAN 2027) ───────────────── */
 
@@ -94,8 +109,8 @@ export const DROP_SCHEDULE: RoadmapDrop[] = [
     weekNumber: 2,
     weekBadge: 'WEEK 02 · JAN 16',
     releaseDate: '2027-01-16',
-    title: 'Workfiles & Breakdown',
-    shortDetail: 'Logic chains & synth presets',
+    title: '2D Workflow & Breakdown',
+    shortDetail: 'Updated 2D PDFs & studio notes',
     kind: 'video',
     vaultFolderId: VAULT_FOLDER_IDS.PRODUCTION_WORKFLOW,
   },

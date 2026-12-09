@@ -260,15 +260,13 @@ export const WelcomeVisionPortal: React.FC<WelcomeVisionPortalProps> = ({
                 <Sliders className="w-5 h-5 text-cyan-400" />
               </div>
               <span className="text-[10px] font-mono font-bold text-cyan-400 uppercase tracking-wider block">
-                PILLAR 01 · PRODUCTION WORKFLOW PDF
+                PILLAR 01 · 2D PRODUCTION WORKFLOW PDFS
               </span>
               <h3 className="text-lg font-display font-extrabold text-white">
-                Odi&apos;s Production Workflow Folder
+                Odi&apos;s 2D Production Workflow Folder
               </h3>
               <p className="text-xs sm:text-sm text-white/75 font-sans leading-relaxed">
-                Everything compiled cleanly inside the Drive Asset Vault: download Odi&apos;s full
-                Workflow PDF with visual references, production assets, behind-the-scenes videos,
-                and Logic Pro vocal chain templates.
+                Download Odi&apos;s continuously updated 2D Production Workflow PDFs inside Folder 01—covering Sillow Mill&apos;s 2D visual style, Higgsfield-to-2D visualizer recipes, seamless looping, and direct Q&amp;A inside the Pioneer Lounge.
               </p>
             </div>
 
@@ -277,7 +275,7 @@ export const WelcomeVisionPortal: React.FC<WelcomeVisionPortalProps> = ({
               onClick={onNavigateToWorkflows}
               className="pt-2 text-xs font-mono font-bold text-cyan-300 hover:text-cyan-100 flex items-center gap-1.5 transition-colors cursor-pointer group"
             >
-              <span>Open Production Workflow Folder</span>
+              <span>Open 2D Workflow PDFs (Folder 01)</span>
               <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
             </button>
           </div>

@@ -117,7 +117,7 @@ export const MembershipGateModal: React.FC<MembershipGateModalProps> = ({
             </h2>
 
             <p className="text-xs sm:text-sm text-white/75 font-sans leading-relaxed">
-              The pre-launch Pioneer early-access window has concluded. Planetary sector claims, 5-photo high-resolution AI synthesis with Mill, and restricted community channels now require an active Annual Membership (€60/year).
+              Join the Pioneer Membership (€60/year) to unlock the <strong className="text-white">Pioneer Lounge</strong> (live chat, member uploads &amp; personal feedback/production Q&amp;A from Odi on building your own 2D visualizer), continuously updated <strong className="text-cyan-200">2D Production Workflow PDFs</strong>, and all 5 Drive Asset Vault folders.
             </p>
           </div>
 
@@ -139,20 +139,20 @@ export const MembershipGateModal: React.FC<MembershipGateModalProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs font-mono text-white/80">
               <div className="flex items-start gap-2">
-                <Globe2 className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                <span>Sovereign Sector Reservation &amp; Telemetry</span>
+                <Crown className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                <span>Pioneer Lounge Live Chat, Uploads &amp; Personal Odi Feedback</span>
               </div>
               <div className="flex items-start gap-2">
                 <Sparkles className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
-                <span>Mill 5-Photo Cinematic AI Synthesis</span>
+                <span>Production &amp; 2D Visualizer Q&amp;A + Updated 2D Workflow PDFs</span>
               </div>
               <div className="flex items-start gap-2">
                 <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                <span>Worldbuilding Contest &amp; Governance Votes</span>
+                <span>5-Folder Drive Asset Vault (Stems, Logic Template &amp; Unreleased Music)</span>
               </div>
               <div className="flex items-start gap-2">
-                <Crown className="w-4 h-4 text-yellow-400 shrink-0 mt-0.5" />
-                <span>Creator Channels &amp; High-Res Asset Vault</span>
+                <Globe2 className="w-4 h-4 text-yellow-400 shrink-0 mt-0.5" />
+                <span>Worldbuilding Governance &amp; Future Character Collaboration</span>
               </div>
             </div>
           </div>

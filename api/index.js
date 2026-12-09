@@ -8600,112 +8600,254 @@ init_resilience();
 import fs7 from "fs";
 import path7 from "path";
 import crypto5 from "crypto";
-var VALID_LOUNGE_CHANNELS = [
-  "general-lounge",
-  "wip-feedback",
-  "remixes-collabs"
-];
 var VALID_SHOWCASE_CATEGORIES = [
+  "Visualizer 2D",
   "Remix",
   "Beat",
   "Vocals",
   "Visual Art",
   "Lore"
 ];
+function normalizeLoungeChannel(raw) {
+  const clean = String(raw || "").trim().toLowerCase();
+  if (clean === "lounge" || clean === "general-lounge" || clean === "general") return "lounge";
+  if (clean === "visualizers-2d" || clean === "visualizers" || clean === "2d" || clean === "remixes-collabs") {
+    return "visualizers-2d";
+  }
+  if (clean === "feedback" || clean === "wip-feedback" || clean === "wip") return "feedback";
+  return "lounge";
+}
 var DATA_DIR2 = path7.resolve(process.cwd(), "data");
 var LOCAL_LOUNGE_FILE = path7.join(DATA_DIR2, "pioneer_lounge_store.json");
 var TMP_LOUNGE_FILE = "/tmp/sillow_pioneer_lounge_store.json";
+var LOCAL_UPLOADS_DIR = path7.join(DATA_DIR2, "lounge_uploads");
+var TMP_UPLOADS_DIR = "/tmp/sillow_lounge_uploads";
 var STORE_STAT_COALESCE_MS2 = 250;
 var MAX_CHAT_MESSAGES = 360;
-var MAX_SHOWCASE_POSTS = 120;
+var MAX_SHOWCASE_POSTS = 140;
+var MAX_LOUNGE_UPLOAD_BYTES = 4 * 1024 * 1024;
+var ALLOWED_UPLOAD_MIME_MAP = {
+  "image/png": { ext: "png", mime: "image/png", kind: "image" },
+  "image/jpeg": { ext: "jpg", mime: "image/jpeg", kind: "image" },
+  "image/jpg": { ext: "jpg", mime: "image/jpeg", kind: "image" },
+  "image/webp": { ext: "webp", mime: "image/webp", kind: "image" },
+  "audio/mpeg": { ext: "mp3", mime: "audio/mpeg", kind: "audio" },
+  "audio/mp3": { ext: "mp3", mime: "audio/mpeg", kind: "audio" },
+  "audio/wav": { ext: "wav", mime: "audio/wav", kind: "audio" },
+  "audio/x-wav": { ext: "wav", mime: "audio/wav", kind: "audio" },
+  "audio/wave": { ext: "wav", mime: "audio/wav", kind: "audio" },
+  "video/mp4": { ext: "mp4", mime: "video/mp4", kind: "video" }
+};
+var EXT_TO_MIME_FALLBACK = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+  mp3: "audio/mpeg",
+  wav: "audio/wav",
+  mp4: "video/mp4"
+};
+function verifyFileMagicBytes(buf, ext) {
+  if (!buf || buf.length < 4) return false;
+  switch (ext) {
+    case "png":
+      return buf[0] === 137 && buf[1] === 80 && buf[2] === 78 && buf[3] === 71;
+    case "jpg":
+      return buf[0] === 255 && buf[1] === 216 && buf[2] === 255;
+    case "webp":
+      return buf.length >= 12 && buf.toString("ascii", 0, 4) === "RIFF" && buf.toString("ascii", 8, 12) === "WEBP";
+    case "wav":
+      return buf.length >= 12 && buf.toString("ascii", 0, 4) === "RIFF" && buf.toString("ascii", 8, 12) === "WAVE";
+    case "mp3":
+      return buf.toString("ascii", 0, 3) === "ID3" || buf[0] === 255 && (buf[1] & 224) === 224;
+    case "mp4":
+      return buf.length >= 12 && buf.toString("ascii", 4, 8) === "ftyp";
+    default:
+      return false;
+  }
+}
+function atomicWriteBufferSync(targetFile, data) {
+  const dir = path7.dirname(targetFile);
+  const tmpFile = `${targetFile}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 7)}.tmp`;
+  try {
+    if (!fs7.existsSync(dir)) {
+      fs7.mkdirSync(dir, { recursive: true });
+    }
+    fs7.writeFileSync(tmpFile, data);
+    fs7.renameSync(tmpFile, targetFile);
+    return true;
+  } catch {
+    try {
+      if (fs7.existsSync(tmpFile)) fs7.unlinkSync(tmpFile);
+    } catch {
+    }
+    return false;
+  }
+}
+function saveLoungeUploadedFile(params) {
+  const { buffer } = params;
+  if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
+    return { success: false, code: "EMPTY_FILE", error: "Uploaded file is empty." };
+  }
+  if (buffer.length > MAX_LOUNGE_UPLOAD_BYTES) {
+    return {
+      success: false,
+      code: "FILE_TOO_LARGE",
+      error: "Direct uploads are limited to 4 MB. For larger files, paste a Drive, SoundCloud, or YouTube link."
+    };
+  }
+  const rawName = String(params.originalName || "upload").trim();
+  const safeOriginalName = rawName.replace(/[^a-zA-Z0-9._ -]+/g, "").trim().slice(0, 96) || "member-upload";
+  const extFromName = (safeOriginalName.split(".").pop() || "").toLowerCase();
+  const normalizedMime = String(params.contentType || "").split(";")[0].trim().toLowerCase();
+  const resolvedMime = ALLOWED_UPLOAD_MIME_MAP[normalizedMime] ? normalizedMime : EXT_TO_MIME_FALLBACK[extFromName] || "";
+  const spec = ALLOWED_UPLOAD_MIME_MAP[resolvedMime];
+  if (!spec) {
+    return {
+      success: false,
+      code: "UNSUPPORTED_FILE_TYPE",
+      error: "Unsupported format. Allowed direct uploads: PNG, JPG, WebP, MP3, WAV, or short MP4 (max 4 MB)."
+    };
+  }
+  if (!verifyFileMagicBytes(buffer, spec.ext)) {
+    return {
+      success: false,
+      code: "INVALID_FILE_SIGNATURE",
+      error: `File contents do not match a valid .${spec.ext} file.`
+    };
+  }
+  const id = `upl_${Date.now()}_${crypto5.randomBytes(4).toString("hex")}`;
+  const filename = `${id}.${spec.ext}`;
+  let stored = false;
+  for (const dir of [TMP_UPLOADS_DIR, LOCAL_UPLOADS_DIR]) {
+    if (atomicWriteBufferSync(path7.join(dir, filename), buffer)) {
+      stored = true;
+    }
+  }
+  if (!stored) {
+    return { success: false, code: "STORAGE_ERROR", error: "Unable to store uploaded file right now." };
+  }
+  return {
+    success: true,
+    attachment: {
+      id,
+      filename,
+      originalName: safeOriginalName,
+      mimeType: spec.mime,
+      sizeBytes: buffer.length,
+      kind: spec.kind,
+      url: `/api/lounge/uploads/${filename}`
+    }
+  };
+}
+function readLoungeUploadedFile(filename) {
+  const clean = String(filename || "").trim();
+  if (!/^upl_[a-zA-Z0-9_-]+\.(png|jpg|webp|mp3|wav|mp4)$/.test(clean)) {
+    return { found: false };
+  }
+  const ext = clean.split(".").pop().toLowerCase();
+  const mimeType = EXT_TO_MIME_FALLBACK[ext] || "application/octet-stream";
+  for (const dir of [TMP_UPLOADS_DIR, LOCAL_UPLOADS_DIR]) {
+    const fullPath = path7.join(dir, clean);
+    try {
+      if (fs7.existsSync(fullPath)) {
+        return { found: true, buffer: fs7.readFileSync(fullPath), mimeType };
+      }
+    } catch {
+    }
+  }
+  return { found: false };
+}
 var _loungeStoreLoaded = false;
 var _loungeDiskSig = "";
 var _loungeLastStatAt = 0;
 var _loungeStore = createSeedLoungeStore();
 function createSeedLoungeStore() {
-  const seedTime1 = "2026-12-08T10:00:00.000Z";
-  const seedTime2 = "2026-12-08T10:05:00.000Z";
-  const seedTime3 = "2026-12-08T10:12:00.000Z";
-  const seedTime4 = "2026-12-08T10:18:00.000Z";
+  const t1 = "2026-12-08T10:00:00.000Z";
+  const t2 = "2026-12-08T10:06:00.000Z";
+  const t3 = "2026-12-08T10:12:00.000Z";
+  const t4 = "2026-12-08T10:18:00.000Z";
   return {
-    version: 1,
-    updatedAt: seedTime4,
+    version: 2,
+    updatedAt: t4,
     messages: [
       {
-        id: "msg-odi-welcome-general-01",
-        channel: "general-lounge",
+        id: "msg-odi-welcome-lounge-01",
+        channel: "lounge",
         authorId: "user-odi-founder",
         authorName: "Odi Selis",
         roleBadge: "FOUNDER \xB7 ODI",
         planetTag: "\xC4mlemi",
         isFounder: true,
-        body: "Welcome home to the Pioneer Lounge! Seriously \u2014 thank you for being part of this inner circle and believing in \xC4kinoya from the ground up. Say hello, tell us where you're tuning in from, and let us know what you love creating.",
-        createdAt: seedTime1
+        body: "Welcome home to the Pioneer Lounge! Thank you from the bottom of my heart for being a Pioneer Member and supporting \xC4kinoya early. Say hello, share what you're working on, and make yourself at home here.",
+        createdAt: t1
       },
       {
-        id: "msg-odi-pulse-general-02",
-        channel: "general-lounge",
+        id: "msg-odi-pulse-lounge-02",
+        channel: "lounge",
         authorId: "user-odi-founder",
         authorName: "Odi Selis",
         roleBadge: "FOUNDER \xB7 ODI",
         planetTag: "\xC4mlemi",
         isFounder: true,
-        body: "Quick studio pulse heading into January 9, 2027: I'm finalizing the 24-bit Dream of \xC4kinoya vocal stems, cleaning up the Logic Pro vocal chains, and putting finishing touches on the visualizers. Drop a WIP or track on the Showcase wall anytime \u2014 I listen personally every week.",
-        createdAt: seedTime2
+        body: "Studio note heading toward January 9, 2027: I just updated the 2D Production Workflow PDFs in Folder 01 with my latest Higgsfield-to-2D-style loop notes. If you have questions about building your own visualizer, drop them in #visualizers-2d or on the Q&A wall!",
+        createdAt: t2
       },
       {
-        id: "msg-odi-welcome-wip-01",
-        channel: "wip-feedback",
+        id: "msg-odi-welcome-visualizers-01",
+        channel: "visualizers-2d",
         authorId: "user-odi-founder",
         authorName: "Odi Selis",
         roleBadge: "FOUNDER \xB7 ODI",
         planetTag: "\xC4mlemi",
         isFounder: true,
-        body: "Got a rough demo, vocal take, synth patch, or visual concept you're still shaping? Drop it here \u2014 it never needs to be polished. Honest, supportive studio notes from me and fellow Pioneers.",
-        createdAt: seedTime3
+        body: "Building your own 2D music visualizer? Ask anything here \u2014 style-locking characters, translating Higgsfield motion into a hand-crafted 2D look, looping cleanly to BPM, or 16:9 / 9:16 exports. Useful answers go right into our next Workflow PDF update.",
+        createdAt: t3
       },
       {
-        id: "msg-odi-welcome-collabs-01",
-        channel: "remixes-collabs",
+        id: "msg-odi-welcome-feedback-01",
+        channel: "feedback",
         authorId: "user-odi-founder",
         authorName: "Odi Selis",
         roleBadge: "FOUNDER \xB7 ODI",
         planetTag: "\xC4mlemi",
         isFounder: true,
-        body: "Looking for a producer, vocalist, visual artist, or worldbuilder to team up with? Introduce your craft and what kind of remix or collab sparks your energy right here.",
-        createdAt: seedTime4
+        body: "Drop your rough frames, audio previews, vocal takes, or loop tests \u2014 upload a file or share a link on the wall to the right. Nothing has to be finished; honest, supportive feedback only.",
+        createdAt: t4
       }
     ],
     showcase: [
       {
-        id: "showcase-odi-studio-checkin-01",
+        id: "showcase-odi-2d-visualizer-qa-01",
+        postType: "question",
         authorId: "user-odi-founder",
         authorName: "Odi Selis",
         roleBadge: "FOUNDER \xB7 ODI",
         planetTag: "\xC4mlemi",
         isFounder: true,
-        title: "Studio Check-In: Dream of \xC4kinoya \u2014 Stem & Visualizer Prep",
-        category: "Vocals",
+        title: "How I Keep My 2D Visualizers Consistent Across Scenes (Higgsfield \u2192 2D Style)",
+        category: "Visualizer 2D",
         mediaUrl: null,
-        pitch: "Putting the final sheen on the dry & wet vocal stems, Logic Pro bus routing, and 4K planetary loops for our January 9 launch drop. This Feedback Wall is our dedicated creative table \u2014 share your remixes, beats, vocal takes, concept art, or lore sketches anytime.",
-        feedbackQuestion: "Which Dream of \xC4kinoya track stems or production breakdowns are you most excited to flip or dive into first?",
+        attachment: null,
+        pitch: "A lot of Pioneers ask how to keep 2D line weight, twilight palettes, and character silhouettes locked when animating shots with Higgsfield and 2D motion tools. I break down my full keyframe-anchor method inside Folder 01 (Workflow PDF v2.4), and you can ask follow-up questions right here.",
+        feedbackQuestion: "What part of building your own 2D music visualizer would you like me to break down next \u2014 style locking, seamless looping, or beat-synced export?",
         likedBy: ["user-odi-founder"],
         replies: [
           {
-            id: "reply-odi-welcome-01",
+            id: "reply-odi-workflow-01",
             authorId: "user-odi-founder",
             authorName: "Odi Selis",
             roleBadge: "FOUNDER \xB7 ODI",
             planetTag: "\xC4mlemi",
             isFounder: true,
-            body: "Drop your own track, remix, or visual sketch using the 'Share Your Work' button above \u2014 every piece gets thoughtful notes, and when I review your drop you'll see the golden Studio Feedback highlight right on your card.",
-            createdAt: seedTime4
+            body: "Quick tip from my desk: lock one clean 2D reference keyframe first, keep camera motion subtle (slow push-in or gentle parallax), and grade the final clip back to your cover palette so every frame feels unmistakably 2D. Upload a test frame or short MP4 above anytime if you want me to review it!",
+            createdAt: t4
           }
         ],
         odiReplied: true,
         pinned: true,
-        createdAt: seedTime2,
-        updatedAt: seedTime4
+        createdAt: t2,
+        updatedAt: t4
       }
     ]
   };
@@ -8720,12 +8862,26 @@ function getCombinedDiskSignature2(files) {
     }
   }).join("|");
 }
+function normalizeStoredMessage(m) {
+  return {
+    ...m,
+    channel: normalizeLoungeChannel(m.channel)
+  };
+}
+function normalizeStoredShowcase(s) {
+  return {
+    ...s,
+    postType: s.postType === "question" ? "question" : "feedback",
+    category: VALID_SHOWCASE_CATEGORIES.includes(s.category) ? s.category : "Remix",
+    attachment: s.attachment || null
+  };
+}
 function mergeSeedIfEmpty(store) {
   const seed = createSeedLoungeStore();
   const messages = Array.isArray(store.messages) && store.messages.length > 0 ? store.messages : seed.messages;
   const showcase = Array.isArray(store.showcase) && store.showcase.length > 0 ? store.showcase : seed.showcase;
   return {
-    version: store.version || 1,
+    version: store.version || 2,
     messages,
     showcase,
     updatedAt: store.updatedAt || (/* @__PURE__ */ new Date()).toISOString()
@@ -8752,13 +8908,13 @@ function loadLoungeStore(forceReload = false) {
       const parsed = JSON.parse(raw);
       if (parsed && Array.isArray(parsed.messages)) {
         for (const m of parsed.messages) {
-          if (m?.id) msgById.set(m.id, m);
+          if (m?.id) msgById.set(m.id, normalizeStoredMessage(m));
         }
         found = true;
       }
       if (parsed && Array.isArray(parsed.showcase)) {
         for (const s of parsed.showcase) {
-          if (s?.id) postById.set(s.id, s);
+          if (s?.id) postById.set(s.id, normalizeStoredShowcase(s));
         }
         found = true;
       }
@@ -8778,7 +8934,7 @@ function loadLoungeStore(forceReload = false) {
       return b.createdAt.localeCompare(a.createdAt);
     });
     _loungeStore = mergeSeedIfEmpty({
-      version: 1,
+      version: 2,
       messages,
       showcase,
       updatedAt: latestUpdated || (/* @__PURE__ */ new Date()).toISOString()
@@ -8804,9 +8960,7 @@ _loungeStore = loadLoungeStore(true);
 function isFounderActor(actor) {
   const email = String(actor.email || "").trim().toLowerCase();
   const role = String(actor.role || "").trim().toUpperCase();
-  return Boolean(
-    email && (isFounderEmail(email) || isOwnerAdminEmail(email)) || role === "CREATOR"
-  );
+  return Boolean(email && (isFounderEmail(email) || isOwnerAdminEmail(email)) || role === "CREATOR");
 }
 function resolveActorIdentity(actor) {
   const cleanEmail = String(actor.email || "").trim().toLowerCase();
@@ -8867,10 +9021,29 @@ function sanitizeOptionalHttpUrl(raw) {
     return { valid: false, url: null, error: "Please enter a valid URL (SoundCloud, YouTube, Drive, Instagram, etc.)." };
   }
 }
+function sanitizeAttachmentInput(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const filename = String(raw.filename || "").trim();
+  if (!/^upl_[a-zA-Z0-9_-]+\.(png|jpg|webp|mp3|wav|mp4)$/.test(filename)) {
+    return null;
+  }
+  const ext = filename.split(".").pop().toLowerCase();
+  const mime = EXT_TO_MIME_FALLBACK[ext] || "application/octet-stream";
+  const kind = mime.startsWith("image/") ? "image" : mime.startsWith("audio/") ? "audio" : "video";
+  return {
+    id: String(raw.id || filename.replace(/\.[^.]+$/, "")),
+    filename,
+    originalName: String(raw.originalName || filename).replace(/[^a-zA-Z0-9._ -]+/g, "").slice(0, 96) || filename,
+    mimeType: mime,
+    sizeBytes: Math.max(0, Math.min(MAX_LOUNGE_UPLOAD_BYTES, Number(raw.sizeBytes) || 0)),
+    kind,
+    url: `/api/lounge/uploads/${filename}`
+  };
+}
 function toPublicMessage(m) {
   return {
     id: m.id,
-    channel: m.channel,
+    channel: normalizeLoungeChannel(m.channel),
     authorId: m.authorId,
     authorName: m.authorName,
     roleBadge: m.roleBadge,
@@ -8886,6 +9059,7 @@ function toPublicShowcase(post, viewerKey) {
   const hasLiked = Boolean(normViewer && likedBy.some((k) => k.toLowerCase() === normViewer));
   return {
     id: post.id,
+    postType: post.postType === "question" ? "question" : "feedback",
     authorId: post.authorId,
     authorName: post.authorName,
     roleBadge: post.roleBadge,
@@ -8894,6 +9068,7 @@ function toPublicShowcase(post, viewerKey) {
     title: post.title,
     category: post.category,
     mediaUrl: post.mediaUrl || null,
+    attachment: post.attachment || null,
     pitch: post.pitch,
     feedbackQuestion: post.feedbackQuestion,
     likesCount: likedBy.length,
@@ -8916,16 +9091,17 @@ function toPublicShowcase(post, viewerKey) {
 }
 function getPioneerLoungeState(options) {
   const store = loadLoungeStore();
-  const filterChannel = VALID_LOUNGE_CHANNELS.includes(options?.channel) ? options?.channel : null;
+  const filterChannel = options?.channel ? normalizeLoungeChannel(options.channel) : null;
   const channelCounts = {
-    "general-lounge": 0,
-    "wip-feedback": 0,
-    "remixes-collabs": 0
+    lounge: 0,
+    "visualizers-2d": 0,
+    feedback: 0
   };
   const contributors = /* @__PURE__ */ new Set();
   for (const m of store.messages) {
-    if (channelCounts[m.channel] !== void 0) {
-      channelCounts[m.channel]++;
+    const ch = normalizeLoungeChannel(m.channel);
+    if (channelCounts[ch] !== void 0) {
+      channelCounts[ch]++;
     }
     contributors.add(m.authorId || m.authorName);
   }
@@ -8935,9 +9111,10 @@ function getPioneerLoungeState(options) {
       contributors.add(r.authorId || r.authorName);
     }
   }
-  const visibleMessages = filterChannel ? store.messages.filter((m) => m.channel === filterChannel) : store.messages;
+  const visibleMessages = filterChannel ? store.messages.filter((m) => normalizeLoungeChannel(m.channel) === filterChannel) : store.messages;
   const showcase = store.showcase.map((p) => toPublicShowcase(p, options?.viewerId || void 0));
   const studioFeedbackCount = showcase.filter((p) => p.odiReplied).length;
+  const answeredQuestionsCount = showcase.filter((p) => p.postType === "question" && p.odiReplied).length;
   return {
     messages: visibleMessages.map(toPublicMessage),
     showcase,
@@ -8946,13 +9123,14 @@ function getPioneerLoungeState(options) {
       totalMessages: store.messages.length,
       totalShowcasePosts: showcase.length,
       studioFeedbackCount,
+      answeredQuestionsCount,
       uniqueContributors: contributors.size
     },
     updatedAt: store.updatedAt
   };
 }
 function postLoungeChatMessage(params) {
-  const channel = VALID_LOUNGE_CHANNELS.includes(params.channel) ? params.channel : "general-lounge";
+  const channel = normalizeLoungeChannel(params.channel);
   const cleanBody = String(params.body || "").trim();
   if (!cleanBody) {
     return { success: false, code: "EMPTY_MESSAGE", error: "Write a message before sending." };
@@ -8989,25 +9167,27 @@ function postLoungeChatMessage(params) {
   return { success: true, message: toPublicMessage(record) };
 }
 function createLoungeShowcasePost(params) {
+  const postType = params.postType === "question" ? "question" : "feedback";
   const title = String(params.title || "").trim();
   const pitch = String(params.pitch || "").trim();
   const feedbackQuestion = String(params.feedbackQuestion || "").trim();
-  const category = VALID_SHOWCASE_CATEGORIES.includes(params.category) ? params.category : "Remix";
-  if (title.length < 3 || title.length > 100) {
-    return { success: false, code: "INVALID_TITLE", error: "Title should be between 3 and 100 characters." };
+  const category = VALID_SHOWCASE_CATEGORIES.includes(params.category) ? params.category : postType === "question" ? "Visualizer 2D" : "Remix";
+  const attachment = sanitizeAttachmentInput(params.attachment);
+  if (title.length < 3 || title.length > 110) {
+    return { success: false, code: "INVALID_TITLE", error: "Title should be between 3 and 110 characters." };
   }
-  if (!pitch && !params.mediaUrl) {
+  if (postType === "feedback" && !pitch && !params.mediaUrl && !attachment) {
     return {
       success: false,
       code: "MISSING_WORK",
-      error: "Add a link to your work (SoundCloud, YouTube, Drive, etc.) or a short pitch."
+      error: "Upload a file (PNG/JPG/WebP/MP3/WAV/MP4), add an external link, or write a short pitch."
     };
   }
-  if (feedbackQuestion.length < 4 || feedbackQuestion.length > 400) {
+  if (feedbackQuestion.length < 4 || feedbackQuestion.length > 450) {
     return {
       success: false,
       code: "INVALID_QUESTION",
-      error: "Tell the lounge what kind of feedback you are looking for (4\u2013400 characters)."
+      error: postType === "question" ? "Describe your production question clearly (4\u2013450 characters)." : "Tell Odi & the Pioneers what feedback would help most (4\u2013450 characters)."
     };
   }
   const urlCheck = sanitizeOptionalHttpUrl(params.mediaUrl);
@@ -9017,10 +9197,10 @@ function createLoungeShowcasePost(params) {
   for (const [label, text] of [
     ["title", title],
     ["pitch", pitch],
-    ["feedback question", feedbackQuestion]
+    ["question", feedbackQuestion]
   ]) {
     if (!text) continue;
-    const check = validateUserText(text, label, { required: false, minLength: 0, maxLength: 600 });
+    const check = validateUserText(text, label, { required: false, minLength: 0, maxLength: 700 });
     if (!check.isValid) {
       return { success: false, code: "PROFANITY_BLOCKED", error: check.error };
     }
@@ -9030,6 +9210,7 @@ function createLoungeShowcasePost(params) {
   const nowIso = (/* @__PURE__ */ new Date()).toISOString();
   const record = {
     id: `show-${Date.now()}-${crypto5.randomBytes(3).toString("hex")}`,
+    postType,
     authorId: identity.authorId,
     authorName: identity.authorName,
     authorEmail: identity.authorEmail || void 0,
@@ -9039,7 +9220,8 @@ function createLoungeShowcasePost(params) {
     title,
     category,
     mediaUrl: urlCheck.url,
-    pitch: pitch.slice(0, 600),
+    attachment,
+    pitch: pitch.slice(0, 700),
     feedbackQuestion,
     likedBy: [],
     replies: [],
@@ -9058,19 +9240,19 @@ function addLoungeShowcaseReply(params) {
   const postId = String(params.postId || "").trim();
   const cleanBody = String(params.body || "").trim();
   if (!postId) {
-    return { success: false, code: "MISSING_POST_ID", error: "Showcase post ID is required." };
+    return { success: false, code: "MISSING_POST_ID", error: "Post ID is required." };
   }
-  if (!cleanBody || cleanBody.length > 600) {
-    return { success: false, code: "INVALID_REPLY", error: "Feedback reply should be 1\u2013600 characters." };
+  if (!cleanBody || cleanBody.length > 800) {
+    return { success: false, code: "INVALID_REPLY", error: "Reply should be 1\u2013800 characters." };
   }
-  const check = validateUserText(cleanBody, "feedback comment", { required: true, minLength: 1, maxLength: 600 });
+  const check = validateUserText(cleanBody, "feedback comment", { required: true, minLength: 1, maxLength: 800 });
   if (!check.isValid) {
     return { success: false, code: "PROFANITY_BLOCKED", error: check.error };
   }
   const store = loadLoungeStore();
   const target = store.showcase.find((p) => p.id === postId);
   if (!target) {
-    return { success: false, code: "NOT_FOUND", error: "Showcase submission not found." };
+    return { success: false, code: "NOT_FOUND", error: "Submission not found." };
   }
   const identity = resolveActorIdentity(params.actor);
   const nowIso = (/* @__PURE__ */ new Date()).toISOString();
@@ -9134,6 +9316,46 @@ function toggleLoungeShowcaseLike(params) {
     likesCount: target.likedBy.length,
     hasLiked
   };
+}
+function purgeLoungeTestDataByMarker(marker) {
+  const m = String(marker || "").trim().toLowerCase();
+  if (!m || m.length < 6) {
+    return { messagesRemoved: 0, postsRemoved: 0, filesRemoved: 0 };
+  }
+  const store = loadLoungeStore(true);
+  const beforeMsgs = store.messages.length;
+  store.messages = store.messages.filter(
+    (msg) => !`${msg.body} ${msg.authorName} ${msg.authorEmail || ""}`.toLowerCase().includes(m)
+  );
+  const messagesRemoved = beforeMsgs - store.messages.length;
+  const filesToDelete = [];
+  const beforePosts = store.showcase.length;
+  store.showcase = store.showcase.filter((post) => {
+    const hay = `${post.title} ${post.pitch} ${post.feedbackQuestion} ${post.authorName} ${post.authorEmail || ""}`.toLowerCase();
+    if (hay.includes(m)) {
+      if (post.attachment?.filename) filesToDelete.push(post.attachment.filename);
+      return false;
+    }
+    return true;
+  });
+  const postsRemoved = beforePosts - store.showcase.length;
+  let filesRemoved = 0;
+  for (const fname of filesToDelete) {
+    for (const dir of [TMP_UPLOADS_DIR, LOCAL_UPLOADS_DIR]) {
+      try {
+        const fp = path7.join(dir, fname);
+        if (fs7.existsSync(fp)) {
+          fs7.unlinkSync(fp);
+          filesRemoved++;
+        }
+      } catch {
+      }
+    }
+  }
+  if (messagesRemoved > 0 || postsRemoved > 0) {
+    saveLoungeStore(store);
+  }
+  return { messagesRemoved, postsRemoved, filesRemoved };
 }
 
 // src/server/apiRouter.ts
@@ -9338,6 +9560,66 @@ apiApp.post(
       }
     }
     res.status(200).json({ received: true, event: event.type });
+  }
+);
+var loungeRawUploadParser = express.raw({
+  type: "*/*",
+  limit: `${Math.ceil(MAX_LOUNGE_UPLOAD_BYTES / (1024 * 1024)) + 0.25}mb`
+});
+apiApp.post(
+  ["/api/lounge/upload", "/lounge/upload"],
+  (req, res, next) => {
+    if (Buffer.isBuffer(req.body) && req.body.length > 0) {
+      next();
+      return;
+    }
+    loungeRawUploadParser(req, res, next);
+  },
+  async (req, res) => {
+    try {
+      const rate = loungeWriteRateLimiter.check(`upload:${getClientIp(req)}`);
+      if (!rate.allowed) {
+        res.setHeader("Retry-After", String(rate.retryAfterSeconds));
+        res.status(429).json({
+          success: false,
+          code: "RATE_LIMITED",
+          error: "Too many uploads in a short moment. Please retry shortly.",
+          retryAfterSeconds: rate.retryAfterSeconds
+        });
+        return;
+      }
+      const { authenticated } = await resolveLoungeActorFromReq(req);
+      if (!authenticated) {
+        res.status(401).json({
+          success: false,
+          code: "AUTH_REQUIRED",
+          error: "Sign in with your account to upload files to the Pioneer Lounge."
+        });
+        return;
+      }
+      const rawHeaderName = String(req.headers["x-file-name"] || req.query?.filename || "member-upload").trim();
+      let decodedName = rawHeaderName;
+      try {
+        decodedName = decodeURIComponent(rawHeaderName);
+      } catch {
+        decodedName = rawHeaderName;
+      }
+      const buf = Buffer.isBuffer(req.body) ? req.body : typeof req.body === "string" ? Buffer.from(req.body, "binary") : Buffer.alloc(0);
+      const saved = saveLoungeUploadedFile({
+        buffer: buf,
+        contentType: String(req.headers["content-type"] || ""),
+        originalName: decodedName
+      });
+      if (!saved.success) {
+        const status = saved.code === "FILE_TOO_LARGE" ? 413 : 400;
+        res.status(status).json(saved);
+        return;
+      }
+      res.status(200).json(saved);
+    } catch (err) {
+      console.error("[API Lounge] POST /lounge/upload error:", err);
+      res.status(500).json({ success: false, error: err?.message || "File upload failed." });
+    }
   }
 );
 apiApp.use(express.json({ limit: "2mb" }));
@@ -11707,10 +11989,10 @@ apiRouter.post("/project-brief", async (req, res) => {
 async function resolveLoungeActorFromReq(req) {
   const rawAuthHeader = String(req.headers.authorization || "").trim();
   const bearerToken = rawAuthHeader.toLowerCase().startsWith("bearer ") ? rawAuthHeader.slice(7).trim() : "";
-  const body = req.body || {};
-  let userId = String(body.userId || body.authorId || "").trim() || null;
-  let email = String(body.email || body.authorEmail || "").trim().toLowerCase() || null;
-  let displayName = String(body.authorName || body.displayName || "").trim() || null;
+  const body = req.body && !Buffer.isBuffer(req.body) ? req.body : {};
+  let userId = String(body.userId || body.authorId || req.headers["x-user-id"] || "").trim() || null;
+  let email = String(body.email || body.authorEmail || req.headers["x-user-email"] || "").trim().toLowerCase() || null;
+  let displayName = String(body.authorName || body.displayName || req.headers["x-user-name"] || "").trim() || null;
   let role = String(body.role || "").trim().toUpperCase() || null;
   let isMember = Boolean(body.isMember);
   let isArtist = Boolean(body.isArtist);
@@ -11819,7 +12101,7 @@ apiRouter.post("/lounge/chat", async (req, res) => {
       });
       return;
     }
-    const channel = String(req.body?.channel || "general-lounge").trim();
+    const channel = String(req.body?.channel || "lounge").trim();
     const bodyText = String(req.body?.body || req.body?.message || "");
     const result = await loungeWriteMutex.run(
       "lounge:store",
@@ -11829,6 +12111,31 @@ apiRouter.post("/lounge/chat", async (req, res) => {
   } catch (err) {
     console.error("[API Lounge] POST /lounge/chat error:", err);
     res.status(500).json({ success: false, error: err?.message || "Failed to send chat message." });
+  }
+});
+apiRouter.get("/lounge/uploads/:filename", (req, res) => {
+  try {
+    const filename = String(req.params?.filename || "").trim();
+    const file = readLoungeUploadedFile(filename);
+    if (!file.found || !file.buffer || !file.mimeType) {
+      res.status(404).json({ success: false, code: "NOT_FOUND", error: "Uploaded file not found." });
+      return;
+    }
+    res.setHeader("Content-Type", file.mimeType);
+    res.setHeader("Content-Length", String(file.buffer.byteLength));
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+    res.setHeader("Cache-Control", "public, max-age=86400, immutable");
+    const wantsDownload = String(req.query?.download || "") === "1";
+    if (wantsDownload) {
+      res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    } else {
+      res.setHeader("Content-Disposition", `inline; filename="${filename}"`);
+    }
+    res.status(200).send(file.buffer);
+  } catch (err) {
+    console.error("[API Lounge] GET /lounge/uploads/:filename error:", err);
+    res.status(500).json({ success: false, error: err?.message || "Failed to serve uploaded file." });
   }
 });
 apiRouter.post("/lounge/showcase", async (req, res) => {
@@ -11849,16 +12156,18 @@ apiRouter.post("/lounge/showcase", async (req, res) => {
       res.status(401).json({
         success: false,
         code: "AUTH_REQUIRED",
-        error: "Sign in with your account to share your work on the Feedback Wall."
+        error: "Sign in with your account to share work or ask a production question."
       });
       return;
     }
     const result = await loungeWriteMutex.run(
       "lounge:store",
       async () => createLoungeShowcasePost({
+        postType: req.body?.postType,
         title: req.body?.title,
         category: req.body?.category,
         mediaUrl: req.body?.mediaUrl || req.body?.url,
+        attachment: req.body?.attachment || null,
         pitch: req.body?.pitch || req.body?.description,
         feedbackQuestion: req.body?.feedbackQuestion || req.body?.question,
         actor
@@ -11937,6 +12246,37 @@ apiRouter.post("/lounge/showcase/:id/like", async (req, res) => {
     res.status(500).json({ success: false, error: err?.message || "Failed to toggle appreciation." });
   }
 });
+apiRouter.post("/lounge/admin/purge-test", async (req, res) => {
+  try {
+    const { verifiedSession, actor } = await resolveLoungeActorFromReq(req);
+    const isFounderSession = verifiedSession && Boolean(actor.email && (isFounderEmail(actor.email) || isOwnerAdminEmail(actor.email)));
+    if (!hasValidAdminKey(req) && !isFounderSession) {
+      res.status(403).json({
+        success: false,
+        code: "UNAUTHORIZED",
+        error: "Founder session or admin key required."
+      });
+      return;
+    }
+    const marker = String(req.body?.marker || "").trim();
+    if (marker.length < 6) {
+      res.status(400).json({
+        success: false,
+        code: "INVALID_MARKER",
+        error: "Marker must be at least 6 characters."
+      });
+      return;
+    }
+    const summary = await loungeWriteMutex.run(
+      "lounge:store",
+      async () => purgeLoungeTestDataByMarker(marker)
+    );
+    res.status(200).json({ success: true, marker, ...summary });
+  } catch (err) {
+    console.error("[API Lounge] POST /lounge/admin/purge-test error:", err);
+    res.status(500).json({ success: false, error: err?.message || "Failed to purge test entries." });
+  }
+});
 apiApp.use("/api", apiRouter);
 apiApp.use("/", apiRouter);
 apiApp.use((err, _req, res, _next) => {
@@ -11964,7 +12304,7 @@ apiApp.use((err, _req, res, _next) => {
     res.status(413).json({
       success: false,
       code: "PAYLOAD_TOO_LARGE",
-      error: "Request payload exceeds the 2MB maximum size limit."
+      error: "Request payload exceeds the maximum upload size limit (4 MB for direct files)."
     });
     return;
   }
@@ -11983,6 +12323,11 @@ apiApp.use((err, _req, res, _next) => {
 });
 
 // src/server/serverless.ts
+var config = {
+  api: {
+    bodyParser: false
+  }
+};
 function handler(req, res) {
   try {
     const rawUrl = req.url || "/api";
@@ -12003,6 +12348,7 @@ function handler(req, res) {
   return apiApp(req, res);
 }
 export {
+  config,
   handler as default
 };
 /**
