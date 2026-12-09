@@ -139,14 +139,10 @@ async function dispatchViaResendApi(payload: {
   }
 }
 
-const EMAIL_PLANET_BG_URL = 'https://www.sillowmill.com/images/email_planet_bg.jpg';
-const EMAIL_DEFAULT_CARD_PREVIEW_URL = 'https://www.sillowmill.com/assets/wallpapers/akinoya-wallpaper-iphone.jpg';
-
 /**
  * Shared High-End Sillow Mill / Äkinoya Editorial HTML Email Shell
- * Uses the homepage planet horizon backdrop (https://www.sillowmill.com/images/email_planet_bg.jpg)
- * with a deep cosmic dark overlay (#07090F), refined gold/copper accents (#D4AF37 / #F5C451),
- * and solid #07090F fallback bgcolor for email clients that block background images.
+ * Deep cosmic obsidian (#07090F) with refined gold/copper accents (#D4AF37 / #F5C451),
+ * table-based layout and explicit bgcolors for crisp readability across Gmail dark & light modes.
  */
 function renderSillowMillEmailShell(opts: {
   preheader: string;
@@ -172,23 +168,22 @@ function renderSillowMillEmailShell(opts: {
   <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px;color:#07090F;">
     ${preheader}&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;
   </div>
-  <!-- Outer Cosmic Planet Backdrop Wrapper (solid #07090F fallback when images are blocked) -->
-  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#07090F" background="${EMAIL_PLANET_BG_URL}" style="background-color:#07090F;background-image:linear-gradient(180deg,rgba(7,9,15,0.62) 0%,rgba(7,9,15,0.88) 42%,#07090F 100%),url('${EMAIL_PLANET_BG_URL}');background-position:center top;background-repeat:no-repeat;background-size:cover;width:100%;margin:0;padding:0;">
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#07090F" style="background-color:#07090F;width:100%;margin:0;padding:0;">
     <tr>
-      <td align="center" style="padding:40px 16px 48px 16px;background-color:rgba(7,9,15,0.45);">
-        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" bgcolor="#0B0F1A" style="width:100%;max-width:600px;background-color:#0B0F1A;border-radius:18px;border:1px solid #332A18;overflow:hidden;box-shadow:0 24px 64px rgba(0,0,0,0.65);">
+      <td align="center" style="padding:36px 16px 44px 16px;">
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" bgcolor="#0C101B" style="width:100%;max-width:600px;background-color:#0C101B;border-radius:18px;border:1px solid #2C2516;overflow:hidden;">
           <!-- Top Editorial Gold Accent Bar -->
           <tr>
-            <td height="3" bgcolor="#D4AF37" style="height:3px;line-height:3px;font-size:0;background:linear-gradient(90deg,#0B0F1A 0%,#D4AF37 25%,#F5C451 50%,#D4AF37 75%,#0B0F1A 100%);">&nbsp;</td>
+            <td height="3" bgcolor="#D4AF37" style="height:3px;line-height:3px;font-size:0;background:linear-gradient(90deg,#0C101B 0%,#D4AF37 25%,#F5C451 50%,#D4AF37 75%,#0C101B 100%);">&nbsp;</td>
           </tr>
 
-          <!-- SILLOW MILL Brand Header over subtle Planetary Horizon Backdrop -->
+          <!-- SILLOW MILL Brand Header -->
           <tr>
-            <td align="center" bgcolor="#0B0F1A" background="${EMAIL_PLANET_BG_URL}" style="padding:36px 36px 28px 36px;border-bottom:1px solid #242119;background-color:#0B0F1A;background-image:linear-gradient(180deg,rgba(7,9,15,0.48) 0%,rgba(11,15,26,0.92) 100%),url('${EMAIL_PLANET_BG_URL}');background-position:center center;background-repeat:no-repeat;background-size:cover;">
-              <div style="font-size:21px;font-weight:800;letter-spacing:0.36em;text-transform:uppercase;color:#FFFFFF;line-height:1.2;margin:0 0 7px 0;text-shadow:0 2px 12px rgba(0,0,0,0.75);">
+            <td align="center" bgcolor="#0C101B" style="padding:32px 36px 24px 36px;border-bottom:1px solid #1E2436;">
+              <div style="font-size:20px;font-weight:800;letter-spacing:0.34em;text-transform:uppercase;color:#F8FAFC;line-height:1.2;margin:0 0 6px 0;">
                 SILLOW MILL
               </div>
-              <div style="font-size:10px;font-weight:700;letter-spacing:0.3em;text-transform:uppercase;color:#F5C451;line-height:1.4;margin:0;text-shadow:0 1px 8px rgba(0,0,0,0.85);">
+              <div style="font-size:10px;font-weight:600;letter-spacing:0.28em;text-transform:uppercase;color:#D4AF37;line-height:1.4;margin:0;">
                 &Auml;KINOYA UNIVERSE
               </div>
             </td>
@@ -196,7 +191,7 @@ function renderSillowMillEmailShell(opts: {
 
           <!-- Main Content -->
           <tr>
-            <td bgcolor="#0B0F1A" style="padding:34px 36px 32px 36px;">
+            <td bgcolor="#0C101B" style="padding:34px 36px 32px 36px;">
               <div style="font-size:10.5px;font-weight:700;letter-spacing:0.22em;text-transform:uppercase;color:#F5C451;margin:0 0 12px 0;">
                 ${eyebrow}
               </div>
@@ -209,7 +204,7 @@ function renderSillowMillEmailShell(opts: {
 
           <!-- Editorial Footer -->
           <tr>
-            <td bgcolor="#080B13" style="padding:22px 36px 26px 36px;border-top:1px solid #1B2132;">
+            <td bgcolor="#090C14" style="padding:22px 36px 26px 36px;border-top:1px solid #1B2132;">
               <p style="margin:0;font-size:11.5px;line-height:1.65;color:#7C8AA5;">
                 ${opts.footerMetaHtml}
               </p>
@@ -397,8 +392,6 @@ export async function sendWallpaperPackEmail(params: {
  * 3. Post-Creation "Your World Has Come to Life" Notification Email (`sendWorldReadyEmail`)
  * Sent automatically (idempotently, only if Notificatie_Mail is not already "JA...")
  * from auth@sillowmill.com once a planet's 5 visuals + 16:9 drone video are ready in My Assets.
- * Features visual world preview + two compact teaser cards (16:9 Planetary Drone Trailer &
- * 9:16 Assets / Cards) with zero heavy <video> tags.
  */
 export async function sendWorldReadyEmail(params: {
   email: string;
@@ -406,7 +399,6 @@ export async function sendWorldReadyEmail(params: {
   planetName: string;
   biome?: string;
   heroImageUrl?: string;
-  cardPreviewUrl?: string;
   videoUrl?: string;
 }): Promise<EmailDispatchResult> {
   const name = escapeHtml(params.authorName || String(params.email || '').split('@')[0] || 'Explorer');
@@ -414,14 +406,10 @@ export async function sendWorldReadyEmail(params: {
   const biome = escapeHtml(params.biome || '');
   const vaultUrl = 'https://www.sillowmill.com/#assets';
   const safeHeroUrl = params.heroImageUrl ? escapeHtml(String(params.heroImageUrl).trim()) : '';
-  const trailerThumbUrl = safeHeroUrl || EMAIL_PLANET_BG_URL;
-  const cardThumbUrl = escapeHtml(
-    String(params.cardPreviewUrl || '').trim() || EMAIL_DEFAULT_CARD_PREVIEW_URL
-  );
 
   const previewCardHtml = safeHeroUrl
     ? `
-    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#101524" style="width:100%;background-color:#101524;border:1px solid #3A301B;border-radius:14px;overflow:hidden;margin:0 0 22px 0;">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#111726" style="width:100%;background-color:#111726;border:1px solid #3A301B;border-radius:14px;overflow:hidden;margin:0 0 26px 0;">
       <tr>
         <td style="padding:0;line-height:0;font-size:0;">
           <a href="${vaultUrl}" target="_blank" style="text-decoration:none;display:block;">
@@ -430,94 +418,38 @@ export async function sendWorldReadyEmail(params: {
         </td>
       </tr>
       <tr>
-        <td bgcolor="#101524" style="padding:11px 18px;border-top:1px solid #262016;">
-          <span style="font-size:10px;font-weight:700;letter-spacing:0.2em;text-transform:uppercase;color:#F5C451;">
-            WORLD PREVIEW &mdash; ${planet}
+        <td bgcolor="#111726" style="padding:12px 18px;border-top:1px solid #242119;">
+          <span style="font-size:10px;font-weight:700;letter-spacing:0.2em;text-transform:uppercase;color:#D4AF37;">
+            01 · MAIN PLANET VIEW &mdash; ${planet}
           </span>
         </td>
       </tr>
     </table>`
     : '';
 
-  const twoUpPreviewCardsHtml = `
-    <div style="font-size:10px;font-weight:700;letter-spacing:0.22em;text-transform:uppercase;color:#D4AF37;margin:0 0 12px 0;">
-      READY INSIDE YOUR VAULT
-    </div>
-    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:collapse;margin:0 0 26px 0;">
-      <tr>
-        <!-- Card 1: 16:9 Planetary Drone Trailer -->
-        <td width="48%" valign="top" bgcolor="#111726" style="width:48%;background-color:#111726;border:1px solid #2E2617;border-radius:12px;overflow:hidden;">
-          <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:collapse;">
-            <tr>
-              <td bgcolor="#07090F" style="padding:0;line-height:0;font-size:0;">
-                <a href="${vaultUrl}" target="_blank" style="text-decoration:none;display:block;">
-                  <img src="${trailerThumbUrl}" alt="16:9 Planetary Drone Trailer Preview" width="252" height="118" style="width:100%;height:118px;object-fit:cover;display:block;border:0;" />
-                </a>
-              </td>
-            </tr>
-            <tr>
-              <td style="padding:14px 15px 16px 15px;">
-                <div style="font-size:9.5px;font-weight:700;letter-spacing:0.18em;text-transform:uppercase;color:#F5C451;margin:0 0 6px 0;">
-                  &#9654;&nbsp; 16:9 · 1080P FILM
-                </div>
-                <div style="font-size:14px;font-weight:700;color:#FFFFFF;line-height:1.3;margin:0 0 6px 0;">
-                  16:9 Planetary Drone Trailer
-                </div>
-                <p style="margin:0 0 10px 0;font-size:12px;line-height:1.55;color:#94A3B8;">
-                  Orbital descent &amp; seamless cinematic flight across ${planet}.
-                </p>
-                <a href="${vaultUrl}" target="_blank" style="font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#D4AF37;text-decoration:none;">
-                  Watch Trailer &rarr;
-                </a>
-              </td>
-            </tr>
-          </table>
-        </td>
-
-        <!-- Gutter -->
-        <td width="4%" style="width:4%;font-size:0;line-height:0;">&nbsp;</td>
-
-        <!-- Card 2: 9:16 Assets & Cards -->
-        <td width="48%" valign="top" bgcolor="#111726" style="width:48%;background-color:#111726;border:1px solid #2E2617;border-radius:12px;overflow:hidden;">
-          <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:collapse;">
-            <tr>
-              <td bgcolor="#07090F" style="padding:0;line-height:0;font-size:0;">
-                <a href="${vaultUrl}" target="_blank" style="text-decoration:none;display:block;">
-                  <img src="${cardThumbUrl}" alt="9:16 Assets and Story Verification Cards Preview" width="252" height="118" style="width:100%;height:118px;object-fit:cover;display:block;border:0;" />
-                </a>
-              </td>
-            </tr>
-            <tr>
-              <td style="padding:14px 15px 16px 15px;">
-                <div style="font-size:9.5px;font-weight:700;letter-spacing:0.18em;text-transform:uppercase;color:#F5C451;margin:0 0 6px 0;">
-                  &#10022;&nbsp; 9:16 · 4K VAULT
-                </div>
-                <div style="font-size:14px;font-weight:700;color:#FFFFFF;line-height:1.3;margin:0 0 6px 0;">
-                  9:16 Assets &amp; Cards
-                </div>
-                <p style="margin:0 0 10px 0;font-size:12px;line-height:1.55;color:#94A3B8;">
-                  Story Verification Card &amp; 5 high-resolution 4K planet renders.
-                </p>
-                <a href="${vaultUrl}" target="_blank" style="font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#D4AF37;text-decoration:none;">
-                  Open Cards &rarr;
-                </a>
-              </td>
-            </tr>
-          </table>
-        </td>
-      </tr>
-    </table>
-  `;
-
   const bodyHtml = `
     <p style="margin:0 0 22px 0;font-size:15px;line-height:1.75;color:#CBD5E1;">
       Hey <strong style="color:#FFFFFF;">${name}</strong>,<br/>
-      The wait is over &mdash; your world <strong style="color:#F5C451;">${planet}</strong>${biome ? ` <span style="color:#94A3B8;">(${biome})</span>` : ''} has now fully come to life inside the &Auml;kinoya Universe. Here is a first glimpse of what is unlocked and waiting for you in <strong style="color:#FFFFFF;">My Assets</strong>.
+      The wait is over &mdash; your world <strong style="color:#F5C451;">${planet}</strong>${biome ? ` <span style="color:#94A3B8;">(${biome})</span>` : ''} has now fully come to life inside the &Auml;kinoya Universe.
     </p>
 
     ${previewCardHtml}
 
-    ${twoUpPreviewCardsHtml}
+    <!-- Unlocked Assets Summary -->
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#111726" style="width:100%;background-color:#111726;border:1px solid #2A2418;border-radius:14px;margin:0 0 28px 0;">
+      <tr>
+        <td style="padding:18px 22px;">
+          <div style="font-size:10px;font-weight:700;letter-spacing:0.2em;text-transform:uppercase;color:#D4AF37;margin:0 0 10px 0;">
+            NOW UNLOCKED IN MY ASSETS
+          </div>
+          <p style="margin:0;font-size:13.5px;line-height:1.75;color:#CBD5E1;">
+            &bull;&nbsp; <strong style="color:#FFFFFF;">5 Cohesive 4K Planetary Renders</strong> (Main View, Elemental Core, Atmosphere, Sanctuary &amp; Lore Monument)<br/>
+            &bull;&nbsp; <strong style="color:#FFFFFF;">16:9 Cinematic Drone Flight Film</strong> (1080p Widescreen)<br/>
+            &bull;&nbsp; <strong style="color:#FFFFFF;">Official 9:16 Story Verification Badge</strong> ready to save &amp; share
+          </p>
+        </td>
+      </tr>
+    </table>
 
     <!-- Gold Editorial CTA -->
     <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0;">
@@ -537,7 +469,7 @@ export async function sendWorldReadyEmail(params: {
   `;
 
   const html = renderSillowMillEmailShell({
-    preheader: `${params.planetName} has come to life — your 16:9 Planetary Drone Trailer and 9:16 Assets & Cards are ready in My Assets.`,
+    preheader: `${params.planetName} has come to life — open your 4K planetary renders and 16:9 drone film in My Assets.`,
     eyebrow: 'WORLD TRANSMISSION · LIVE IN MY ASSETS',
     title: `Hey ${name}, ${planet} Has Come to Life`,
     bodyHtml,
