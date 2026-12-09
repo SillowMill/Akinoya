@@ -1,14 +1,12 @@
 {
   "schemaVersion": 1,
   "owner": "Odi Selis (Sillow Mill)",
-  "baselineCommit": "e0a2bbe",
+  "baselineCommit": "082e3ba",
   "lastScoutDate": "2026-12-09",
   "managedScope": {
     "vaultFolder": "folder-01-workflow (01_Production_Workflow)",
     "workflowPdfs": [
-      "public/assets/workflows/Odi_2D_Production_Workflow_Master_v2.5.pdf",
-      "public/assets/workflows/Odi_Higgsfield_2D_Visualizer_Playbook_v1.3.pdf",
-      "public/assets/workflows/Odi_Visualizer_Export_And_Loop_Checklist_v1.1.pdf"
+      "public/assets/workflows/Sillow_Mill_2D_Production_Workflow.pdf"
     ],
     "communitySurface": "/community/pioneer-lounge",
     "protectedFoldersNeverTouch": [
@@ -36,7 +34,7 @@
         "Pas bij itereren altijd maar 1 variabele tegelijk aan (ofwel motion prompt, ofwel camera preset)."
       ],
       "relevanceForOdi2DStyle": "Voorkomt dat 2D-illustraties vervagen of richting glanzende 3D-realisme wegdrijven. De keyframe-anchor houdt Odi's handgetekende contouren en nachtelijke kleurensleutel stabiel.",
-      "targetPdf": "Odi_Higgsfield_2D_Visualizer_Playbook_v1.3.pdf",
+      "targetPdf": "Sillow_Mill_2D_Production_Workflow.pdf — section 04 (Higgsfield, translated)",
       "status": "actief in workflow"
     },
     {
@@ -55,18 +53,18 @@
         "[Odi studio-regel, geen Higgsfield-instelling] Houd clips kort (2.5 tot 4 sec schoonste segment) en zet bewegingsintensiteit 20-30% lager zodra lijnen gaan trillen."
       ],
       "relevanceForOdi2DStyle": "Rustige, muzikale camerabewegingen sluiten aan op de filmische sfeer van Sillow Mill / Äkinoya en houden 2D-celshading en silhouetten strak.",
-      "targetPdf": "Odi_Higgsfield_2D_Visualizer_Playbook_v1.3.pdf",
+      "targetPdf": "Sillow_Mill_2D_Production_Workflow.pdf — sections 03 and 04",
       "status": "actief in workflow"
     },
     {
       "id": "L-003",
       "title": "Sillow Mill 2D Re-Grounding, 4-Bar BPM Looping & Anti-Banding Master Export",
-      "sourceTitle": "Odi's 2D Production Workflow Master & Export Checklist (Studio Baseline)",
+      "sourceTitle": "Sillow Mill 2D Production Workflow (studio dossier v3.0)",
       "creator": "Odi Selis (Sillow Mill Studio)",
       "sourceType": "studio_test",
-      "sourceUrl": "https://www.sillowmill.com/assets/workflows/Odi_Visualizer_Export_And_Loop_Checklist_v1.1.pdf",
+      "sourceUrl": "https://www.sillowmill.com/assets/workflows/Sillow_Mill_2D_Production_Workflow.pdf",
       "checkedDate": "2026-12-09",
-      "timestampOrSection": "PDF Page 1 (Master Export Specs & Anti-Banding) + Playbook v1.3 Page 2 (4-Bar BPM Split-and-Swap Loop)",
+      "timestampOrSection": "Dossier v3.0 section 05 (export specs, 4-bar loop, anti-banding)",
       "receiptVerified": true,
       "concreteStepsAndSettings": [
         "Bereken exacte maatduur (bijv. 120 BPM = 2.0s per maat, 4 maten = 8.0s) en gebruik split-and-swap met een 12-18 frames crossfade in het midden voor onzichtbare loops.",
@@ -75,7 +73,7 @@
         "Exporteer YouTube 4K 16:9 (3840x2160, 24fps, 45-60 Mbps H.264 of ProRes 422), Spotify Canvas 9:16 (1080x1920, 3-8s mute) en Reels/TikTok 9:16 binnen de 1080x1320 safe zone."
       ],
       "relevanceForOdi2DStyle": "Vormt de vaste afwerkingslaag waarmee elke 2D-AI/Higgsfield-shot onmiskenbaar als Sillow Mill 2D-release oogt op zowel OLED-mobiel als 4K-scherm.",
-      "targetPdf": "Odi_Visualizer_Export_And_Loop_Checklist_v1.1.pdf",
+      "targetPdf": "Sillow_Mill_2D_Production_Workflow.pdf — section 05 (export & loop checklist)",
       "status": "actief in workflow"
     },
     {
@@ -94,7 +92,7 @@
         "Videomodel-instellingen in de video: 16:9, HD (4K optioneel), tot 15 s, hoge bitrate, geluid aan (06:40-07:34)."
       ],
       "relevanceForOdi2DStyle": "Voor Character Locking en de latere member-avatars: eerst bladen, dan beweging. De video gebruikt geen Higgsfield Elements; dat staat bij L-007.",
-      "targetPdf": "Odi_2D_Production_Workflow_Master_v2.5.pdf",
+      "targetPdf": "Sillow_Mill_2D_Production_Workflow.pdf — section 03 (characters & camera)",
       "status": "actief in workflow"
     },
     {
@@ -114,7 +112,7 @@
         "Prompt vraagt 12 beelden per seconde voor een handgetekend gevoel (06:03); montage in CapCut, fade-out 3 s, export 1080p MP4 30 fps (09:00-09:41)."
       ],
       "relevanceForOdi2DStyle": "Bruikbaar voor multi-scene visualizers. 12 fps heb ik zelf nog niet getest op een volledige release-loop; eerst op een korte clip proberen.",
-      "targetPdf": "Odi_2D_Production_Workflow_Master_v2.5.pdf",
+      "targetPdf": "Sillow_Mill_2D_Production_Workflow.pdf — section 03 (12 fps stays \"not yet tested by me\")",
       "status": "actief in workflow"
     },
     {
@@ -136,7 +134,7 @@
         "Gebruik alleen beeld, gezichten en muziek waarvoor je toestemming hebt (04:40)."
       ],
       "relevanceForOdi2DStyle": "Voorkomt credit-verspilling bij Pioneers in #visualizers-2d.",
-      "targetPdf": "Odi_Higgsfield_2D_Visualizer_Playbook_v1.3.pdf",
+      "targetPdf": "Sillow_Mill_2D_Production_Workflow.pdf — section 04 (test small, then final)",
       "status": "actief in workflow"
     },
     {
@@ -157,7 +155,7 @@
         "Eerste generatie op 480p; daarna Edit > Upscale > 1080p (18:19 en 18:58-19:16)."
       ],
       "relevanceForOdi2DStyle": "Basis voor herbruikbare personages en locaties. Eerdere aannames over lensmaten (24mm/85mm) en modelvergelijking (Kling/WAN) stonden NIET in de video en zijn verwijderd.",
-      "targetPdf": "Odi_Higgsfield_2D_Visualizer_Playbook_v1.3.pdf",
+      "targetPdf": "Sillow_Mill_2D_Production_Workflow.pdf — section 04 (reusable elements)",
       "status": "actief in workflow"
     }
   ]

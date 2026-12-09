@@ -45,3 +45,9 @@ Elke aanpassing aan **Folder 01 (`01_Production_Workflow`)**, een **Workflow PDF
 - **Link-previews:** Server haalt de preview één keer op bij het plaatsen (SSRF-guard: alleen http/https op poort 80/443, alleen publieke IP's, ook na elke redirect; 4 s timeout; 300 KB; HTML-only; YouTube en SoundCloud via oEmbed). Door leden aangeleverde preview-data wordt genegeerd. Lokaal getest: 127.0.0.1, localhost, ::1, 10.x, 169.254.169.254, vreemde poort en onbekend domein → allemaal "unavailable" zonder titel/afbeelding; `javascript:` → 400.
 - **Reply-concepten:** `npm run lounge:draft` maakt een concept met context van de post; `check` blokkeert bot-taal, onbekende bronnen (L-nnn), tijdcodes die niet in de receipt staan en ongeteste dingen (zoals 12 fps) zonder "not yet tested". Er wordt niets gepubliceerd: Odi plaatst de tekst zelf.
 - **Open punt:** de DNS-controle en de daadwerkelijke fetch zijn twee losse stappen (theoretisch DNS-rebinding mogelijk); risico is beperkt omdat de uitkomst alleen titel/omschrijving/afbeelding-URL is.
+
+### 2026-12-09 — Eén dossier-PDF en één download-widget in Folder 01
+- **Gate 1:** Alleen Folder 01, de PDF-generator, het dossier-cover en tekstverwijzingen naar "PDFs" aangepast; Folders 02–05 ongemoeid.
+- **Gate 2/4:** De PDF bevat geen YouTube-tijdcodes, creator-namen of bot-taal: de generator controleert dat bij elke run en stopt anders. Alle bron-receipts blijven alleen in `lessons.json` en dit playbook.
+- **Gate 3:** Eén PDF (`Sillow_Mill_2D_Production_Workflow.pdf`, v3.0, 6 pagina's); `verify:engine` eist nu precies één PDF in `public/assets/workflows/`. Pagina-overflow wordt in de generator gecontroleerd.
+- **Eigen-projecten-regel:** 12 fps staat in het dossier als "not yet tested by me"; camera- en Higgsfield-punten zijn geformuleerd als eigen werkwijze of startpunt, zonder tests te claimen die niet zijn gedaan.

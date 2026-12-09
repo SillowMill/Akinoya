@@ -117,7 +117,7 @@ export const MembershipGateModal: React.FC<MembershipGateModalProps> = ({
             </h2>
 
             <p className="text-xs sm:text-sm text-white/75 font-sans leading-relaxed">
-              Join the Pioneer Membership (€60/year) to unlock the <strong className="text-white">Pioneer Lounge</strong> (live chat, member uploads &amp; personal feedback/production Q&amp;A from Odi on building your own 2D visualizer), continuously updated <strong className="text-cyan-200">2D Production Workflow PDFs</strong>, and all 5 Drive Asset Vault folders.
+              Join the Pioneer Membership (€60/year) to unlock the <strong className="text-white">Pioneer Lounge</strong> (live chat, member uploads &amp; personal feedback/production Q&amp;A from Odi on building your own 2D visualizer), continuously updated <strong className="text-cyan-200">2D Production Workflow Dossier</strong>, and all 5 Drive Asset Vault folders.
             </p>
           </div>
 
@@ -144,7 +144,7 @@ export const MembershipGateModal: React.FC<MembershipGateModalProps> = ({
               </div>
               <div className="flex items-start gap-2">
                 <Sparkles className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
-                <span>Production &amp; 2D Visualizer Q&amp;A + Updated 2D Workflow PDFs</span>
+                <span>Production &amp; 2D Visualizer Q&amp;A + Updated 2D Production Workflow Dossier</span>
               </div>
               <div className="flex items-start gap-2">
                 <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />

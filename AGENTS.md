@@ -4,7 +4,7 @@ These rules are always active inside this workspace (`sillowmill.com` / Äkinoya
 
 ## 1. Strict Vault & Scope Boundary
 - **Allowed to manage & optimize:**
-  1. **Folder 01 (`01_Production_Workflow`)** in `src/components/DriveFolderVault.tsx` and its downloadable 2D Workflow PDFs in `public/assets/workflows/` (generated via `scripts/generate-workflow-pdfs.mjs`).
+  1. **Folder 01 (`01_Production_Workflow`)** in `src/components/DriveFolderVault.tsx` and its single downloadable 2D Production Workflow dossier (`public/assets/workflows/Sillow_Mill_2D_Production_Workflow.pdf`) (generated via `scripts/generate-workflow-pdfs.mjs`).
   2. **Pioneer Lounge** (`/community/pioneer-lounge`: `src/components/PioneerLounge.tsx`, `src/data/pioneerVault.ts`, `src/server/pioneerLoungeService.ts`, and lounge routes in `src/server/apiRouter.ts`) — studio updates, drop-info, member uploads, personal feedback, and 2D visualizer / production Q&A.
   3. **Internal Knowledge & Quality Layer** (`knowledge/2d-workflow/`, `.agents/skills/`, `scripts/employee-engine-check.mjs`).
 - **NEVER touch (100% protected unless Odi explicitly requests changes to them):**
@@ -42,3 +42,7 @@ Before finalizing ANY workflow edit, Workflow PDF refresh, or Pioneer Lounge pro
 - **Higgsfield & 2D-AI Scout (`last30days` + YouTube Learning):** `.agents/skills/higgsfield-2d-scout/SKILL.md`
 - **Odi Pre-Delivery Self-Check Loop:** `.agents/skills/odi-self-check-loop/SKILL.md`
 - **2D Workflow Playbook & Receipts Ledger:** `knowledge/2d-workflow/PLAYBOOK.md`
+
+## 6. Dossier PDF Rules (added 2026-12-09)
+- Folder 01 holds exactly ONE PDF. No video timecodes, creator names, internal logs or bot wording inside it (the generator blocks these).
+- Header lockup is always `Sillowmilllogo.png` + vertical divider + `SILLOW MILL` (Syne, tracking 0.2em), as in the website header.

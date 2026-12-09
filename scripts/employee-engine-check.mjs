@@ -137,6 +137,9 @@ if (!fs.existsSync(workflowsDir)) {
     fail('Gate 3 · Workflow PDFs', 'No /assets/workflows/*.pdf links found in DriveFolderVault.tsx Folder 01');
   }
 
+  const pdfsOnDisk = fs.readdirSync(workflowsDir).filter((f) => f.toLowerCase().endsWith('.pdf'));
+  if (pdfsOnDisk.length !== 1) fail('Gate 3 · Workflow PDFs', `Folder 01 must hold exactly one PDF, found ${pdfsOnDisk.length}: ${pdfsOnDisk.join(', ')}`);
+  if (!fs.existsSync(path.join(ROOT, 'src/assets/images/workflow_dossier_cover.png'))) fail('Gate 3 · Workflow PDFs', 'Missing dossier cover preview image');
   let validPdfCount = 0;
   for (const filename of referencedPdfs) {
     const pdfPath = path.join(workflowsDir, filename);

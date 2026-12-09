@@ -266,7 +266,7 @@ export const WelcomeVisionPortal: React.FC<WelcomeVisionPortalProps> = ({
                 Odi&apos;s 2D Production Workflow Folder
               </h3>
               <p className="text-xs sm:text-sm text-white/75 font-sans leading-relaxed">
-                Download Odi&apos;s continuously updated 2D Production Workflow PDFs inside Folder 01—covering Sillow Mill&apos;s 2D visual style, Higgsfield-to-2D visualizer recipes, seamless looping, and direct Q&amp;A inside the Pioneer Lounge.
+                Download Odi&apos;s living 2D Production Workflow dossier inside Folder 01—covering Sillow Mill&apos;s 2D visual style, Higgsfield-to-2D visualizer recipes, seamless looping, and direct Q&amp;A inside the Pioneer Lounge.
               </p>
             </div>
 
@@ -275,7 +275,7 @@ export const WelcomeVisionPortal: React.FC<WelcomeVisionPortalProps> = ({
               onClick={onNavigateToWorkflows}
               className="pt-2 text-xs font-mono font-bold text-cyan-300 hover:text-cyan-100 flex items-center gap-1.5 transition-colors cursor-pointer group"
             >
-              <span>Open 2D Workflow PDFs (Folder 01)</span>
+              <span>Open 2D Workflow Dossier (Folder 01)</span>
               <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
             </button>
           </div>
@@ -293,7 +293,7 @@ export const WelcomeVisionPortal: React.FC<WelcomeVisionPortalProps> = ({
                 5-Folder Drive Asset Vault
               </h3>
               <p className="text-xs sm:text-sm text-white/75 font-sans leading-relaxed">
-                Five dedicated member folders inside one clean directory: Production Workflow PDF,
+                Five dedicated member folders inside one clean directory: 2D Production Workflow Dossier,
                 Logic Template &amp; Vocal Chain, Monthly A Cappella Stems (unlocking on the 9th),
                 Unreleased Music, and the Digital Comic Book.
               </p>
@@ -370,9 +370,9 @@ export const WelcomeVisionPortal: React.FC<WelcomeVisionPortalProps> = ({
               className="p-4 sm:p-5 rounded-2xl bg-cyan-400 hover:bg-cyan-300 text-black font-mono font-bold text-xs sm:text-sm transition-all cursor-pointer shadow-[0_0_25px_rgba(0,242,254,0.5)] flex flex-col items-center justify-center gap-2 group hover:scale-[1.02]"
             >
               <Sliders className="w-6 h-6 text-black" />
-              <span>Open Workflow PDF Folder →</span>
+              <span>Open 2D Workflow Dossier →</span>
               <span className="text-[10px] font-sans font-normal text-black/70">
-                Workflow PDF, References &amp; Videos
+                One living studio dossier
               </span>
             </button>
 

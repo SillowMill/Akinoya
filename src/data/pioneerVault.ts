@@ -17,8 +17,8 @@ export const ODI_STUDIO_PULSE = {
   author: 'Odi Selis',
   roleLabel: 'FOUNDER · STUDIO PULSE',
   statusLabel: 'IN THE STUDIO · COUNTDOWN TO JAN 9, 2027',
-  headline: '2D Visualizer Workflow PDFs Updated + Studio Q&A Open',
-  note: 'I just updated the 2D Production Workflow PDFs in Folder 01 with my latest Higgsfield and 2D motion pipeline notes translated into Sillow Mill’s 2D style. Say hello in the chat, upload a test frame, audio bounce, or clip, or ask any production question — like how to build and loop your own 2D visualizer. I read and reply personally.',
+  headline: '2D Production Workflow Dossier Updated + Studio Q&A Open',
+  note: 'I just updated my 2D Production Workflow dossier in Folder 01 with my latest Higgsfield and 2D motion pipeline notes translated into Sillow Mill’s 2D style. Say hello in the chat, upload a test frame, audio bounce, or clip, or ask any production question — like how to build and loop your own 2D visualizer. I read and reply personally.',
   updatedLabel: 'Pinned Studio Note',
 };
 
@@ -110,7 +110,7 @@ export const DROP_SCHEDULE: RoadmapDrop[] = [
     weekBadge: 'WEEK 02 · JAN 16',
     releaseDate: '2027-01-16',
     title: '2D Workflow & Breakdown',
-    shortDetail: 'Updated 2D PDFs & studio notes',
+    shortDetail: 'Updated 2D dossier & studio notes',
     kind: 'video',
     vaultFolderId: VAULT_FOLDER_IDS.PRODUCTION_WORKFLOW,
   },

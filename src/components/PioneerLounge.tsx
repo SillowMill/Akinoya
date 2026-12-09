@@ -979,7 +979,7 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
                 className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/15 text-white/85 text-xs font-mono font-bold transition-colors cursor-pointer"
               >
                 <FileText className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
-                <span>2D Workflow PDFs</span>
+                <span>2D Production Workflow Dossier</span>
               </button>
               {!isAuthenticated && (
                 <button
@@ -1274,13 +1274,13 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
                   Share Work or Ask Odi a Production Question
                 </h2>
                 <p className="text-xs text-white/65 font-sans leading-relaxed">
-                  Upload a 2D test frame, audio bounce, short clip, or link — or ask how to build your own 2D visualizer, lock style consistency, or export seamless loops. Helpful answers from Odi also fold into our updated{' '}
+                  Upload a 2D test frame, audio bounce, short clip, or link — or ask how to build your own 2D visualizer, lock style consistency, or export seamless loops. Helpful answers from Odi also fold into my updated{' '}
                   <button
                     type="button"
                     onClick={() => onNavigateToVault(VAULT_FOLDER_IDS.PRODUCTION_WORKFLOW)}
                     className="text-cyan-300 hover:text-cyan-200 underline underline-offset-2 cursor-pointer"
                   >
-                    2D Workflow PDFs
+                    2D Production Workflow Dossier
                   </button>
                   .
                 </p>
@@ -2099,7 +2099,7 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
                 Upcoming Drops &amp; Quick Vault Access
               </h2>
               <p className="text-[11px] text-white/50 font-sans">
-                4-week launch cadence starting January 9, 2027 — plus continuously updated 2D Workflow PDFs inside Folder 01.
+                4-week launch cadence starting January 9, 2027 — plus my continuously updated 2D Production Workflow Dossier inside Folder 01.
               </p>
             </div>
           </div>
@@ -2114,7 +2114,7 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
               className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 rounded-xl bg-amber-400/12 hover:bg-amber-400/22 border border-amber-400/35 text-amber-100 text-[11px] font-mono font-bold transition-colors cursor-pointer"
             >
               <FileText className="w-3.5 h-3.5 text-amber-300" />
-              <span>2D Workflow PDFs</span>
+              <span>2D Production Workflow Dossier</span>
             </button>
             <button
               type="button"

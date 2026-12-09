@@ -36,7 +36,7 @@ export const VAULT_AUDIO_SUBFOLDER_IDS = {
 } as const;
 
 export const VAULT_STAGE_NAMES: Record<string, string> = {
-  '01': 'Production Workflow (Workflow PDF)',
+  '01': 'Production Workflow (Studio Dossier)',
   '02': 'Logic Template & Vocal Chain',
   '03': 'A Cappella Stems',
   '04': 'Unreleased Music',

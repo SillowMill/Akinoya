@@ -5,7 +5,7 @@ description: >-
   2D-AI production workflows, and 2D music visualizers. Use when researching new
   Higgsfield motion/camera updates, scanning recent creator tutorials, extracting
   source/timestamp receipts, or updating knowledge/2d-workflow/PLAYBOOK.md and
-  Folder 01 Workflow PDFs in Odi's 2D Sillow Mill style.
+  Folder 01 workflow dossier PDF in Odi's 2D Sillow Mill style.
 ---
 
 # Higgsfield & 2D-AI Production Scout (`last30days` + YouTube Learning)
@@ -62,7 +62,7 @@ Every lesson entry MUST contain:
 - `receiptVerified` (`true` only when source + timestamp/section was directly verified; `false` otherwise)
 - `concreteStepsAndSettings` (array of actionable steps / parameter settings)
 - `relevanceForOdi2DStyle` (explicit translation to Sillow Mill 2D visualizers)
-- `targetPdf` (which Folder 01 PDF it informs, e.g. `Odi_Higgsfield_2D_Visualizer_Playbook_v1.3.pdf`)
+- `targetPdf` (which Folder 01 PDF it informs, e.g. `Sillow_Mill_2D_Production_Workflow.pdf` (section))
 - `status`: `"concept / gecheckt"` or `"actief in workflow"`
 
 ## Step 5: Promote to PDFs & Run Mandatory Self-Check Loop

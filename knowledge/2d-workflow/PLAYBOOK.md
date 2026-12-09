@@ -37,15 +37,15 @@ Werkwijze vastgelegd in [.agents/skills/higgsfield-2d-scout/SKILL.md](../../.age
 
 ## 3. Overzichtstabel Lessen & Receipts (`lessons.json`)
 
-| ID | Onderwerp | Bron / Creator | Tijdstip / Sectie (Receipt) | Doel-PDF | Status |
+| ID | Onderwerp | Bron / Creator | Tijdstip / Sectie (Receipt) | Doel in dossier | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **L-001** | Higgsfield I2V Keyframe-Anchor & Motion Prompts | [Higgsfield Official Blog](https://higgsfield.ai/blog/photo-to-ai-video) | Gids direct opgehaald 2026-12-09 (aspect ratio, 720p/1080p, motion prompt) | `Playbook v1.3` | `actief in workflow` |
-| **L-002** | Higgsfield Camera Motion Controls (Camera vs. Subject) | [Higgsfield Camera Controls](https://higgsfield.ai/camera-controls) | Preset-pagina (Dolly & Camera Controls) direct opgehaald 2026-12-09 | `Playbook v1.3` | `actief in workflow` |
-| **L-003** | 2D Re-Grounding, 4-Bar BPM Loop & Anti-Banding Export | [Sillow Mill Checklist v1.1](https://www.sillowmill.com/assets/workflows/Odi_Visualizer_Export_And_Loop_Checklist_v1.1.pdf) | Checklist p.1 + Playbook v1.2 p.2 | `Checklist v1.1` | `actief in workflow` |
-| **L-004** | Karakterbladen eerst, referentievolgorde | [Anthony Mediaz (YouTube)](https://www.youtube.com/watch?v=INZO_VI5Iv0) | 00:41-03:27, 05:41-06:04, 06:40-07:43 | `Master v2.5` | `actief in workflow` |
-| **L-005** | Meerdere scenes: bladvolgorde, cameraregels, 12 fps-gevoel | [Creating with Conor (YouTube)](https://www.youtube.com/watch?v=xOCEMDqVd4I) | 02:49, 03:13-04:09, 06:03-06:28, 09:00-09:41 (gesponsord door Higgsfield) | `Master v2.5` | `actief in workflow` |
-| **L-006** | Test klein, wijzig één ding, render final | [Thanh Bui Blog (YouTube)](https://www.youtube.com/watch?v=fGTtcANTJvU) | 01:32-01:41, 02:31-02:56, 03:35-04:21, 04:40 | `Playbook v1.3` | `actief in workflow` |
-| **L-007** | Cinema Studio: projecten, Elements, @-verwijzingen | [Metics Media (YouTube)](https://www.youtube.com/watch?v=3W1VhiKLNp4) | 11:42-16:15, 16:25-17:59, 18:13-19:16 | `Playbook v1.3` | `actief in workflow` |
+| **L-001** | Higgsfield I2V Keyframe-Anchor & Motion Prompts | [Higgsfield Official Blog](https://higgsfield.ai/blog/photo-to-ai-video) | Gids direct opgehaald 2026-12-09 (aspect ratio, 720p/1080p, motion prompt) | `Dossier §04` | `actief in workflow` |
+| **L-002** | Higgsfield Camera Motion Controls (Camera vs. Subject) | [Higgsfield Camera Controls](https://higgsfield.ai/camera-controls) | Preset-pagina (Dolly & Camera Controls) direct opgehaald 2026-12-09 | `Dossier §04` | `actief in workflow` |
+| **L-003** | 2D Re-Grounding, 4-Bar BPM Loop & Anti-Banding Export | [Sillow Mill dossier v3.0](https://www.sillowmill.com/assets/workflows/Sillow_Mill_2D_Production_Workflow.pdf) | Dossier sectie 05 | `Dossier §05` | `actief in workflow` |
+| **L-004** | Karakterbladen eerst, referentievolgorde | [Anthony Mediaz (YouTube)](https://www.youtube.com/watch?v=INZO_VI5Iv0) | 00:41-03:27, 05:41-06:04, 06:40-07:43 | `Dossier §03` | `actief in workflow` |
+| **L-005** | Meerdere scenes: bladvolgorde, cameraregels, 12 fps-gevoel | [Creating with Conor (YouTube)](https://www.youtube.com/watch?v=xOCEMDqVd4I) | 02:49, 03:13-04:09, 06:03-06:28, 09:00-09:41 (gesponsord door Higgsfield) | `Dossier §03` | `actief in workflow` |
+| **L-006** | Test klein, wijzig één ding, render final | [Thanh Bui Blog (YouTube)](https://www.youtube.com/watch?v=fGTtcANTJvU) | 01:32-01:41, 02:31-02:56, 03:35-04:21, 04:40 | `Dossier §04` | `actief in workflow` |
+| **L-007** | Cinema Studio: projecten, Elements, @-verwijzingen | [Metics Media (YouTube)](https://www.youtube.com/watch?v=3W1VhiKLNp4) | 11:42-16:15, 16:25-17:59, 18:13-19:16 | `Dossier §04` | `actief in workflow` |
 
 ---
 
@@ -74,8 +74,8 @@ Werkwijze vastgelegd in [.agents/skills/higgsfield-2d-scout/SKILL.md](../../.age
 - **Status:** `actief in workflow`
 
 ### L-003 — Sillow Mill 2D Re-Grounding, 4-Bar BPM Looping & Anti-Banding Master Export
-- **Bron:** Odi's Studio Baseline (`https://www.sillowmill.com/assets/workflows/Odi_Visualizer_Export_And_Loop_Checklist_v1.1.pdf`)
-- **Tijdstip / Sectie:** Checklist v1.1 p.1 + Playbook v1.3 p.2 (`receiptVerified: true`)
+- **Bron:** Odi's Studio Baseline (`https://www.sillowmill.com/assets/workflows/Sillow_Mill_2D_Production_Workflow.pdf`)
+- **Tijdstip / Sectie:** Dossier v3.0 sectie 05 (`receiptVerified: true`)
 - **Concrete stappen & instellingen:**
   1. Split-and-swap op exacte 4-bar BPM-duur (bijv. `8.0s` op 120 BPM) met 12–18 frames crossfade in het midden.
   2. Compositing in 16-bit + 2–3% subtiele monochrome filmgrain over donkere achtergronden (`#040812`) tegen compressie-banding.
@@ -92,7 +92,7 @@ Werkwijze vastgelegd in [.agents/skills/higgsfield-2d-scout/SKILL.md](../../.age
   2. Zeg in de prompt welk referentiebeeld welk personage is: "reference picture one is ..., two is ..." en controleer de volgorde (05:41-06:04).
   3. Videomodel-instellingen in de video: 16:9, HD (4K optioneel), tot 15 s, hoge bitrate, geluid aan (06:40-07:34).
 - **Relevantie voor Odi's 2D-stijl:** Voor Character Locking en de latere member-avatars: eerst bladen, dan beweging. De video gebruikt geen Higgsfield Elements; dat staat bij L-007.
-- **Status:** `actief in workflow` (opgenomen in `Odi_2D_Production_Workflow_Master_v2.5.pdf`)
+- **Status:** `actief in workflow` (opgenomen in het dossier, sectie 03)
 
 ### L-005 — Meerdere scenes: bladvolgorde, cameraregels en 12 fps-gevoel
 - **Bron / Video:** *How to Make 2D Animation Videos with AI (Full Guide)* — Creating with Conor (YouTube) (https://www.youtube.com/watch?v=xOCEMDqVd4I)
@@ -103,7 +103,7 @@ Werkwijze vastgelegd in [.agents/skills/higgsfield-2d-scout/SKILL.md](../../.age
   3. Elke scene vanuit een andere hoek starten en nooit in de camera laten kijken (02:49).
   4. Prompt vraagt 12 beelden per seconde voor een handgetekend gevoel (06:03); montage in CapCut, fade-out 3 s, export 1080p MP4 30 fps (09:00-09:41).
 - **Relevantie voor Odi's 2D-stijl:** Bruikbaar voor multi-scene visualizers. 12 fps heb ik zelf nog niet getest op een volledige release-loop; eerst op een korte clip proberen.
-- **Status:** `actief in workflow` (opgenomen in `Odi_2D_Production_Workflow_Master_v2.5.pdf`)
+- **Status:** `actief in workflow` (opgenomen in het dossier, sectie 03)
 
 ### L-006 — Test klein, wijzig één ding, render dan final
 - **Bron / Video:** *Higgsfield AI Beginner Tutorial: Turn a Photo into Video | 5-Minute Guide* — Thanh Bui Blog (YouTube) (https://www.youtube.com/watch?v=fGTtcANTJvU)
@@ -116,7 +116,7 @@ Werkwijze vastgelegd in [.agents/skills/higgsfield-2d-scout/SKILL.md](../../.age
   5. Final op 1080p als beschikbaar, daarna opnieuw bekijken; opgeslagen bestand lokaal afspelen en referentie plus prompt erbij bewaren (03:53-04:21).
   6. Gebruik alleen beeld, gezichten en muziek waarvoor je toestemming hebt (04:40).
 - **Relevantie voor Odi's 2D-stijl:** Voorkomt credit-verspilling bij Pioneers in #visualizers-2d.
-- **Status:** `actief in workflow` (opgenomen in `Odi_Higgsfield_2D_Visualizer_Playbook_v1.3.pdf`)
+- **Status:** `actief in workflow` (opgenomen in het dossier, sectie 04)
 
 ### L-007 — Cinema Studio: projecten, Elements en @-verwijzingen
 - **Bron / Video:** *Master Higgsfield AI in 20 Minutes (Beginner Tutorial)* — Metics Media (YouTube) (https://www.youtube.com/watch?v=3W1VhiKLNp4)
@@ -128,12 +128,14 @@ Werkwijze vastgelegd in [.agents/skills/higgsfield-2d-scout/SKILL.md](../../.age
   4. Genre, Style en Camera staan in de video op Auto (16:33-16:45).
   5. Eerste generatie op 480p; daarna Edit > Upscale > 1080p (18:19 en 18:58-19:16).
 - **Relevantie voor Odi's 2D-stijl:** Basis voor herbruikbare personages en locaties. Eerdere aannames over lensmaten (24mm/85mm) en modelvergelijking (Kling/WAN) stonden NIET in de video en zijn verwijderd.
-- **Status:** `actief in workflow` (opgenomen in `Odi_Higgsfield_2D_Visualizer_Playbook_v1.3.pdf`)
+- **Status:** `actief in workflow` (opgenomen in het dossier, sectie 04)
 
 ---
 
-## 5. Koppeling met Folder 01 PDF's & Verplichte Zelfcontrole
+## 5. Koppeling met de Folder 01 dossier-PDF & Verplichte Zelfcontrole
 
-- **PDF-generator in repo:** [scripts/generate-workflow-pdfs.mjs](../../scripts/generate-workflow-pdfs.mjs) (`npm run generate:workflow-pdfs`)
+Folder 01 bevat nog maar **één** PDF: `Sillow_Mill_2D_Production_Workflow.pdf` (dossier v3.0, 6 pagina's). De PDF bevat bewust **geen** YouTube-tijdcodes, creator-namen of interne logs; die blijven alleen in dit playbook en in `lessons.json`.
+
+- **PDF-generator in repo:** [scripts/generate-workflow-pdfs.mjs](../../scripts/generate-workflow-pdfs.mjs) (`npm run generate:workflow-pdfs`, gebruikt Google Chrome, logo `src/assets/images/Sillowmilllogo.png`)
 - **Verplichte zelfcontrole vóór oplevering:** [scripts/employee-engine-check.mjs](../../scripts/employee-engine-check.mjs) (`npm run verify:engine`) + [.agents/skills/odi-self-check-loop/SKILL.md](../../.agents/skills/odi-self-check-loop/SKILL.md)
 - **Zelfcontrole-logboek:** [SELF_CHECK_LOG.md](./SELF_CHECK_LOG.md)

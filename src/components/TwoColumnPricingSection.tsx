@@ -91,13 +91,13 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
     openProductCheckout({
       id: 'membership',
       title: 'Sillow Mill — The Membership Pass',
-      subtitle: 'All-Access Vault · Pioneer Lounge, Odi Feedback & Q&A, 2D Workflow PDFs & 5-Folder Vault',
+      subtitle: 'All-Access Vault · Pioneer Lounge, Odi Feedback & Q&A, 2D Production Workflow Dossier & 5-Folder Vault',
       badge: 'ALL-ACCESS VAULT · €60/YR',
       priceValue: '60.00',
       isPhysical: true,
       image: akinoyaPassCard,
       allocationNotice:
-        'Pioneer Lounge Live Chat & Uploads, Personal Feedback & Production/Visualizer Q&A from Odi, Continuously Updated 2D Production Workflow PDFs, Logic Pro Template, Monthly A Cappella Stems, Unreleased Music, Digital Comic & Future Character Creation',
+        'Pioneer Lounge Live Chat & Uploads, Personal Feedback & Production/Visualizer Q&A from Odi, Continuously Updated 2D Production Workflow Dossier, Logic Pro Template, Monthly A Cappella Stems, Unreleased Music, Digital Comic & Future Character Creation',
       deliveryNotice: 'Instant Digital Access • Incl. VAT',
     });
   };
@@ -149,7 +149,7 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                 Comic Book &amp; Membership Pass
               </h2>
               <p className="text-xs sm:text-sm font-sans text-white/75 leading-relaxed">
-                Get the physical <strong className="text-white"><em>Bingäa</em> Comic Book (€19,99)</strong> with the <strong className="text-sky-200">Craze Your World Planet</strong> experience below, or join <strong className="text-amber-200">The Membership Pass</strong> for the <strong className="text-white">Pioneer Lounge</strong> (live chat, personal feedback &amp; 2D visualizer production Q&amp;A from Odi), continuously updated <strong className="text-cyan-200">2D Workflow PDFs</strong>, and the 5-folder Drive Asset Vault. Claim your free <strong className="text-emerald-300">Wallpaper Pack</strong> or explore the <strong className="text-cyan-300">Community Hub</strong>.
+                Get the physical <strong className="text-white"><em>Bingäa</em> Comic Book (€19,99)</strong> with the <strong className="text-sky-200">Craze Your World Planet</strong> experience below, or join <strong className="text-amber-200">The Membership Pass</strong> for the <strong className="text-white">Pioneer Lounge</strong> (live chat, personal feedback &amp; 2D visualizer production Q&amp;A from Odi), continuously updated <strong className="text-cyan-200">2D Production Workflow Dossier</strong>, and the 5-folder Drive Asset Vault. Claim your free <strong className="text-emerald-300">Wallpaper Pack</strong> or explore the <strong className="text-cyan-300">Community Hub</strong>.
               </p>
             </div>
 
@@ -497,7 +497,7 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                   The Membership Pass
                 </h3>
                 <p className="text-xs sm:text-sm font-sans text-amber-100/85 mt-1 leading-relaxed">
-                  Your all-access Sillow Mill creator platform: join the <strong className="text-white">Pioneer Lounge</strong> for personal feedback &amp; production Q&amp;A from Odi (including how to build your own 2D visualizer), download continuously updated <strong className="text-cyan-200">2D Workflow PDFs</strong>, and unlock all 5 Drive Asset Vault folders.
+                  Your all-access Sillow Mill creator platform: join the <strong className="text-white">Pioneer Lounge</strong> for personal feedback &amp; production Q&amp;A from Odi (including how to build your own 2D visualizer), download continuously updated <strong className="text-cyan-200">2D Production Workflow Dossier</strong>, and unlock all 5 Drive Asset Vault folders.
                 </p>
               </div>
 
@@ -569,8 +569,8 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                     ✓
                   </span>
                   <span>
-                    <strong className="text-white">Continuously Updated 2D Production Workflow PDFs</strong>{' '}
-                    <em className="text-white/70">(Odi&apos;s 2D visual style master guide, Higgsfield-to-2D visualizer playbook &amp; export checklists)</em>
+                    <strong className="text-white">Continuously Updated 2D Production Workflow Dossier</strong>{' '}
+                    <em className="text-white/70">(one living PDF: Odi&apos;s 2D pillars, 5-stage pipeline, Higgsfield translation &amp; export checklist)</em>
                   </span>
                 </li>
 
@@ -700,7 +700,7 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
               <div className="p-3 rounded-xl bg-gradient-to-r from-amber-950/60 via-yellow-950/35 to-amber-950/60 border border-amber-400/40 text-amber-200 flex items-start gap-2.5">
                 <ShieldCheck className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
                 <p className="text-[11px] sm:text-xs font-sans leading-relaxed">
-                  Unlocks the <strong className="text-white">Pioneer Lounge</strong> (live chat, member uploads &amp; personal feedback/Q&amp;A from Odi) and all <strong className="text-white">5 exclusive member folders</strong>—including continuously updated <strong className="text-cyan-200">2D Workflow PDFs</strong>—immediately upon joining.
+                  Unlocks the <strong className="text-white">Pioneer Lounge</strong> (live chat, member uploads &amp; personal feedback/Q&amp;A from Odi) and all <strong className="text-white">5 exclusive member folders</strong>—including continuously updated <strong className="text-cyan-200">2D Production Workflow Dossier</strong>—immediately upon joining.
                 </p>
               </div>
             </div>

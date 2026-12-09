@@ -9020,7 +9020,7 @@ function createSeedLoungeStore() {
         roleBadge: "FOUNDER \xB7 ODI",
         planetTag: "\xC4mlemi",
         isFounder: true,
-        body: "Studio note heading toward January 9, 2027: I just updated the 2D Production Workflow PDFs in Folder 01 with my latest Higgsfield-to-2D-style loop notes. If you have questions about building your own visualizer, drop them in #visualizers-2d or on the Q&A wall!",
+        body: "Studio note heading toward January 9, 2027: I just updated my 2D Production Workflow dossier in Folder 01 with my latest Higgsfield-to-2D-style loop notes. If you have questions about building your own visualizer, drop them in #visualizers-2d or on the Q&A wall!",
         createdAt: t2
       },
       {
@@ -9031,7 +9031,7 @@ function createSeedLoungeStore() {
         roleBadge: "FOUNDER \xB7 ODI",
         planetTag: "\xC4mlemi",
         isFounder: true,
-        body: "Building your own 2D music visualizer? Ask anything here \u2014 style-locking characters, translating Higgsfield motion into a hand-crafted 2D look, looping cleanly to BPM, or 16:9 / 9:16 exports. Useful answers go right into our next Workflow PDF update.",
+        body: "Building your own 2D music visualizer? Ask anything here \u2014 style-locking characters, translating Higgsfield motion into a hand-crafted 2D look, looping cleanly to BPM, or 16:9 / 9:16 exports. Useful answers go right into the next update of my workflow dossier.",
         createdAt: t3
       },
       {
@@ -9059,7 +9059,7 @@ function createSeedLoungeStore() {
         category: "Visualizer 2D",
         mediaUrl: null,
         attachment: null,
-        pitch: "A lot of Pioneers ask how to keep 2D line weight, twilight palettes, and character silhouettes locked when animating shots with Higgsfield and 2D motion tools. I break down my full keyframe-anchor method inside Folder 01 (Workflow Master PDF, latest version), and you can ask follow-up questions right here.",
+        pitch: "A lot of Pioneers ask how to keep 2D line weight, twilight palettes, and character silhouettes locked when animating shots with Higgsfield and 2D motion tools. I break down my full keyframe-anchor method inside the 2D Production Workflow dossier in Folder 01, and you can ask follow-up questions right here.",
         feedbackQuestion: "What part of building your own 2D music visualizer would you like me to break down next \u2014 style locking, seamless looping, or beat-synced export?",
         likedBy: ["user-odi-founder"],
         replies: [

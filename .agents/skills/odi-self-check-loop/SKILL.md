@@ -29,7 +29,7 @@ Never deliver a Folder 01 workflow change, refreshed Workflow PDF, or Pioneer Lo
 - Verify **0 occurrences** of `"AI-agent"`, `"AI agents"`, `"bot"`, `"chatbot"`, `"autonomous agent"`, `"prompted by an AI"`, or mechanical/corporate phrasing in UI components, seed JSON, Lounge answers, and PDF streams.
 
 ### Gate 3 — 2D Workflow Technical Consistency
-- Cross-check all recommendations against Odi's active 2D pipeline in `knowledge/2d-workflow/PLAYBOOK.md` and the current Folder 01 PDFs:
+- Cross-check all recommendations against Odi's active 2D pipeline in `knowledge/2d-workflow/PLAYBOOK.md` and the current the Folder 01 dossier PDF:
   - 2D silhouette & lineweight preservation (no glossy 3D/photoreal drift)
   - Consistent resolution/aspect ratio specs (`16:9` 4K `3840x2160` YouTube; `9:16` `1080x1920` Spotify Canvas & Reels; direct Lounge uploads `<= 4 MB`)
   - BPM-aligned seamless loop math & 2–3% anti-banding film grain on nocturnal gradients
