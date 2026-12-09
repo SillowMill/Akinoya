@@ -291,7 +291,7 @@ export async function sendWorldRegistrationConfirmationEmail(params: {
             What Happens Next
           </div>
           <p style="margin:0;font-size:14px;line-height:1.7;color:#CBD5E1;">
-            Your world will go live after <strong style="color:#FFFFFF;">January 9, 2027</strong>. You do not need to take any action &mdash; we will notify you automatically by email as soon as your 5 high-resolution 4K planetary visuals and cinematic <strong style="color:#FFFFFF;">16:9 drone film</strong> are ready in <strong style="color:#F5C451;">My Assets</strong>.
+            Your world will go live after <strong style="color:#FFFFFF;">January 9, 2027</strong>. You do not need to take any action &mdash; we will notify you automatically by email as soon as your 5 high-resolution 4K planetary visuals and cinematic <strong style="color:#FFFFFF;">9:16 drone film</strong> are ready in <strong style="color:#F5C451;">My Assets</strong>.
           </p>
         </td>
       </tr>
@@ -526,7 +526,7 @@ export async function sendWorldReadyEmail(params: {
           </div>
           <p style="margin:0;font-size:13.5px;line-height:1.75;color:#CBD5E1;">
             &bull;&nbsp; <strong style="color:#FFFFFF;">5 Cohesive 4K Planetary Renders</strong> (Main View, Elemental Core, Atmosphere, Sanctuary &amp; Lore Monument)<br/>
-            &bull;&nbsp; <strong style="color:#FFFFFF;">16:9 Cinematic Drone Flight Film</strong> (1080p Widescreen)<br/>
+            &bull;&nbsp; <strong style="color:#FFFFFF;">9:16 Cinematic Drone Flight Film</strong><br/>
             &bull;&nbsp; <strong style="color:#FFFFFF;">Official 9:16 Story Verification Badge</strong> ready to save &amp; share
           </p>
         </td>
@@ -551,7 +551,7 @@ export async function sendWorldReadyEmail(params: {
   `;
 
   const html = renderSillowMillEmailShell({
-    preheader: `${params.planetName} has come to life — open your 4K planetary renders and 16:9 drone film in My Assets.`,
+    preheader: `${params.planetName} has come to life — open your 4K planetary renders and 9:16 drone film in My Assets.`,
     eyebrow: 'WORLD TRANSMISSION · LIVE IN MY ASSETS',
     title: `Hey ${name}, ${planet} Has Come to Life`,
     bodyHtml,
