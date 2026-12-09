@@ -297,28 +297,41 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
 
   const normalizeHubSection = (raw: string | null | undefined): CreativeHubSection | null => {
     if (!raw) return null;
-    const c = raw.toLowerCase().replace('#', '').trim();
+    const c = raw.toLowerCase().replace(/^#/, '').replace(/^\/+/, '').trim();
     // Legacy #workflows / #labs / #stage-* bookmarks redirect cleanly to Drive Asset Vault (Folder 1)
-    if (c === 'drive-vault' || c === 'downloads' || c === 'vault' || c === 'workflows' || c === 'labs' || c.startsWith('stage-')) {
+    if (c === 'drive-vault' || c === 'asset-vault' || c === 'downloads' || c === 'vault' || c === 'workflows' || c === 'labs' || c.startsWith('stage-')) {
       return 'downloads';
     }
-    if (c === 'discussion' || c === 'chat' || c === 'comm-net') return 'discussion';
-    if (c === 'creators' || c === 'leaderboard' || c === 'planets') return 'creators';
-    if (c === 'governance' || c === 'lore') return 'governance';
+    if (c === 'discussion' || c === 'pioneer-lounge' || c === 'lounge' || c === 'pioneer' || c === 'chat' || c === 'comm-net') {
+      return 'discussion';
+    }
+    if (c === 'creators' || c === 'leaderboard' || c === 'planets' || c === 'nomadic-planets') return 'creators';
+    if (c === 'governance' || c === 'lore' || c === 'lore-governance') return 'governance';
     if (c === 'welcome' || c === 'vision') return 'welcome';
     return null;
   };
 
-  // Active Hub Section with sessionStorage & URL hash persistence
+  const getPathSectionSegment = (): string | null => {
+    if (typeof window === 'undefined') return null;
+    const parts = window.location.pathname.toLowerCase().split('/').filter(Boolean);
+    if (parts[0] === 'community' && parts[1]) {
+      return parts[1];
+    }
+    return null;
+  };
+
+  // Active Hub Section with path, URL query, hash & sessionStorage resolution
   const [activeSection, setActiveSection] = useState<CreativeHubSection>(() => {
     if (typeof window !== 'undefined') {
       const urlParams = new URLSearchParams(window.location.search);
       const tabParam = urlParams.get('tab') || urlParams.get('section');
       const hash = window.location.hash;
+      const pathSegment = getPathSectionSegment();
       const savedSection = sessionStorage.getItem('akinoya_hub_active_section');
 
       const resolved =
         normalizeHubSection(tabParam) ||
+        normalizeHubSection(pathSegment) ||
         normalizeHubSection(hash) ||
         normalizeHubSection(savedSection);
       if (resolved) return resolved;
@@ -415,7 +428,15 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
       sessionStorage.setItem('akinoya_hub_scroll_y', '0');
       try {
         const url = new URL(window.location.href);
-        url.hash = normalized;
+        if (normalized === 'discussion') {
+          url.pathname = '/community/pioneer-lounge';
+          url.hash = '';
+        } else {
+          if (url.pathname.toLowerCase().startsWith('/community/')) {
+            url.pathname = '/community';
+          }
+          url.hash = normalized;
+        }
         window.history.replaceState(null, '', url.toString());
       } catch {}
       resetHubScrollInstant();
@@ -440,6 +461,9 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
       sessionStorage.setItem('akinoya_hub_scroll_y', '0');
       try {
         const url = new URL(window.location.href);
+        if (url.pathname.toLowerCase().startsWith('/community/')) {
+          url.pathname = '/community';
+        }
         url.hash = 'downloads';
         window.history.replaceState(null, '', url.toString());
       } catch {}
@@ -453,16 +477,26 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
     }
   };
 
-  // Synchronize state persistence to sessionStorage and URL hash
+  // Synchronize state persistence to sessionStorage and URL path/hash
   useEffect(() => {
     if (typeof window === 'undefined') return;
     sessionStorage.setItem('akinoya_hub_active_section', activeSection);
     try {
-      const currentHash = window.location.hash.toLowerCase().replace('#', '');
-      if (currentHash !== activeSection) {
-        const url = new URL(window.location.href);
-        url.hash = activeSection;
-        window.history.replaceState(null, '', url.toString());
+      const url = new URL(window.location.href);
+      if (activeSection === 'discussion') {
+        if (url.pathname.toLowerCase() !== '/community/pioneer-lounge' || url.hash) {
+          url.pathname = '/community/pioneer-lounge';
+          url.hash = '';
+          window.history.replaceState(null, '', url.toString());
+        }
+      } else {
+        const currentHash = url.hash.toLowerCase().replace('#', '');
+        const isSubPath = url.pathname.toLowerCase().startsWith('/community/');
+        if (currentHash !== activeSection || isSubPath) {
+          if (isSubPath) url.pathname = '/community';
+          url.hash = activeSection;
+          window.history.replaceState(null, '', url.toString());
+        }
       }
     } catch {}
   }, [activeSection]);
@@ -472,7 +506,7 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
     sessionStorage.setItem('akinoya_hub_vault_folder', targetVaultFolderId);
   }, [targetVaultFolderId]);
 
-  // URL query parameter & hash detection on external navigation and popstate
+  // URL path, query parameter & hash detection on external navigation and popstate
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
@@ -481,6 +515,7 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
       const tabParam = urlParams.get('tab') || urlParams.get('section');
       const folderParam = urlParams.get('folder');
       const hash = window.location.hash.toLowerCase().replace('#', '');
+      const pathSegment = getPathSectionSegment();
 
       if (folderParam) {
         setTargetVaultFolderId(folderParam);
@@ -488,7 +523,10 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
         setTargetVaultFolderId(VAULT_FOLDER_IDS.PRODUCTION_WORKFLOW);
       }
 
-      const resolved = normalizeHubSection(tabParam) || normalizeHubSection(hash);
+      const resolved =
+        normalizeHubSection(tabParam) ||
+        normalizeHubSection(pathSegment) ||
+        normalizeHubSection(hash);
       if (resolved) {
         setActiveSection(resolved);
       }
@@ -973,20 +1011,30 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
         {/* Right Status Actions: Auth Status Profile Button + Locked Membership Badge */}
         <div className="flex items-center justify-end gap-2 sm:gap-2.5 shrink-0">
           <AuthHeaderButton />
-          <button
-            type="button"
-            onClick={isPostLaunch() ? openMembershipGateModal : undefined}
-            disabled={!isPostLaunch()}
-            className={`hidden xl:inline-flex px-4 py-2 rounded-xl bg-amber-950/60 border border-amber-500/40 text-amber-300 text-xs sm:text-sm font-mono font-semibold items-center gap-2 max-w-full truncate sm:whitespace-normal break-words leading-snug min-h-[44px] shadow-sm ${
-              isPostLaunch() ? 'cursor-pointer hover:bg-amber-900/70 hover:border-amber-400' : 'cursor-not-allowed select-none'
-            }`}
-            title={isPostLaunch() ? 'Upgrade to Annual Membership (€60/year)' : 'Public membership launches on January 9, 2027'}
-          >
-            <Lock className="w-3.5 h-3.5 text-yellow-400 shrink-0" />
-            <span className="max-w-full truncate sm:whitespace-normal break-words">
-              {isPostLaunch() ? 'UPGRADE TO ANNUAL MEMBERSHIP · €60/YEAR' : 'LAUNCHES JANUARY 9, 2027 · €60/YEAR'}
+          {activeSection === 'discussion' ? (
+            <span
+              className="hidden xl:inline-flex px-4 py-2 rounded-xl bg-amber-950/50 border border-amber-400/35 text-amber-200 text-xs font-mono font-semibold items-center gap-2 min-h-[44px] shadow-sm select-none"
+              title={userHasAnnual ? 'Pioneer Member Active Access' : 'Pioneer Lounge drops launch January 9, 2027'}
+            >
+              <Crown className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+              <span>{userHasAnnual ? 'PIONEER MEMBER · ACTIVE' : 'PIONEER LOUNGE · JAN 9, 2027'}</span>
             </span>
-          </button>
+          ) : (
+            <button
+              type="button"
+              onClick={isPostLaunch() ? openMembershipGateModal : undefined}
+              disabled={!isPostLaunch()}
+              className={`hidden xl:inline-flex px-4 py-2 rounded-xl bg-amber-950/60 border border-amber-500/40 text-amber-300 text-xs sm:text-sm font-mono font-semibold items-center gap-2 max-w-full truncate sm:whitespace-normal break-words leading-snug min-h-[44px] shadow-sm ${
+                isPostLaunch() ? 'cursor-pointer hover:bg-amber-900/70 hover:border-amber-400' : 'cursor-not-allowed select-none'
+              }`}
+              title={isPostLaunch() ? 'Upgrade to Annual Membership (€60/year)' : 'Public membership launches on January 9, 2027'}
+            >
+              <Lock className="w-3.5 h-3.5 text-yellow-400 shrink-0" />
+              <span className="max-w-full truncate sm:whitespace-normal break-words">
+                {isPostLaunch() ? 'UPGRADE TO ANNUAL MEMBERSHIP · €60/YEAR' : 'LAUNCHES JANUARY 9, 2027 · €60/YEAR'}
+              </span>
+            </button>
+          )}
         </div>
       </header>
 
@@ -1065,9 +1113,9 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
             id: 'discussion',
             label: 'Pioneer Lounge',
             shortLabel: 'Pioneer Lounge',
-            desc: 'Curated Drops & Vault',
+            desc: 'VIP Drops & Studio Hub',
             icon: MessagesSquare,
-            count: '3 Channels',
+            count: 'VIP Hub',
           },
           {
             id: 'creators',
@@ -1316,6 +1364,8 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
                   setIsUpgradeModalOpen(true);
                 }}
                 onNavigateToVault={handleNavigateToVault}
+                onNavigateToGovernance={() => handleSwitchSection('governance')}
+                onNavigateToPlanets={() => handleSwitchSection('creators')}
               />
             </React.Suspense>
           </motion.div>
