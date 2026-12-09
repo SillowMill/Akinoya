@@ -1079,6 +1079,75 @@ export async function updateWorldGenerationResultInMasterSheet(
   return { success: write.ok, rowNumber, status, error: write.error };
 }
 
+/**
+ * Lists rows in `01_Wereldregistraties` where `Generatie_Status` (Col U) === "Klaar"
+ * AND `Notificatie_Mail` (Col X) === "NEE" (or empty / not starting with "JA").
+ * Ideal for notifying users whose worlds were manually uploaded (e.g. via Higgsfield).
+ */
+export async function listReadyUnnotifiedWorldsFromMasterSheet(limit = 50) {
+  const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:Z1000`, 'FORMATTED_VALUE');
+  if (!read.ok) return { success: false, error: read.error, worlds: [] };
+
+  const cap = Math.max(1, Math.min(Number(limit) || 50, 200));
+  const worlds = [];
+
+  for (let i = 0; i < read.values.length; i++) {
+    const row = read.values[i] || [];
+    const regId = String(row[0] || '').trim();
+    const email = normalizeEmail(row[3]);
+    const planetName = String(row[5] || '').trim();
+    const genStatus = String(row[20] || '').trim();
+    const notifMail = String(row[23] || '').trim();
+
+    if (!email || !planetName) continue;
+    if (genStatus.toLowerCase() !== 'klaar') continue;
+    if (notifMail.toUpperCase().startsWith('JA')) continue;
+
+    const rawFotoUrls = String(row[21] || '').trim();
+    const firstHeroUrl = rawFotoUrls
+      .split(/[\r\n,]+/)
+      .map((s) => s.trim())
+      .find((u) => /^https?:\/\//i.test(u)) || '';
+
+    worlds.push({
+      rowNumber: 2 + i,
+      registrationId: regId,
+      authorName: String(row[2] || email.split('@')[0] || 'Explorer'),
+      email,
+      planetName,
+      biome: String(row[6] || ''),
+      fotoUrls: rawFotoUrls,
+      heroImageUrl: firstHeroUrl,
+      videoUrl: String(row[22] || '').trim(),
+      generationStatus: genStatus,
+      notificationMail: notifMail || 'NEE',
+    });
+
+    if (worlds.length >= cap) break;
+  }
+
+  return { success: true, worlds };
+}
+
+/**
+ * Updates ONLY Column X (`Notificatie_Mail`) of `01_Wereldregistraties` to "JA (timestamp)"
+ * without touching any manually uploaded Foto_URLs, Video_16x9_URL, prompts, or status columns.
+ */
+export async function markWorldNotificationSentInMasterSheet(rowNumber, notificationLabel = '') {
+  if (!rowNumber || rowNumber < 2) {
+    return { success: false, error: 'INVALID_ROW_NUMBER' };
+  }
+  const stamp = formatReadableTimestamp();
+  const label = notificationLabel || `JA (${stamp})`;
+  const write = await sheetsBatchUpdateValues([
+    {
+      range: `${MASTER_TABS.WORLDS}!X${rowNumber}:X${rowNumber}`,
+      values: [[safeCell(label)]],
+    },
+  ]);
+  return { success: write.ok, rowNumber, notificationLabel: label, error: write.error };
+}
+
 // =============================================================================
 // 2. WALLPAPER PACKS TAB (`02_Wallpaper_Packs`, Header Row 1, Data Row 2+)
 // =============================================================================

@@ -140,9 +140,88 @@ async function dispatchViaResendApi(payload: {
 }
 
 /**
- * 1. Immediate Calm Confirmation Email on World Registration (/qr-synthesis-gate)
+ * Shared High-End Sillow Mill / Äkinoya Editorial HTML Email Shell
+ * Deep cosmic obsidian (#07090F) with refined gold/copper accents (#D4AF37 / #F5C451),
+ * table-based layout and explicit bgcolors for crisp readability across Gmail dark & light modes.
+ */
+function renderSillowMillEmailShell(opts: {
+  preheader: string;
+  eyebrow: string;
+  title: string;
+  bodyHtml: string;
+  footerMetaHtml: string;
+}): string {
+  const preheader = escapeHtml(opts.preheader);
+  const eyebrow = escapeHtml(opts.eyebrow);
+  const title = opts.title; // caller escapes interpolated values
+
+  return `<!DOCTYPE html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="supported-color-schemes" content="dark" />
+  <title>Sillow Mill — Äkinoya</title>
+</head>
+<body style="margin:0;padding:0;background-color:#07090F;color:#F8FAFC;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px;color:#07090F;">
+    ${preheader}&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;
+  </div>
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#07090F" style="background-color:#07090F;width:100%;margin:0;padding:0;">
+    <tr>
+      <td align="center" style="padding:36px 16px 44px 16px;">
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" bgcolor="#0C101B" style="width:100%;max-width:600px;background-color:#0C101B;border-radius:18px;border:1px solid #2C2516;overflow:hidden;">
+          <!-- Top Editorial Gold Accent Bar -->
+          <tr>
+            <td height="3" bgcolor="#D4AF37" style="height:3px;line-height:3px;font-size:0;background:linear-gradient(90deg,#0C101B 0%,#D4AF37 25%,#F5C451 50%,#D4AF37 75%,#0C101B 100%);">&nbsp;</td>
+          </tr>
+
+          <!-- SILLOW MILL Brand Header -->
+          <tr>
+            <td align="center" bgcolor="#0C101B" style="padding:32px 36px 24px 36px;border-bottom:1px solid #1E2436;">
+              <div style="font-size:20px;font-weight:800;letter-spacing:0.34em;text-transform:uppercase;color:#F8FAFC;line-height:1.2;margin:0 0 6px 0;">
+                SILLOW MILL
+              </div>
+              <div style="font-size:10px;font-weight:600;letter-spacing:0.28em;text-transform:uppercase;color:#D4AF37;line-height:1.4;margin:0;">
+                &Auml;KINOYA UNIVERSE
+              </div>
+            </td>
+          </tr>
+
+          <!-- Main Content -->
+          <tr>
+            <td bgcolor="#0C101B" style="padding:34px 36px 32px 36px;">
+              <div style="font-size:10.5px;font-weight:700;letter-spacing:0.22em;text-transform:uppercase;color:#F5C451;margin:0 0 12px 0;">
+                ${eyebrow}
+              </div>
+              <h1 style="margin:0 0 20px 0;font-size:27px;line-height:1.25;font-weight:700;letter-spacing:-0.01em;color:#FFFFFF;">
+                ${title}
+              </h1>
+              ${opts.bodyHtml}
+            </td>
+          </tr>
+
+          <!-- Editorial Footer -->
+          <tr>
+            <td bgcolor="#090C14" style="padding:22px 36px 26px 36px;border-top:1px solid #1B2132;">
+              <p style="margin:0;font-size:11.5px;line-height:1.65;color:#7C8AA5;">
+                ${opts.footerMetaHtml}
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
+/**
+ * 1. Immediate High-End Confirmation Email on World Registration (/qr-synthesis-gate)
  * Confirms the chosen Planet Name, Primary Planetary Biome (incl. emoji or ✨ Choose Your Own),
- * Vault storage, and post-January 9, 2027 email notification for visuals + 16:9 drone film.
+ * permanent account Vault binding, post-January 9, 2027 release, and automatic email notification.
  */
 export async function sendWorldRegistrationConfirmationEmail(params: {
   email: string;
@@ -157,57 +236,79 @@ export async function sendWorldRegistrationConfirmationEmail(params: {
   const ref = params.registrationId ? escapeHtml(params.registrationId) : '';
   const vaultUrl = 'https://www.sillowmill.com/#assets';
 
-  const html = `
-    <div style="background-color:#050812;color:#f1f5f9;padding:34px 30px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;border-radius:16px;border:1px solid rgba(56,189,248,0.28);max-width:620px;margin:0 auto;">
-      <div style="font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:#38bdf8;font-weight:700;margin-bottom:10px;">
-        SILLOW MILL · ÄKINOYA VAULT CONFIRMATION
-      </div>
-      <h1 style="margin:0 0 14px 0;font-size:24px;line-height:1.25;color:#ffffff;">
-        ${planet} Is Safely Stored in Your Vault
-      </h1>
-      <p style="margin:0 0 20px 0;font-size:14px;line-height:1.7;color:#cbd5e1;">
-        Hi <strong style="color:#ffffff;">${name}</strong>,<br/>
-        Thank you for shaping your world with Mill. Your planetary dossier has been permanently bound to your Sillow Mill account.
-      </p>
+  const bodyHtml = `
+    <p style="margin:0 0 24px 0;font-size:15px;line-height:1.75;color:#CBD5E1;">
+      Hi <strong style="color:#FFFFFF;">${name}</strong>,<br/>
+      Your world <strong style="color:#F5C451;">${planet}</strong> has been synthesized and permanently bound to your Sillow Mill account. Everything you created with Mill is safely archived inside your personal Vault.
+    </p>
 
-      <div style="background-color:#0a1224;border:1px solid rgba(255,255,255,0.12);border-radius:12px;padding:18px;margin-bottom:20px;">
-        <div style="font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:#fcd34d;font-weight:700;margin-bottom:10px;">
-          Registered World Specs
-        </div>
-        <table style="width:100%;border-collapse:collapse;font-size:13.5px;">
-          <tr>
-            <td style="padding:6px 0;color:#94a3b8;width:170px;">Planet Name</td>
-            <td style="padding:6px 0;color:#ffffff;font-weight:700;">${planet}</td>
-          </tr>
-          <tr>
-            <td style="padding:6px 0;color:#94a3b8;">Primary Planetary Biome</td>
-            <td style="padding:6px 0;color:#38bdf8;font-weight:600;">${biome}</td>
-          </tr>
-          <tr>
-            <td style="padding:6px 0;color:#94a3b8;">Vault Status</td>
-            <td style="padding:6px 0;color:#34d399;font-weight:600;">Pending Creation — Post-Jan 9 Release</td>
-          </tr>
-        </table>
-      </div>
+    <!-- Registered World Specification Card -->
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#111726" style="width:100%;background-color:#111726;border:1px solid #2A2418;border-radius:14px;margin:0 0 24px 0;">
+      <tr>
+        <td style="padding:20px 22px;">
+          <div style="font-size:10px;font-weight:700;letter-spacing:0.2em;text-transform:uppercase;color:#D4AF37;margin:0 0 14px 0;">
+            REGISTERED WORLD ARCHIVE
+          </div>
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:collapse;font-size:13.5px;">
+            <tr>
+              <td style="padding:8px 0;color:#94A3B8;width:165px;border-bottom:1px solid #1E2538;">Planet Name</td>
+              <td style="padding:8px 0;color:#FFFFFF;font-weight:700;border-bottom:1px solid #1E2538;">${planet}</td>
+            </tr>
+            <tr>
+              <td style="padding:8px 0;color:#94A3B8;border-bottom:1px solid #1E2538;">Primary Biome</td>
+              <td style="padding:8px 0;color:#F5C451;font-weight:600;border-bottom:1px solid #1E2538;">${biome}</td>
+            </tr>
+            <tr>
+              <td style="padding:8px 0;color:#94A3B8;border-bottom:1px solid #1E2538;">Vault Status</td>
+              <td style="padding:8px 0;color:#E2E8F0;font-weight:600;border-bottom:1px solid #1E2538;">Pending Creation &mdash; Post-Jan 9 Release</td>
+            </tr>
+            <tr>
+              <td style="padding:8px 0;color:#94A3B8;">Official Release</td>
+              <td style="padding:8px 0;color:#D4AF37;font-weight:600;">After January 9, 2027</td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
 
-      <div style="background-color:#07131e;border:1px solid rgba(56,189,248,0.28);border-radius:12px;padding:18px;margin-bottom:22px;">
-        <div style="font-size:12px;font-weight:700;color:#7dd3fc;margin-bottom:6px;">
-          What Happens Next
-        </div>
-        <p style="margin:0 0 14px 0;font-size:13.5px;line-height:1.65;color:#cbd5e1;">
-          Your world is safely stored in your Vault. After the official release on <strong style="color:#fcd34d;">January 9, 2027</strong>, we will synthesize your 5 cohesive 4K planetary visuals and your cinematic <strong style="color:#ffffff;">16:9 FPV drone video</strong>, and notify you immediately by email as soon as everything is ready inside <strong>My Assets</strong>.
-        </p>
-        <a href="${vaultUrl}" style="display:inline-block;padding:12px 22px;background:linear-gradient(90deg,#22d3ee,#38bdf8);color:#04070f;font-weight:800;font-size:12.5px;text-decoration:none;border-radius:10px;letter-spacing:0.05em;text-transform:uppercase;">
-          Open My World &amp; Vault →
-        </a>
-      </div>
+    <!-- Release & Notification Box -->
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#0E1320" style="width:100%;background-color:#0E1320;border-left:3px solid #D4AF37;border-radius:0 10px 10px 0;margin:0 0 28px 0;">
+      <tr>
+        <td style="padding:16px 20px;">
+          <div style="font-size:12px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#F5C451;margin:0 0 6px 0;">
+            What Happens Next
+          </div>
+          <p style="margin:0;font-size:14px;line-height:1.7;color:#CBD5E1;">
+            Your world will go live after <strong style="color:#FFFFFF;">January 9, 2027</strong>. You do not need to take any action &mdash; we will notify you automatically by email as soon as your 5 high-resolution 4K planetary visuals and cinematic <strong style="color:#FFFFFF;">16:9 drone film</strong> are ready in <strong style="color:#F5C451;">My Assets</strong>.
+          </p>
+        </td>
+      </tr>
+    </table>
 
-      <p style="margin:0;font-size:11px;color:#64748b;line-height:1.5;">
-        Sillow Mill — Äkinoya Universe${ref ? ` · Registration ID: ${ref}` : ''}<br/>
-        Questions? Reply to <a href="mailto:odi@sillowmill.com" style="color:#38bdf8;text-decoration:none;">odi@sillowmill.com</a>.
-      </p>
-    </div>
+    <!-- Gold Editorial CTA -->
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0;">
+      <tr>
+        <td align="center" bgcolor="#D4AF37" style="border-radius:10px;background:linear-gradient(135deg,#F5C451 0%,#D4AF37 100%);">
+          <a href="${vaultUrl}" target="_blank" style="display:inline-block;padding:14px 28px;font-size:12.5px;font-weight:800;letter-spacing:0.12em;text-transform:uppercase;color:#07090F;text-decoration:none;border-radius:10px;">
+            Open My World &amp; Vault &rarr;
+          </a>
+        </td>
+      </tr>
+    </table>
   `;
+
+  const footerMetaHtml = `
+    Sillow Mill &mdash; &Auml;kinoya Universe${ref ? ` &middot; Registration ID: <span style="color:#CBD5E1;">${ref}</span>` : ''}<br/>
+    Vault link: <a href="${vaultUrl}" style="color:#D4AF37;text-decoration:none;">www.sillowmill.com/#assets</a> &middot; Questions? Reply to <a href="mailto:odi@sillowmill.com" style="color:#D4AF37;text-decoration:none;">odi@sillowmill.com</a>
+  `;
+
+  const html = renderSillowMillEmailShell({
+    preheader: `${params.planetName} is bound to your Sillow Mill Vault. We will email you after January 9, 2027 as soon as it is ready.`,
+    eyebrow: 'VAULT CONFIRMATION · ACCOUNT BOUND',
+    title: `${planet} Is Safely Stored in Your Vault`,
+    bodyHtml,
+    footerMetaHtml,
+  });
 
   return dispatchViaResendApi({
     to: params.email,
@@ -288,7 +389,7 @@ export async function sendWallpaperPackEmail(params: {
 }
 
 /**
- * 3. Post-Generation "Hey, Your World Is Ready" Notification Email (`sendWorldReadyEmail`)
+ * 3. Post-Creation "Your World Has Come to Life" Notification Email (`sendWorldReadyEmail`)
  * Sent automatically (idempotently, only if Notificatie_Mail is not already "JA...")
  * from auth@sillowmill.com once a planet's 5 visuals + 16:9 drone video are ready in My Assets.
  */
@@ -304,34 +405,76 @@ export async function sendWorldReadyEmail(params: {
   const planet = escapeHtml(params.planetName || 'Your Äkinoya World');
   const biome = escapeHtml(params.biome || '');
   const vaultUrl = 'https://www.sillowmill.com/#assets';
+  const safeHeroUrl = params.heroImageUrl ? escapeHtml(String(params.heroImageUrl).trim()) : '';
 
-  const html = `
-    <div style="background-color:#050812;color:#f1f5f9;padding:34px 30px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;border-radius:16px;border:1px solid rgba(251,191,36,0.35);max-width:620px;margin:0 auto;">
-      <div style="font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:#fcd34d;font-weight:700;margin-bottom:10px;">
-        SILLOW MILL · ÄKINOYA GALAXY
-      </div>
-      <h1 style="margin:0 0 14px 0;font-size:25px;line-height:1.25;color:#ffffff;">
-        Hey ${name}, your world ${planet} is ready!
-      </h1>
-      <p style="margin:0 0 18px 0;font-size:14.5px;line-height:1.7;color:#cbd5e1;">
-        The wait is over — your custom world <strong style="color:#38bdf8;">${planet}</strong>${biome ? ` (${biome})` : ''} is now live in your Sillow Mill Vault. All 5 cohesive 4K planetary visuals and your cinematic <strong style="color:#ffffff;">16:9 FPV drone video</strong> are unlocked and waiting for you in <strong>My Assets</strong>.
-      </p>
-      ${
-        params.heroImageUrl
-          ? `<div style="margin-bottom:20px;border-radius:12px;overflow:hidden;border:1px solid rgba(255,255,255,0.14);"><img src="${escapeHtml(params.heroImageUrl)}" alt="${planet}" style="width:100%;height:auto;display:block;" /></div>`
-          : ''
-      }
-      <div style="margin-bottom:22px;">
-        <a href="${vaultUrl}" style="display:inline-block;padding:14px 26px;background:linear-gradient(90deg,#fbbf24,#f59e0b);color:#04070f;font-weight:800;font-size:13px;text-decoration:none;border-radius:10px;letter-spacing:0.05em;text-transform:uppercase;">
-          Open My World in My Assets →
-        </a>
-      </div>
-      <p style="margin:0;font-size:11.5px;color:#64748b;line-height:1.6;">
-        Direct link: <a href="${vaultUrl}" style="color:#38bdf8;text-decoration:none;">https://www.sillowmill.com/#assets</a><br/>
-        Sillow Mill — Äkinoya · Questions? Reply to <a href="mailto:odi@sillowmill.com" style="color:#38bdf8;text-decoration:none;">odi@sillowmill.com</a>
-      </p>
-    </div>
+  const previewCardHtml = safeHeroUrl
+    ? `
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#111726" style="width:100%;background-color:#111726;border:1px solid #3A301B;border-radius:14px;overflow:hidden;margin:0 0 26px 0;">
+      <tr>
+        <td style="padding:0;line-height:0;font-size:0;">
+          <a href="${vaultUrl}" target="_blank" style="text-decoration:none;display:block;">
+            <img src="${safeHeroUrl}" alt="${planet} — Main Planet View" width="528" style="width:100%;max-width:528px;height:auto;display:block;border:0;" />
+          </a>
+        </td>
+      </tr>
+      <tr>
+        <td bgcolor="#111726" style="padding:12px 18px;border-top:1px solid #242119;">
+          <span style="font-size:10px;font-weight:700;letter-spacing:0.2em;text-transform:uppercase;color:#D4AF37;">
+            01 · MAIN PLANET VIEW &mdash; ${planet}
+          </span>
+        </td>
+      </tr>
+    </table>`
+    : '';
+
+  const bodyHtml = `
+    <p style="margin:0 0 22px 0;font-size:15px;line-height:1.75;color:#CBD5E1;">
+      Hey <strong style="color:#FFFFFF;">${name}</strong>,<br/>
+      The wait is over &mdash; your world <strong style="color:#F5C451;">${planet}</strong>${biome ? ` <span style="color:#94A3B8;">(${biome})</span>` : ''} has now fully come to life inside the &Auml;kinoya Universe.
+    </p>
+
+    ${previewCardHtml}
+
+    <!-- Unlocked Assets Summary -->
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#111726" style="width:100%;background-color:#111726;border:1px solid #2A2418;border-radius:14px;margin:0 0 28px 0;">
+      <tr>
+        <td style="padding:18px 22px;">
+          <div style="font-size:10px;font-weight:700;letter-spacing:0.2em;text-transform:uppercase;color:#D4AF37;margin:0 0 10px 0;">
+            NOW UNLOCKED IN MY ASSETS
+          </div>
+          <p style="margin:0;font-size:13.5px;line-height:1.75;color:#CBD5E1;">
+            &bull;&nbsp; <strong style="color:#FFFFFF;">5 Cohesive 4K Planetary Renders</strong> (Main View, Elemental Core, Atmosphere, Sanctuary &amp; Lore Monument)<br/>
+            &bull;&nbsp; <strong style="color:#FFFFFF;">16:9 Cinematic Drone Flight Film</strong> (1080p Widescreen)<br/>
+            &bull;&nbsp; <strong style="color:#FFFFFF;">Official 9:16 Story Verification Badge</strong> ready to save &amp; share
+          </p>
+        </td>
+      </tr>
+    </table>
+
+    <!-- Gold Editorial CTA -->
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0;">
+      <tr>
+        <td align="center" bgcolor="#D4AF37" style="border-radius:10px;background:linear-gradient(135deg,#F5C451 0%,#D4AF37 100%);">
+          <a href="${vaultUrl}" target="_blank" style="display:inline-block;padding:15px 30px;font-size:12.5px;font-weight:800;letter-spacing:0.12em;text-transform:uppercase;color:#07090F;text-decoration:none;border-radius:10px;">
+            Open Your World in My Assets &rarr;
+          </a>
+        </td>
+      </tr>
+    </table>
   `;
+
+  const footerMetaHtml = `
+    Direct Vault access: <a href="${vaultUrl}" style="color:#D4AF37;text-decoration:none;">https://www.sillowmill.com/#assets</a><br/>
+    Sillow Mill &mdash; &Auml;kinoya Universe &middot; Questions? Reply to <a href="mailto:odi@sillowmill.com" style="color:#D4AF37;text-decoration:none;">odi@sillowmill.com</a>
+  `;
+
+  const html = renderSillowMillEmailShell({
+    preheader: `${params.planetName} has come to life — open your 4K planetary renders and 16:9 drone film in My Assets.`,
+    eyebrow: 'WORLD TRANSMISSION · LIVE IN MY ASSETS',
+    title: `Hey ${name}, ${planet} Has Come to Life`,
+    bodyHtml,
+    footerMetaHtml,
+  });
 
   return dispatchViaResendApi({
     to: params.email,

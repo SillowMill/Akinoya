@@ -1454,6 +1454,8 @@ __export(googleSheetsSync_exports, {
   findWorldRegistrationByEmailInMasterSheet: () => findWorldRegistrationByEmailInMasterSheet,
   getAccessToken: () => getAccessToken,
   listPendingWallpapersFromMasterSheet: () => listPendingWallpapersFromMasterSheet,
+  listReadyUnnotifiedWorldsFromMasterSheet: () => listReadyUnnotifiedWorldsFromMasterSheet,
+  markWorldNotificationSentInMasterSheet: () => markWorldNotificationSentInMasterSheet,
   markWorldResetByAdminInMasterSheet: () => markWorldResetByAdminInMasterSheet,
   readQueuedWorldsFromMasterSheet: () => readQueuedWorldsFromMasterSheet,
   resetPassInGoogleSheets: () => resetPassInGoogleSheets,
@@ -2155,6 +2157,54 @@ async function updateWorldGenerationResultInMasterSheet(rowNumber, { status = "K
     });
   }
   return { success: write.ok, rowNumber, status, error: write.error };
+}
+async function listReadyUnnotifiedWorldsFromMasterSheet(limit = 50) {
+  const read = await sheetsGetValues(`${MASTER_TABS.WORLDS}!A2:Z1000`, "FORMATTED_VALUE");
+  if (!read.ok) return { success: false, error: read.error, worlds: [] };
+  const cap = Math.max(1, Math.min(Number(limit) || 50, 200));
+  const worlds = [];
+  for (let i = 0; i < read.values.length; i++) {
+    const row = read.values[i] || [];
+    const regId = String(row[0] || "").trim();
+    const email = normalizeEmail(row[3]);
+    const planetName = String(row[5] || "").trim();
+    const genStatus = String(row[20] || "").trim();
+    const notifMail = String(row[23] || "").trim();
+    if (!email || !planetName) continue;
+    if (genStatus.toLowerCase() !== "klaar") continue;
+    if (notifMail.toUpperCase().startsWith("JA")) continue;
+    const rawFotoUrls = String(row[21] || "").trim();
+    const firstHeroUrl = rawFotoUrls.split(/[\r\n,]+/).map((s) => s.trim()).find((u) => /^https?:\/\//i.test(u)) || "";
+    worlds.push({
+      rowNumber: 2 + i,
+      registrationId: regId,
+      authorName: String(row[2] || email.split("@")[0] || "Explorer"),
+      email,
+      planetName,
+      biome: String(row[6] || ""),
+      fotoUrls: rawFotoUrls,
+      heroImageUrl: firstHeroUrl,
+      videoUrl: String(row[22] || "").trim(),
+      generationStatus: genStatus,
+      notificationMail: notifMail || "NEE"
+    });
+    if (worlds.length >= cap) break;
+  }
+  return { success: true, worlds };
+}
+async function markWorldNotificationSentInMasterSheet(rowNumber, notificationLabel = "") {
+  if (!rowNumber || rowNumber < 2) {
+    return { success: false, error: "INVALID_ROW_NUMBER" };
+  }
+  const stamp = formatReadableTimestamp();
+  const label = notificationLabel || `JA (${stamp})`;
+  const write = await sheetsBatchUpdateValues([
+    {
+      range: `${MASTER_TABS.WORLDS}!X${rowNumber}:X${rowNumber}`,
+      values: [[safeCell(label)]]
+    }
+  ]);
+  return { success: write.ok, rowNumber, notificationLabel: label, error: write.error };
 }
 async function upsertWallpaperPackToMasterSheet({
   requestId,
@@ -3045,63 +3095,149 @@ async function dispatchViaResendApi(payload) {
     };
   }
 }
+function renderSillowMillEmailShell(opts) {
+  const preheader = escapeHtml(opts.preheader);
+  const eyebrow = escapeHtml(opts.eyebrow);
+  const title = opts.title;
+  return `<!DOCTYPE html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="supported-color-schemes" content="dark" />
+  <title>Sillow Mill \u2014 \xC4kinoya</title>
+</head>
+<body style="margin:0;padding:0;background-color:#07090F;color:#F8FAFC;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px;color:#07090F;">
+    ${preheader}&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;
+  </div>
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#07090F" style="background-color:#07090F;width:100%;margin:0;padding:0;">
+    <tr>
+      <td align="center" style="padding:36px 16px 44px 16px;">
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" bgcolor="#0C101B" style="width:100%;max-width:600px;background-color:#0C101B;border-radius:18px;border:1px solid #2C2516;overflow:hidden;">
+          <!-- Top Editorial Gold Accent Bar -->
+          <tr>
+            <td height="3" bgcolor="#D4AF37" style="height:3px;line-height:3px;font-size:0;background:linear-gradient(90deg,#0C101B 0%,#D4AF37 25%,#F5C451 50%,#D4AF37 75%,#0C101B 100%);">&nbsp;</td>
+          </tr>
+
+          <!-- SILLOW MILL Brand Header -->
+          <tr>
+            <td align="center" bgcolor="#0C101B" style="padding:32px 36px 24px 36px;border-bottom:1px solid #1E2436;">
+              <div style="font-size:20px;font-weight:800;letter-spacing:0.34em;text-transform:uppercase;color:#F8FAFC;line-height:1.2;margin:0 0 6px 0;">
+                SILLOW MILL
+              </div>
+              <div style="font-size:10px;font-weight:600;letter-spacing:0.28em;text-transform:uppercase;color:#D4AF37;line-height:1.4;margin:0;">
+                &Auml;KINOYA UNIVERSE
+              </div>
+            </td>
+          </tr>
+
+          <!-- Main Content -->
+          <tr>
+            <td bgcolor="#0C101B" style="padding:34px 36px 32px 36px;">
+              <div style="font-size:10.5px;font-weight:700;letter-spacing:0.22em;text-transform:uppercase;color:#F5C451;margin:0 0 12px 0;">
+                ${eyebrow}
+              </div>
+              <h1 style="margin:0 0 20px 0;font-size:27px;line-height:1.25;font-weight:700;letter-spacing:-0.01em;color:#FFFFFF;">
+                ${title}
+              </h1>
+              ${opts.bodyHtml}
+            </td>
+          </tr>
+
+          <!-- Editorial Footer -->
+          <tr>
+            <td bgcolor="#090C14" style="padding:22px 36px 26px 36px;border-top:1px solid #1B2132;">
+              <p style="margin:0;font-size:11.5px;line-height:1.65;color:#7C8AA5;">
+                ${opts.footerMetaHtml}
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
 async function sendWorldRegistrationConfirmationEmail(params) {
   const name = escapeHtml(params.authorName || String(params.email || "").split("@")[0] || "Architect");
   const planet = escapeHtml(params.planetName || "Your \xC4kinoya World");
   const biome = escapeHtml(params.biome || "\u{1F344} Bioluminescent Crystal Forest");
   const ref = params.registrationId ? escapeHtml(params.registrationId) : "";
   const vaultUrl = "https://www.sillowmill.com/#assets";
-  const html = `
-    <div style="background-color:#050812;color:#f1f5f9;padding:34px 30px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;border-radius:16px;border:1px solid rgba(56,189,248,0.28);max-width:620px;margin:0 auto;">
-      <div style="font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:#38bdf8;font-weight:700;margin-bottom:10px;">
-        SILLOW MILL \xB7 \xC4KINOYA VAULT CONFIRMATION
-      </div>
-      <h1 style="margin:0 0 14px 0;font-size:24px;line-height:1.25;color:#ffffff;">
-        ${planet} Is Safely Stored in Your Vault
-      </h1>
-      <p style="margin:0 0 20px 0;font-size:14px;line-height:1.7;color:#cbd5e1;">
-        Hi <strong style="color:#ffffff;">${name}</strong>,<br/>
-        Thank you for shaping your world with Mill. Your planetary dossier has been permanently bound to your Sillow Mill account.
-      </p>
+  const bodyHtml = `
+    <p style="margin:0 0 24px 0;font-size:15px;line-height:1.75;color:#CBD5E1;">
+      Hi <strong style="color:#FFFFFF;">${name}</strong>,<br/>
+      Your world <strong style="color:#F5C451;">${planet}</strong> has been synthesized and permanently bound to your Sillow Mill account. Everything you created with Mill is safely archived inside your personal Vault.
+    </p>
 
-      <div style="background-color:#0a1224;border:1px solid rgba(255,255,255,0.12);border-radius:12px;padding:18px;margin-bottom:20px;">
-        <div style="font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:#fcd34d;font-weight:700;margin-bottom:10px;">
-          Registered World Specs
-        </div>
-        <table style="width:100%;border-collapse:collapse;font-size:13.5px;">
-          <tr>
-            <td style="padding:6px 0;color:#94a3b8;width:170px;">Planet Name</td>
-            <td style="padding:6px 0;color:#ffffff;font-weight:700;">${planet}</td>
-          </tr>
-          <tr>
-            <td style="padding:6px 0;color:#94a3b8;">Primary Planetary Biome</td>
-            <td style="padding:6px 0;color:#38bdf8;font-weight:600;">${biome}</td>
-          </tr>
-          <tr>
-            <td style="padding:6px 0;color:#94a3b8;">Vault Status</td>
-            <td style="padding:6px 0;color:#34d399;font-weight:600;">Pending Creation \u2014 Post-Jan 9 Release</td>
-          </tr>
-        </table>
-      </div>
+    <!-- Registered World Specification Card -->
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#111726" style="width:100%;background-color:#111726;border:1px solid #2A2418;border-radius:14px;margin:0 0 24px 0;">
+      <tr>
+        <td style="padding:20px 22px;">
+          <div style="font-size:10px;font-weight:700;letter-spacing:0.2em;text-transform:uppercase;color:#D4AF37;margin:0 0 14px 0;">
+            REGISTERED WORLD ARCHIVE
+          </div>
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:collapse;font-size:13.5px;">
+            <tr>
+              <td style="padding:8px 0;color:#94A3B8;width:165px;border-bottom:1px solid #1E2538;">Planet Name</td>
+              <td style="padding:8px 0;color:#FFFFFF;font-weight:700;border-bottom:1px solid #1E2538;">${planet}</td>
+            </tr>
+            <tr>
+              <td style="padding:8px 0;color:#94A3B8;border-bottom:1px solid #1E2538;">Primary Biome</td>
+              <td style="padding:8px 0;color:#F5C451;font-weight:600;border-bottom:1px solid #1E2538;">${biome}</td>
+            </tr>
+            <tr>
+              <td style="padding:8px 0;color:#94A3B8;border-bottom:1px solid #1E2538;">Vault Status</td>
+              <td style="padding:8px 0;color:#E2E8F0;font-weight:600;border-bottom:1px solid #1E2538;">Pending Creation &mdash; Post-Jan 9 Release</td>
+            </tr>
+            <tr>
+              <td style="padding:8px 0;color:#94A3B8;">Official Release</td>
+              <td style="padding:8px 0;color:#D4AF37;font-weight:600;">After January 9, 2027</td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
 
-      <div style="background-color:#07131e;border:1px solid rgba(56,189,248,0.28);border-radius:12px;padding:18px;margin-bottom:22px;">
-        <div style="font-size:12px;font-weight:700;color:#7dd3fc;margin-bottom:6px;">
-          What Happens Next
-        </div>
-        <p style="margin:0 0 14px 0;font-size:13.5px;line-height:1.65;color:#cbd5e1;">
-          Your world is safely stored in your Vault. After the official release on <strong style="color:#fcd34d;">January 9, 2027</strong>, we will synthesize your 5 cohesive 4K planetary visuals and your cinematic <strong style="color:#ffffff;">16:9 FPV drone video</strong>, and notify you immediately by email as soon as everything is ready inside <strong>My Assets</strong>.
-        </p>
-        <a href="${vaultUrl}" style="display:inline-block;padding:12px 22px;background:linear-gradient(90deg,#22d3ee,#38bdf8);color:#04070f;font-weight:800;font-size:12.5px;text-decoration:none;border-radius:10px;letter-spacing:0.05em;text-transform:uppercase;">
-          Open My World &amp; Vault \u2192
-        </a>
-      </div>
+    <!-- Release & Notification Box -->
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#0E1320" style="width:100%;background-color:#0E1320;border-left:3px solid #D4AF37;border-radius:0 10px 10px 0;margin:0 0 28px 0;">
+      <tr>
+        <td style="padding:16px 20px;">
+          <div style="font-size:12px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#F5C451;margin:0 0 6px 0;">
+            What Happens Next
+          </div>
+          <p style="margin:0;font-size:14px;line-height:1.7;color:#CBD5E1;">
+            Your world will go live after <strong style="color:#FFFFFF;">January 9, 2027</strong>. You do not need to take any action &mdash; we will notify you automatically by email as soon as your 5 high-resolution 4K planetary visuals and cinematic <strong style="color:#FFFFFF;">16:9 drone film</strong> are ready in <strong style="color:#F5C451;">My Assets</strong>.
+          </p>
+        </td>
+      </tr>
+    </table>
 
-      <p style="margin:0;font-size:11px;color:#64748b;line-height:1.5;">
-        Sillow Mill \u2014 \xC4kinoya Universe${ref ? ` \xB7 Registration ID: ${ref}` : ""}<br/>
-        Questions? Reply to <a href="mailto:odi@sillowmill.com" style="color:#38bdf8;text-decoration:none;">odi@sillowmill.com</a>.
-      </p>
-    </div>
+    <!-- Gold Editorial CTA -->
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0;">
+      <tr>
+        <td align="center" bgcolor="#D4AF37" style="border-radius:10px;background:linear-gradient(135deg,#F5C451 0%,#D4AF37 100%);">
+          <a href="${vaultUrl}" target="_blank" style="display:inline-block;padding:14px 28px;font-size:12.5px;font-weight:800;letter-spacing:0.12em;text-transform:uppercase;color:#07090F;text-decoration:none;border-radius:10px;">
+            Open My World &amp; Vault &rarr;
+          </a>
+        </td>
+      </tr>
+    </table>
   `;
+  const footerMetaHtml = `
+    Sillow Mill &mdash; &Auml;kinoya Universe${ref ? ` &middot; Registration ID: <span style="color:#CBD5E1;">${ref}</span>` : ""}<br/>
+    Vault link: <a href="${vaultUrl}" style="color:#D4AF37;text-decoration:none;">www.sillowmill.com/#assets</a> &middot; Questions? Reply to <a href="mailto:odi@sillowmill.com" style="color:#D4AF37;text-decoration:none;">odi@sillowmill.com</a>
+  `;
+  const html = renderSillowMillEmailShell({
+    preheader: `${params.planetName} is bound to your Sillow Mill Vault. We will email you after January 9, 2027 as soon as it is ready.`,
+    eyebrow: "VAULT CONFIRMATION \xB7 ACCOUNT BOUND",
+    title: `${planet} Is Safely Stored in Your Vault`,
+    bodyHtml,
+    footerMetaHtml
+  });
   return dispatchViaResendApi({
     to: params.email,
     subject: `${params.planetName} Is Stored in Your Sillow Mill Vault`,
@@ -3172,29 +3308,70 @@ async function sendWorldReadyEmail(params) {
   const planet = escapeHtml(params.planetName || "Your \xC4kinoya World");
   const biome = escapeHtml(params.biome || "");
   const vaultUrl = "https://www.sillowmill.com/#assets";
-  const html = `
-    <div style="background-color:#050812;color:#f1f5f9;padding:34px 30px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;border-radius:16px;border:1px solid rgba(251,191,36,0.35);max-width:620px;margin:0 auto;">
-      <div style="font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:#fcd34d;font-weight:700;margin-bottom:10px;">
-        SILLOW MILL \xB7 \xC4KINOYA GALAXY
-      </div>
-      <h1 style="margin:0 0 14px 0;font-size:25px;line-height:1.25;color:#ffffff;">
-        Hey ${name}, your world ${planet} is ready!
-      </h1>
-      <p style="margin:0 0 18px 0;font-size:14.5px;line-height:1.7;color:#cbd5e1;">
-        The wait is over \u2014 your custom world <strong style="color:#38bdf8;">${planet}</strong>${biome ? ` (${biome})` : ""} is now live in your Sillow Mill Vault. All 5 cohesive 4K planetary visuals and your cinematic <strong style="color:#ffffff;">16:9 FPV drone video</strong> are unlocked and waiting for you in <strong>My Assets</strong>.
-      </p>
-      ${params.heroImageUrl ? `<div style="margin-bottom:20px;border-radius:12px;overflow:hidden;border:1px solid rgba(255,255,255,0.14);"><img src="${escapeHtml(params.heroImageUrl)}" alt="${planet}" style="width:100%;height:auto;display:block;" /></div>` : ""}
-      <div style="margin-bottom:22px;">
-        <a href="${vaultUrl}" style="display:inline-block;padding:14px 26px;background:linear-gradient(90deg,#fbbf24,#f59e0b);color:#04070f;font-weight:800;font-size:13px;text-decoration:none;border-radius:10px;letter-spacing:0.05em;text-transform:uppercase;">
-          Open My World in My Assets \u2192
-        </a>
-      </div>
-      <p style="margin:0;font-size:11.5px;color:#64748b;line-height:1.6;">
-        Direct link: <a href="${vaultUrl}" style="color:#38bdf8;text-decoration:none;">https://www.sillowmill.com/#assets</a><br/>
-        Sillow Mill \u2014 \xC4kinoya \xB7 Questions? Reply to <a href="mailto:odi@sillowmill.com" style="color:#38bdf8;text-decoration:none;">odi@sillowmill.com</a>
-      </p>
-    </div>
+  const safeHeroUrl = params.heroImageUrl ? escapeHtml(String(params.heroImageUrl).trim()) : "";
+  const previewCardHtml = safeHeroUrl ? `
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#111726" style="width:100%;background-color:#111726;border:1px solid #3A301B;border-radius:14px;overflow:hidden;margin:0 0 26px 0;">
+      <tr>
+        <td style="padding:0;line-height:0;font-size:0;">
+          <a href="${vaultUrl}" target="_blank" style="text-decoration:none;display:block;">
+            <img src="${safeHeroUrl}" alt="${planet} \u2014 Main Planet View" width="528" style="width:100%;max-width:528px;height:auto;display:block;border:0;" />
+          </a>
+        </td>
+      </tr>
+      <tr>
+        <td bgcolor="#111726" style="padding:12px 18px;border-top:1px solid #242119;">
+          <span style="font-size:10px;font-weight:700;letter-spacing:0.2em;text-transform:uppercase;color:#D4AF37;">
+            01 \xB7 MAIN PLANET VIEW &mdash; ${planet}
+          </span>
+        </td>
+      </tr>
+    </table>` : "";
+  const bodyHtml = `
+    <p style="margin:0 0 22px 0;font-size:15px;line-height:1.75;color:#CBD5E1;">
+      Hey <strong style="color:#FFFFFF;">${name}</strong>,<br/>
+      The wait is over &mdash; your world <strong style="color:#F5C451;">${planet}</strong>${biome ? ` <span style="color:#94A3B8;">(${biome})</span>` : ""} has now fully come to life inside the &Auml;kinoya Universe.
+    </p>
+
+    ${previewCardHtml}
+
+    <!-- Unlocked Assets Summary -->
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#111726" style="width:100%;background-color:#111726;border:1px solid #2A2418;border-radius:14px;margin:0 0 28px 0;">
+      <tr>
+        <td style="padding:18px 22px;">
+          <div style="font-size:10px;font-weight:700;letter-spacing:0.2em;text-transform:uppercase;color:#D4AF37;margin:0 0 10px 0;">
+            NOW UNLOCKED IN MY ASSETS
+          </div>
+          <p style="margin:0;font-size:13.5px;line-height:1.75;color:#CBD5E1;">
+            &bull;&nbsp; <strong style="color:#FFFFFF;">5 Cohesive 4K Planetary Renders</strong> (Main View, Elemental Core, Atmosphere, Sanctuary &amp; Lore Monument)<br/>
+            &bull;&nbsp; <strong style="color:#FFFFFF;">16:9 Cinematic Drone Flight Film</strong> (1080p Widescreen)<br/>
+            &bull;&nbsp; <strong style="color:#FFFFFF;">Official 9:16 Story Verification Badge</strong> ready to save &amp; share
+          </p>
+        </td>
+      </tr>
+    </table>
+
+    <!-- Gold Editorial CTA -->
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0;">
+      <tr>
+        <td align="center" bgcolor="#D4AF37" style="border-radius:10px;background:linear-gradient(135deg,#F5C451 0%,#D4AF37 100%);">
+          <a href="${vaultUrl}" target="_blank" style="display:inline-block;padding:15px 30px;font-size:12.5px;font-weight:800;letter-spacing:0.12em;text-transform:uppercase;color:#07090F;text-decoration:none;border-radius:10px;">
+            Open Your World in My Assets &rarr;
+          </a>
+        </td>
+      </tr>
+    </table>
   `;
+  const footerMetaHtml = `
+    Direct Vault access: <a href="${vaultUrl}" style="color:#D4AF37;text-decoration:none;">https://www.sillowmill.com/#assets</a><br/>
+    Sillow Mill &mdash; &Auml;kinoya Universe &middot; Questions? Reply to <a href="mailto:odi@sillowmill.com" style="color:#D4AF37;text-decoration:none;">odi@sillowmill.com</a>
+  `;
+  const html = renderSillowMillEmailShell({
+    preheader: `${params.planetName} has come to life \u2014 open your 4K planetary renders and 16:9 drone film in My Assets.`,
+    eyebrow: "WORLD TRANSMISSION \xB7 LIVE IN MY ASSETS",
+    title: `Hey ${name}, ${planet} Has Come to Life`,
+    bodyHtml,
+    footerMetaHtml
+  });
   return dispatchViaResendApi({
     to: params.email,
     subject: `Hey ${params.authorName || "Explorer"}, your world "${params.planetName}" is ready!`,
@@ -8392,6 +8569,167 @@ apiRouter.post("/admin/reset-user-world", async (req, res) => {
     });
   } catch (err) {
     res.status(500).json({ success: false, error: err?.message || "Failed to reset user world" });
+  }
+});
+apiRouter.post("/admin/send-test-email", async (req, res) => {
+  try {
+    if (!isProtectedAdminRequest(req)) {
+      res.status(403).json({
+        success: false,
+        error: "UNAUTHORIZED",
+        message: "Valid ADMIN_KEY (or founder x-admin-email) required to send admin test emails."
+      });
+      return;
+    }
+    const to = String(req.body?.to || req.body?.email || "").trim().toLowerCase();
+    if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(to)) {
+      res.status(400).json({
+        success: false,
+        error: "INVALID_EMAIL",
+        message: 'Provide a valid recipient email address in "to" (e.g. odi.selis1@gmail.com).'
+      });
+      return;
+    }
+    const rawType = String(req.body?.type || "both").trim().toLowerCase();
+    if (!["confirmation", "world_ready", "both"].includes(rawType)) {
+      res.status(400).json({
+        success: false,
+        error: "INVALID_TYPE",
+        message: 'Field "type" must be "confirmation", "world_ready", or "both".'
+      });
+      return;
+    }
+    const sampleAuthorName = String(req.body?.authorName || "Odi").trim();
+    const samplePlanetName = String(req.body?.planetName || "\xC4kinoya").trim();
+    const sampleBiome = String(req.body?.biome || "\u{1F344} Bioluminescent Crystal Forest").trim();
+    const sampleHeroImageUrl = req.body?.heroImageUrl !== void 0 ? String(req.body.heroImageUrl).trim() : "https://www.sillowmill.com/assets/amlemi_renders/01-orbital.png";
+    const results = {};
+    if (rawType === "confirmation" || rawType === "both") {
+      results.confirmation = await sendWorldRegistrationConfirmationEmail({
+        email: to,
+        authorName: sampleAuthorName,
+        planetName: samplePlanetName,
+        biome: sampleBiome,
+        registrationId: "PLN-TEST-PREVIEW"
+      });
+    }
+    if (rawType === "world_ready" || rawType === "both") {
+      results.world_ready = await sendWorldReadyEmail({
+        email: to,
+        authorName: sampleAuthorName,
+        planetName: samplePlanetName,
+        biome: sampleBiome,
+        heroImageUrl: sampleHeroImageUrl || void 0
+      });
+    }
+    const allSent = Object.values(results).every((r) => Boolean(r?.sent));
+    res.status(allSent ? 200 : 502).json({
+      success: allSent,
+      mode: "ADMIN_TEST_EMAIL_ONLY",
+      to,
+      type: rawType,
+      falApiCallsExecuted: 0,
+      googleSheetsModified: false,
+      sampleData: {
+        authorName: sampleAuthorName,
+        planetName: samplePlanetName,
+        biome: sampleBiome,
+        heroImageUrl: sampleHeroImageUrl || null
+      },
+      results
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err?.message || "Failed to send test email" });
+  }
+});
+apiRouter.post("/admin/notify-ready-worlds", async (req, res) => {
+  try {
+    if (!isProtectedAdminRequest(req)) {
+      res.status(403).json({
+        success: false,
+        error: "UNAUTHORIZED",
+        message: "Valid ADMIN_KEY (or founder x-admin-email) required to dispatch ready-world notifications."
+      });
+      return;
+    }
+    const dryRun = req.body?.dryRun === true || req.query?.dryRun === "true";
+    const limit = Math.max(1, Math.min(Number(req.body?.limit || req.query?.limit || 25) || 25, 100));
+    const lookup = await listReadyUnnotifiedWorldsFromMasterSheet(limit);
+    if (!lookup.success) {
+      res.status(500).json({
+        success: false,
+        error: lookup.error || "MASTER_SHEET_READ_ERROR"
+      });
+      return;
+    }
+    const pendingWorlds = lookup.worlds || [];
+    if (dryRun) {
+      res.status(200).json({
+        success: true,
+        dryRun: true,
+        eligibleCount: pendingWorlds.length,
+        worlds: pendingWorlds.map((w) => ({
+          rowNumber: w.rowNumber,
+          registrationId: w.registrationId,
+          email: w.email,
+          authorName: w.authorName,
+          planetName: w.planetName,
+          biome: w.biome,
+          hasHeroImage: Boolean(w.heroImageUrl),
+          generationStatus: w.generationStatus,
+          notificationMail: w.notificationMail
+        }))
+      });
+      return;
+    }
+    const dispatched = [];
+    let sentCount = 0;
+    let failedCount = 0;
+    for (const world of pendingWorlds) {
+      const mailRes = await sendWorldReadyEmail({
+        email: world.email,
+        authorName: world.authorName,
+        planetName: world.planetName,
+        biome: world.biome,
+        heroImageUrl: world.heroImageUrl || void 0,
+        videoUrl: world.videoUrl || void 0
+      });
+      if (mailRes.sent) {
+        const label = `JA (${mailRes.timestamp})`;
+        const sheetUpdate = await markWorldNotificationSentInMasterSheet(world.rowNumber, label);
+        sentCount++;
+        dispatched.push({
+          rowNumber: world.rowNumber,
+          registrationId: world.registrationId,
+          email: world.email,
+          planetName: world.planetName,
+          sent: true,
+          resendId: mailRes.id,
+          notificationLabel: label,
+          sheetUpdated: Boolean(sheetUpdate.success)
+        });
+      } else {
+        failedCount++;
+        dispatched.push({
+          rowNumber: world.rowNumber,
+          registrationId: world.registrationId,
+          email: world.email,
+          planetName: world.planetName,
+          sent: false,
+          error: mailRes.error || mailRes.statusLabel
+        });
+      }
+    }
+    res.status(200).json({
+      success: failedCount === 0,
+      dryRun: false,
+      checked: pendingWorlds.length,
+      sent: sentCount,
+      failed: failedCount,
+      results: dispatched
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err?.message || "Failed to notify ready worlds" });
   }
 });
 apiRouter.all(["/reset-test-account", "/admin/reset-test-account"], async (_req, res) => {

@@ -42,6 +42,8 @@ import {
   upsertWorldRegistrationToMasterSheet,
   findWorldRegistrationByEmailInMasterSheet,
   markWorldResetByAdminInMasterSheet,
+  listReadyUnnotifiedWorldsFromMasterSheet,
+  markWorldNotificationSentInMasterSheet,
   computeSegmentType,
   upsertWallpaperPackToMasterSheet,
   updateWallpaperDispatchStatusInMasterSheet,
@@ -89,6 +91,7 @@ import {
 import {
   sendWallpaperPackEmail,
   sendWorldRegistrationConfirmationEmail,
+  sendWorldReadyEmail,
 } from './resendEmailService';
 import { validatePlanetName, validateUserText } from '../utils/profanityFilter';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
@@ -1781,6 +1784,188 @@ apiRouter.post('/admin/reset-user-world', async (req: Request, res: Response): P
     });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err?.message || 'Failed to reset user world' });
+  }
+});
+
+// ─── 15.8. Protected Admin Test-Email Endpoint (ZERO fal.ai calls, ZERO Google Sheets writes) ──
+apiRouter.post('/admin/send-test-email', async (req: Request, res: Response): Promise<void> => {
+  try {
+    if (!isProtectedAdminRequest(req)) {
+      res.status(403).json({
+        success: false,
+        error: 'UNAUTHORIZED',
+        message: 'Valid ADMIN_KEY (or founder x-admin-email) required to send admin test emails.',
+      });
+      return;
+    }
+
+    const to = String(req.body?.to || req.body?.email || '').trim().toLowerCase();
+    if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(to)) {
+      res.status(400).json({
+        success: false,
+        error: 'INVALID_EMAIL',
+        message: 'Provide a valid recipient email address in "to" (e.g. odi.selis1@gmail.com).',
+      });
+      return;
+    }
+
+    const rawType = String(req.body?.type || 'both').trim().toLowerCase();
+    if (!['confirmation', 'world_ready', 'both'].includes(rawType)) {
+      res.status(400).json({
+        success: false,
+        error: 'INVALID_TYPE',
+        message: 'Field "type" must be "confirmation", "world_ready", or "both".',
+      });
+      return;
+    }
+
+    const sampleAuthorName = String(req.body?.authorName || 'Odi').trim();
+    const samplePlanetName = String(req.body?.planetName || 'Äkinoya').trim();
+    const sampleBiome = String(req.body?.biome || '🍄 Bioluminescent Crystal Forest').trim();
+    const sampleHeroImageUrl =
+      req.body?.heroImageUrl !== undefined
+        ? String(req.body.heroImageUrl).trim()
+        : 'https://www.sillowmill.com/assets/amlemi_renders/01-orbital.png';
+
+    const results: Record<string, any> = {};
+
+    if (rawType === 'confirmation' || rawType === 'both') {
+      results.confirmation = await sendWorldRegistrationConfirmationEmail({
+        email: to,
+        authorName: sampleAuthorName,
+        planetName: samplePlanetName,
+        biome: sampleBiome,
+        registrationId: 'PLN-TEST-PREVIEW',
+      });
+    }
+
+    if (rawType === 'world_ready' || rawType === 'both') {
+      results.world_ready = await sendWorldReadyEmail({
+        email: to,
+        authorName: sampleAuthorName,
+        planetName: samplePlanetName,
+        biome: sampleBiome,
+        heroImageUrl: sampleHeroImageUrl || undefined,
+      });
+    }
+
+    const allSent = Object.values(results).every((r: any) => Boolean(r?.sent));
+    res.status(allSent ? 200 : 502).json({
+      success: allSent,
+      mode: 'ADMIN_TEST_EMAIL_ONLY',
+      to,
+      type: rawType,
+      falApiCallsExecuted: 0,
+      googleSheetsModified: false,
+      sampleData: {
+        authorName: sampleAuthorName,
+        planetName: samplePlanetName,
+        biome: sampleBiome,
+        heroImageUrl: sampleHeroImageUrl || null,
+      },
+      results,
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err?.message || 'Failed to send test email' });
+  }
+});
+
+// ─── 15.9. Protected Admin Notify Ready Worlds (`Generatie_Status === "Klaar"` & `Notificatie_Mail === "NEE"`) ──
+apiRouter.post('/admin/notify-ready-worlds', async (req: Request, res: Response): Promise<void> => {
+  try {
+    if (!isProtectedAdminRequest(req)) {
+      res.status(403).json({
+        success: false,
+        error: 'UNAUTHORIZED',
+        message: 'Valid ADMIN_KEY (or founder x-admin-email) required to dispatch ready-world notifications.',
+      });
+      return;
+    }
+
+    const dryRun = req.body?.dryRun === true || req.query?.dryRun === 'true';
+    const limit = Math.max(1, Math.min(Number(req.body?.limit || req.query?.limit || 25) || 25, 100));
+
+    const lookup = await listReadyUnnotifiedWorldsFromMasterSheet(limit);
+    if (!lookup.success) {
+      res.status(500).json({
+        success: false,
+        error: lookup.error || 'MASTER_SHEET_READ_ERROR',
+      });
+      return;
+    }
+
+    const pendingWorlds = lookup.worlds || [];
+    if (dryRun) {
+      res.status(200).json({
+        success: true,
+        dryRun: true,
+        eligibleCount: pendingWorlds.length,
+        worlds: pendingWorlds.map((w: any) => ({
+          rowNumber: w.rowNumber,
+          registrationId: w.registrationId,
+          email: w.email,
+          authorName: w.authorName,
+          planetName: w.planetName,
+          biome: w.biome,
+          hasHeroImage: Boolean(w.heroImageUrl),
+          generationStatus: w.generationStatus,
+          notificationMail: w.notificationMail,
+        })),
+      });
+      return;
+    }
+
+    const dispatched: any[] = [];
+    let sentCount = 0;
+    let failedCount = 0;
+
+    for (const world of pendingWorlds) {
+      const mailRes = await sendWorldReadyEmail({
+        email: world.email,
+        authorName: world.authorName,
+        planetName: world.planetName,
+        biome: world.biome,
+        heroImageUrl: world.heroImageUrl || undefined,
+        videoUrl: world.videoUrl || undefined,
+      });
+
+      if (mailRes.sent) {
+        const label = `JA (${mailRes.timestamp})`;
+        const sheetUpdate = await markWorldNotificationSentInMasterSheet(world.rowNumber, label);
+        sentCount++;
+        dispatched.push({
+          rowNumber: world.rowNumber,
+          registrationId: world.registrationId,
+          email: world.email,
+          planetName: world.planetName,
+          sent: true,
+          resendId: mailRes.id,
+          notificationLabel: label,
+          sheetUpdated: Boolean(sheetUpdate.success),
+        });
+      } else {
+        failedCount++;
+        dispatched.push({
+          rowNumber: world.rowNumber,
+          registrationId: world.registrationId,
+          email: world.email,
+          planetName: world.planetName,
+          sent: false,
+          error: mailRes.error || mailRes.statusLabel,
+        });
+      }
+    }
+
+    res.status(200).json({
+      success: failedCount === 0,
+      dryRun: false,
+      checked: pendingWorlds.length,
+      sent: sentCount,
+      failed: failedCount,
+      results: dispatched,
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err?.message || 'Failed to notify ready worlds' });
   }
 });
 
