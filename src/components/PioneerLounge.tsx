@@ -434,6 +434,7 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
 
   // Per-post replies & likes state
   const [expandedPostIds, setExpandedPostIds] = useState<Record<string, boolean>>({});
+  const [activeReplyPostId, setActiveReplyPostId] = useState<string | null>(null);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [replySubmittingId, setReplySubmittingId] = useState<string | null>(null);
   const [replyErrorByPost, setReplyErrorByPost] = useState<Record<string, string | null>>({});
@@ -442,6 +443,7 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
   const etagRef = useRef<string | null>(null);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const chatInputRef = useRef<HTMLInputElement | null>(null);
+  const replyInputRef = useRef<HTMLInputElement | null>(null);
   const showcaseSectionRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const now = useMemo(() => new Date(), []);
@@ -612,6 +614,27 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
     setStatusFilter('all');
     setSortMode('newest');
     setWallSearch('');
+  };
+
+  const activeReplyPost = useMemo(() => {
+    if (activeReplyPostId) {
+      const exact =
+        filteredShowcase.find((p) => p.id === activeReplyPostId) ||
+        showcasePosts.find((p) => p.id === activeReplyPostId);
+      if (exact) return exact;
+    }
+    return filteredShowcase.find((p) => !p.odiReplied) || filteredShowcase[0] || showcasePosts[0] || null;
+  }, [activeReplyPostId, filteredShowcase, showcasePosts]);
+
+  const handleSelectReplyPost = (postId: string) => {
+    soundManager.playTone(620, 0.04);
+    setActiveReplyPostId(postId);
+    setExpandedPostIds((prev) => ({ ...prev, [postId]: true }));
+    if (hasMemberAccess) {
+      requestAnimationFrame(() => {
+        replyInputRef.current?.focus({ preventScroll: true });
+      });
+    }
   };
 
   const scrollChatToBottom = useCallback(() => {
@@ -1145,7 +1168,7 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
         {/* ─────────────────────── LEFT: LIVE PIONEER CHAT ─────────────────── */}
         <section
           data-lounge-chat-panel
-          className="rounded-3xl bg-[#070b15] border border-cyan-500/25 overflow-hidden flex flex-col lg:h-[760px] shadow-[0_0_40px_rgba(0,0,0,0.55)] min-w-0"
+          className="rounded-3xl bg-[#070b15] border border-cyan-500/25 overflow-hidden flex flex-col lg:h-[900px] shadow-[0_0_40px_rgba(0,0,0,0.55)] min-w-0"
         >
           {/* Chat Header */}
           <div className="px-4 sm:px-5 py-4 bg-[#0a1020] border-b border-white/10 space-y-3 shrink-0">
@@ -1607,90 +1630,86 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
         <section
           ref={showcaseSectionRef}
           data-lounge-qa-panel
-          className="rounded-3xl bg-[#070b15] border border-purple-400/25 p-4 sm:p-6 flex flex-col gap-4 lg:h-[760px] lg:overflow-hidden shadow-[0_0_40px_rgba(0,0,0,0.55)] min-w-0"
+          className="rounded-3xl bg-[#070b15] border border-purple-400/25 overflow-hidden flex flex-col lg:h-[900px] shadow-[0_0_40px_rgba(0,0,0,0.55)] min-w-0"
         >
-          {/* Pinned Header + Action Buttons + 2-Row Filter Bar */}
-          <div className="shrink-0 space-y-4">
-          {/* Showcase & Q&A Header */}
-          <div className="flex flex-col gap-3.5">
-            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-              <div className="space-y-1 min-w-0">
-                <div className="inline-flex items-center gap-1.5 text-[10px] font-mono font-bold tracking-[0.16em] text-amber-300 uppercase">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>MEMBER UPLOADS · WORK FEEDBACK &amp; PRODUCTION Q&amp;A</span>
-                </div>
-                <h2 className="text-lg sm:text-xl font-display font-extrabold text-white leading-snug">
-                  Share Work or Ask Odi a Production Question
+          {/* Pinned Compact Header + Action Buttons + 2-Row Filter Bar */}
+          <div className="px-4 sm:px-5 pt-4 pb-3.5 bg-[#0a1020] border-b border-white/10 shrink-0 space-y-3">
+          {/* Compact Single-Row Header + Actions */}
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-8 h-8 rounded-xl bg-purple-500/15 border border-purple-400/35 flex items-center justify-center text-purple-200 shrink-0">
+                  <Sparkles className="w-4 h-4" />
+                </span>
+                <h2 className="text-sm sm:text-base font-display font-extrabold text-white leading-snug truncate">
+                  Work Feedback &amp; Production Q&amp;A
                 </h2>
-                <p className="text-xs text-white/65 font-sans leading-relaxed">
-                  Upload a 2D test frame, audio bounce, short clip, or link — or ask how to build your own 2D visualizer, lock style consistency, or export seamless loops. Helpful answers from Odi also fold into my updated{' '}
-                  <button
-                    type="button"
-                    onClick={() => onNavigateToVault(VAULT_FOLDER_IDS.PRODUCTION_WORKFLOW)}
-                    className="text-cyan-300 hover:text-cyan-200 underline underline-offset-2 cursor-pointer"
-                  >
-                    2D Production Workflow Dossier
-                  </button>
-                  .
-                </p>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isShareOpen && composerMode === 'feedback') {
+                      setIsShareOpen(false);
+                    } else {
+                      openComposer('feedback');
+                    }
+                  }}
+                  className={`inline-flex items-center justify-center gap-1.5 min-h-[34px] px-3 py-1.5 rounded-xl text-[11px] font-mono font-extrabold transition-all cursor-pointer ${
+                    isShareOpen && composerMode === 'feedback'
+                      ? 'bg-white/12 border border-white/25 text-white'
+                      : 'bg-gradient-to-r from-purple-400 via-fuchsia-400 to-cyan-300 hover:brightness-110 text-black shadow-[0_0_16px_rgba(168,85,247,0.24)]'
+                  }`}
+                >
+                  {isShareOpen && composerMode === 'feedback' ? (
+                    <X className="w-3.5 h-3.5" />
+                  ) : (
+                    <Upload className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {isShareOpen && composerMode === 'feedback' ? 'Close' : 'Share Work'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isShareOpen && composerMode === 'question') {
+                      setIsShareOpen(false);
+                    } else {
+                      openComposer('question');
+                    }
+                  }}
+                  className={`inline-flex items-center justify-center gap-1.5 min-h-[34px] px-3 py-1.5 rounded-xl text-[11px] font-mono font-extrabold transition-all cursor-pointer border ${
+                    isShareOpen && composerMode === 'question'
+                      ? 'bg-sky-400/20 border-sky-300/60 text-sky-100'
+                      : 'bg-sky-500/15 hover:bg-sky-500/25 border-sky-400/45 text-sky-100'
+                  }`}
+                >
+                  {isShareOpen && composerMode === 'question' ? (
+                    <X className="w-3.5 h-3.5" />
+                  ) : (
+                    <HelpCircle className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {isShareOpen && composerMode === 'question' ? 'Close' : 'Ask Question'}
+                  </span>
+                </button>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <p className="text-[11.5px] text-white/60 font-sans leading-snug">
+              Share drafts or ask Odi — top studio answers fold into the{' '}
               <button
                 type="button"
-                onClick={() => {
-                  if (isShareOpen && composerMode === 'feedback') {
-                    setIsShareOpen(false);
-                  } else {
-                    openComposer('feedback');
-                  }
-                }}
-                className={`inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 py-2 rounded-xl text-xs font-mono font-extrabold transition-all cursor-pointer ${
-                  isShareOpen && composerMode === 'feedback'
-                    ? 'bg-white/12 border border-white/25 text-white'
-                    : 'bg-gradient-to-r from-purple-400 via-fuchsia-400 to-cyan-300 hover:brightness-110 text-black shadow-[0_0_20px_rgba(168,85,247,0.28)]'
-                }`}
+                onClick={() => onNavigateToVault(VAULT_FOLDER_IDS.PRODUCTION_WORKFLOW)}
+                className="text-cyan-300 hover:text-cyan-200 underline underline-offset-2 cursor-pointer"
               >
-                {isShareOpen && composerMode === 'feedback' ? (
-                  <X className="w-3.5 h-3.5" />
-                ) : (
-                  <Upload className="w-3.5 h-3.5" />
-                )}
-                <span>
-                  {isShareOpen && composerMode === 'feedback'
-                    ? 'Close Form'
-                    : 'Share Work for Feedback'}
-                </span>
+                2D Production Workflow Dossier
               </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  if (isShareOpen && composerMode === 'question') {
-                    setIsShareOpen(false);
-                  } else {
-                    openComposer('question');
-                  }
-                }}
-                className={`inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 py-2 rounded-xl text-xs font-mono font-extrabold transition-all cursor-pointer border ${
-                  isShareOpen && composerMode === 'question'
-                    ? 'bg-sky-400/20 border-sky-300/60 text-sky-100'
-                    : 'bg-sky-500/15 hover:bg-sky-500/25 border-sky-400/45 text-sky-100'
-                }`}
-              >
-                {isShareOpen && composerMode === 'question' ? (
-                  <X className="w-3.5 h-3.5" />
-                ) : (
-                  <HelpCircle className="w-3.5 h-3.5" />
-                )}
-                <span>
-                  {isShareOpen && composerMode === 'question'
-                    ? 'Close Q&A Form'
-                    : 'Ask a Production Question'}
-                </span>
-              </button>
-            </div>
+              .
+            </p>
           </div>
 
           {workSuccess && (
@@ -2118,7 +2137,7 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
           {/* Showcase & Q&A Feed (Internal Scroll on Desktop, Natural Flow on Mobile) */}
           <div
             data-lounge-qa-feed
-            className="space-y-4 lg:flex-1 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pr-1 lounge-internal-scroll scrollbar-thin scrollbar-thumb-white/10 scrollbar-track-transparent"
+            className="p-4 sm:p-5 space-y-4 lg:flex-1 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain bg-[#050811] lounge-internal-scroll scrollbar-thin scrollbar-thumb-white/10 scrollbar-track-transparent"
           >
             {filteredShowcase.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-white/12 p-7 text-center space-y-2.5">
@@ -2158,14 +2177,19 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
                 const catMeta = CATEGORY_META[post.category] || CATEGORY_META.Remix;
                 const CatIcon = catMeta.icon;
                 const isQuestion = post.postType === 'question';
+                const isReplyTarget = activeReplyPost?.id === post.id;
                 const isExpanded =
                   expandedPostIds[post.id] ?? (post.replies.length > 0 && (post.pinned || post.odiReplied));
 
                 return (
                   <article
                     key={post.id}
+                    data-qa-card={post.id}
+                    data-reply-target={isReplyTarget ? 'true' : 'false'}
                     className={`rounded-2xl p-4 sm:p-5 border transition-all space-y-3.5 ${
-                      post.odiReplied
+                      isReplyTarget
+                        ? 'bg-gradient-to-br from-cyan-950/20 via-[#090e1c] to-[#070a14] border-cyan-400/45 shadow-[0_0_24px_rgba(34,211,238,0.1)]'
+                        : post.odiReplied
                         ? 'bg-gradient-to-br from-amber-950/22 via-[#090d19] to-[#070a14] border-amber-400/40 shadow-[0_0_24px_rgba(245,158,11,0.08)]'
                         : 'bg-[#090e1c] border-white/10 hover:border-purple-400/35'
                     }`}
@@ -2322,138 +2346,190 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
                         </button>
                       </div>
 
-                      {!isExpanded && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setExpandedPostIds((prev) => ({ ...prev, [post.id]: true }))
-                          }
-                          className="text-[11px] font-mono font-bold text-purple-300 hover:text-purple-200 cursor-pointer"
-                        >
-                          {isQuestion ? 'Reply to Q&A →' : 'Write a note →'}
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        data-card-reply-btn={post.id}
+                        onClick={() => handleSelectReplyPost(post.id)}
+                        className={`inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1.5 rounded-xl border text-[11px] font-mono font-bold transition-colors cursor-pointer ${
+                          isReplyTarget
+                            ? 'bg-cyan-400/18 border-cyan-400/50 text-cyan-200'
+                            : 'bg-white/[0.03] hover:bg-cyan-500/12 border-white/10 hover:border-cyan-400/40 text-purple-200 hover:text-cyan-200'
+                        }`}
+                      >
+                        <Send className="w-3 h-3" />
+                        <span>{isReplyTarget ? 'Replying' : 'Reply'}</span>
+                      </button>
                     </div>
 
-                    {/* Replies & Inline Feedback Composer */}
-                    {isExpanded && (
-                      <div className="pt-2 space-y-3 border-t border-white/10">
-                        {post.replies.length > 0 && (
-                          <div className="space-y-2.5">
-                            {post.replies.map((rep) => (
-                              <div
-                                key={rep.id}
-                                className={`rounded-xl p-3 border space-y-1 ${
-                                  rep.isFounder
-                                    ? 'bg-amber-950/32 border-amber-400/45 shadow-[0_0_16px_rgba(245,158,11,0.08)]'
-                                    : 'bg-black/40 border-white/10'
-                                }`}
-                              >
-                                <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono">
-                                  <span className="font-bold text-white">{rep.authorName}</span>
-                                  <span
-                                    className={`text-[9px] font-bold uppercase px-2 py-0.5 rounded-full border ${getRoleBadgeStyle(
-                                      rep.roleBadge
-                                    )}`}
-                                  >
-                                    {rep.isFounder ? 'ODI · STUDIO FEEDBACK' : rep.roleBadge}
-                                  </span>
-                                  {rep.planetTag && (
-                                    <span className="text-white/50">🪐 {rep.planetTag}</span>
-                                  )}
-                                  <span className="text-white/40 ml-auto">
-                                    {formatRelativeTime(rep.createdAt)}
-                                  </span>
-                                </div>
-                                <p className="text-xs text-white/85 font-sans leading-relaxed whitespace-pre-wrap break-words">
-                                  {rep.body}
-                                </p>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-
-                        {hasMemberAccess ? (
-                          <form
-                            onSubmit={(e) => handlePostReply(e, post.id)}
-                            className="space-y-1.5"
-                          >
-                            <div className="flex items-center gap-2">
-                              <input
-                                type="text"
-                                maxLength={800}
-                                value={replyDrafts[post.id] || ''}
-                                onChange={(e) =>
-                                  setReplyDrafts((prev) => ({ ...prev, [post.id]: e.target.value }))
-                                }
-                                placeholder={
-                                  isQuestion
-                                    ? 'Share your studio tip or production answer...'
-                                    : 'Leave encouraging, constructive studio feedback...'
-                                }
-                                className="flex-1 min-w-0 min-h-[40px] px-3 rounded-xl bg-black/60 border border-white/15 focus:border-cyan-400/60 outline-none text-xs text-white placeholder:text-white/35"
-                              />
-                              <button
-                                type="submit"
-                                disabled={
-                                  replySubmittingId === post.id ||
-                                  !(replyDrafts[post.id] || '').trim()
-                                }
-                                className="inline-flex items-center justify-center gap-1 min-h-[40px] px-3.5 rounded-xl bg-purple-400 hover:bg-purple-300 disabled:bg-white/10 disabled:text-white/35 text-black text-xs font-mono font-extrabold cursor-pointer disabled:cursor-not-allowed shrink-0"
-                              >
-                                <Send className="w-3.5 h-3.5" />
-                                <span>Reply</span>
-                              </button>
-                            </div>
-                            {replyErrorByPost[post.id] && (
-                              <p className="text-[11px] font-mono text-amber-300">
-                                {replyErrorByPost[post.id]}
-                              </p>
-                            )}
-                          </form>
-                        ) : (
+                    {/* Replies List (Inline Composer Moved to Permanently Pinned Bottom Reply Dock) */}
+                    {isExpanded && post.replies.length > 0 && (
+                      <div className="pt-2 space-y-2.5 border-t border-white/10">
+                        {post.replies.map((rep) => (
                           <div
-                            data-wall-reply-locked
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-black/40 border border-white/10 px-3 py-2.5 text-xs"
+                            key={rep.id}
+                            className={`rounded-xl p-3 border space-y-1 ${
+                              rep.isFounder
+                                ? 'bg-amber-950/32 border-amber-400/45 shadow-[0_0_16px_rgba(245,158,11,0.08)]'
+                                : 'bg-black/40 border-white/10'
+                            }`}
                           >
-                            <span className="inline-flex items-center gap-1.5 text-white/65 font-sans">
-                              <Lock className="w-3.5 h-3.5 text-amber-300/85 shrink-0" />
-                              <span>
-                                Read-only preview — Pioneer Members can reply and upload work.
-                              </span>
-                            </span>
-                            <div className="flex items-center gap-2 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  onOpenUpgradeModal(
-                                    'Become a Pioneer Member to reply on threads and share your work with Odi.'
-                                  )
-                                }
-                                className="text-amber-300 hover:text-amber-200 font-mono font-bold cursor-pointer"
+                            <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono">
+                              <span className="font-bold text-white">{rep.authorName}</span>
+                              <span
+                                className={`text-[9px] font-bold uppercase px-2 py-0.5 rounded-full border ${getRoleBadgeStyle(
+                                  rep.roleBadge
+                                )}`}
                               >
-                                Become a Pioneer
-                              </button>
-                              {!isAuthenticated && (
-                                <>
-                                  <span className="text-white/25">·</span>
-                                  <button
-                                    type="button"
-                                    onClick={onOpenAuthModal}
-                                    className="text-cyan-300 hover:text-cyan-200 font-mono font-bold cursor-pointer"
-                                  >
-                                    Sign In
-                                  </button>
-                                </>
+                                {rep.isFounder ? 'ODI · STUDIO FEEDBACK' : rep.roleBadge}
+                              </span>
+                              {rep.planetTag && (
+                                <span className="text-white/50">🪐 {rep.planetTag}</span>
                               )}
+                              <span className="text-white/40 ml-auto">
+                                {formatRelativeTime(rep.createdAt)}
+                              </span>
                             </div>
+                            <p className="text-xs text-white/85 font-sans leading-relaxed whitespace-pre-wrap break-words">
+                              {rep.body}
+                            </p>
                           </div>
-                        )}
+                        ))}
                       </div>
                     )}
                   </article>
                 );
               })
+            )}
+          </div>
+
+          {/* Permanently Pinned Bottom Reply Dock (Symmetrical with Live Pioneer Chat Footer) */}
+          <div
+            data-lounge-reply-dock
+            className="shrink-0 border-t border-white/10 bg-[#080d18]/95 p-3.5 sm:p-4"
+          >
+            {hasMemberAccess ? (
+              activeReplyPost ? (
+                <form
+                  onSubmit={(e) => handlePostReply(e, activeReplyPost.id)}
+                  className="space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2 px-0.5 text-[11px] font-mono">
+                    <div className="flex items-center gap-1.5 min-w-0 text-slate-300">
+                      <span className="text-cyan-400 font-bold shrink-0">Replying to</span>
+                      <span className="text-white font-bold shrink-0">{activeReplyPost.authorName}</span>
+                      <span className="text-white/35 shrink-0">·</span>
+                      <span className="truncate text-slate-400">&ldquo;{activeReplyPost.title}&rdquo;</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {filteredShowcase.length > 1 && (
+                        <div className="relative">
+                          <select
+                            value={activeReplyPost.id}
+                            onChange={(e) => handleSelectReplyPost(e.target.value)}
+                            aria-label="Switch thread to reply to"
+                            data-reply-thread-select
+                            className="appearance-none bg-[#0d1424] border border-white/10 hover:border-white/25 rounded-lg pl-2 pr-6 py-1 text-[10px] font-mono text-slate-200 outline-none cursor-pointer max-w-[130px] truncate"
+                          >
+                            {filteredShowcase.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.authorName} — {p.title.slice(0, 28)}
+                              </option>
+                            ))}
+                          </select>
+                          <ChevronDown className="w-3 h-3 text-slate-400 absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        </div>
+                      )}
+                      {activeReplyPostId && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveReplyPostId(null)}
+                          title="Reset target thread"
+                          aria-label="Reset target thread"
+                          className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <input
+                      ref={replyInputRef}
+                      type="text"
+                      maxLength={800}
+                      value={replyDrafts[activeReplyPost.id] || ''}
+                      onChange={(e) =>
+                        setReplyDrafts((prev) => ({
+                          ...prev,
+                          [activeReplyPost.id]: e.target.value,
+                        }))
+                      }
+                      placeholder={`Write a studio reply to ${activeReplyPost.authorName}...`}
+                      data-pinned-reply-input
+                      className="flex-1 min-w-0 min-h-[44px] px-3.5 rounded-xl bg-black/60 border border-white/15 focus:border-cyan-400/60 outline-none text-xs sm:text-sm text-white placeholder:text-white/35"
+                    />
+                    <button
+                      type="submit"
+                      disabled={
+                        replySubmittingId === activeReplyPost.id ||
+                        !(replyDrafts[activeReplyPost.id] || '').trim()
+                      }
+                      data-pinned-reply-send
+                      className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-xl bg-cyan-400 hover:bg-cyan-300 disabled:bg-white/10 disabled:text-white/35 text-black text-xs font-mono font-extrabold transition-colors cursor-pointer disabled:cursor-not-allowed shrink-0"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      <span>Send Reply</span>
+                    </button>
+                  </div>
+
+                  {replyErrorByPost[activeReplyPost.id] && (
+                    <p className="text-[11px] font-mono text-amber-300 px-1">
+                      {replyErrorByPost[activeReplyPost.id]}
+                    </p>
+                  )}
+                </form>
+              ) : (
+                <div className="rounded-xl bg-white/[0.025] border border-white/10 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-slate-400 font-sans">
+                  <span>Select a thread above or start a new Q&amp;A / feedback post.</span>
+                </div>
+              )
+            ) : (
+              <div
+                data-lounge-qa-footer-locked
+                className="rounded-xl bg-white/[0.025] border border-white/10 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs"
+              >
+                <span className="inline-flex items-center gap-2 text-slate-400 font-sans min-w-0">
+                  <Lock className="w-3.5 h-3.5 text-amber-300/80 shrink-0" />
+                  <span className="truncate">
+                    Sign in as a Pioneer Member to ask questions, share work, or reply
+                  </span>
+                </span>
+                {!isAuthenticated ? (
+                  <button
+                    type="button"
+                    data-qa-footer-signin
+                    onClick={onOpenAuthModal}
+                    className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-cyan-400/15 hover:bg-cyan-400/25 border border-cyan-400/40 text-cyan-200 font-mono font-bold shrink-0 cursor-pointer transition-colors"
+                  >
+                    <LogIn className="w-3 h-3" />
+                    <span>Sign In</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    data-qa-footer-unlock
+                    onClick={() =>
+                      onOpenUpgradeModal(
+                        'Become a Pioneer Member to ask questions, share work, or reply on threads.'
+                      )
+                    }
+                    className="text-amber-300 hover:text-amber-200 font-mono font-bold shrink-0 cursor-pointer"
+                  >
+                    Become a Pioneer →
+                  </button>
+                )}
+              </div>
             )}
           </div>
         </section>
