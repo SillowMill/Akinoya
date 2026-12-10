@@ -90,11 +90,15 @@
       "destination": "/assets/BingaaCover.png"
     },
     {
-      "source": "/private_vault/(.*)",
+      "source": "/private_vault/:path*",
       "destination": "/api?__path=vault/blocked-static"
     },
     {
-      "source": "/:file([^/]+\\.(?:zip|logicx))",
+      "source": "/SillowTemplate.logicx.zip",
+      "destination": "/api?__path=vault/blocked-static"
+    },
+    {
+      "source": "/Dont_Need_Vocals.zip",
       "destination": "/api?__path=vault/blocked-static"
     },
     {
