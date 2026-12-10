@@ -64,3 +64,10 @@ Elke aanpassing aan **Folder 01 (`01_Production_Workflow`)**, een **Workflow PDF
 - **Gate 2:** Geen bot-/automatiseringstaal toegevoegd; puur visuele fade-hint (`aria-hidden`, `pointer-events-none`) en technische client-guard.
 - **Diagnose `user_dossiers` 404:** Live PostgREST gaf `HTTP 404` / `PGRST205` (`Could not find the table 'public.user_dossiers' in the schema cache`) omdat `supabase/migrations/20261013_user_dossiers_one_shot.sql` nog niet op de remote Supabase-database is uitgevoerd. Omdat `/api/dossier/submissions`, `/api/dossier/votes` en `/api/dossier/mine` de actuele werelden al serveren, zijn directe browser-aanroepen op `user_dossiers` in `src/data/contest.ts` opt-in gemaakt (`VITE_ENABLE_SUPABASE_USER_DOSSIERS=true`) met automatische sessie-afvang bij `PGRST205`/`42P01`/`404`.
 - **Automatische checks:** `npm run verify:engine` PASS · `npx tsc --noEmit` PASS · `npm run build` PASS.
+
+
+### 2026-12-10 — Pioneer Lounge v2.5 2-rijen filter- & zoekbalk
+- **Gate 1:** Alleen `src/components/PioneerLounge.tsx` aangepast; `DriveFolderVault.tsx` en alle Vault-mappen (01–05) zijn 100% ongemoeid gebleven.
+- **Gate 2:** Geen bot-/automatiseringstaal; alle labels (`All`, `Production Q&A`, `Work Feedback`, `Topic: All`, `Status: All`, `Needs Reply`, `Odi Replied`, `With Link / Media`, `Newest first`, `Oldest first`, `Reset`) zijn strak en natuurlijk geformuleerd.
+- **UI-opschoning:** 4 gestapelde filterrijen + geneste doos vervangen door 2 strakke rijen (3 primaire tabs met zero-count hygiëne + één horizontale zoek- en dropdown-toolbar met conditionele `Reset`).
+- **Automatische checks:** `npm run verify:engine` PASS · `npx tsc --noEmit` PASS · `npm run build` PASS.

@@ -3,6 +3,7 @@ import {
   ArrowRight,
   BookOpen,
   CalendarClock,
+  ChevronDown,
   Crown,
   Download,
   ExternalLink,
@@ -148,10 +149,9 @@ interface LoungeStats {
   uniqueContributors: number;
 }
 
-type WallTypeFilter = 'all' | 'question' | 'feedback' | 'odi';
-type WallStatusFilter = 'all' | 'open' | 'answered';
-type WallSort = 'newest' | 'oldest-open' | 'most-liked';
-type WallLinkFilter = 'all' | 'any' | 'soundcloud' | 'youtube' | 'drive' | 'instagram' | 'other';
+type WallTypeFilter = 'all' | 'question' | 'feedback';
+type WallStatusFilter = 'all' | 'needs-reply' | 'odi-replied' | 'with-media';
+type WallSort = 'newest' | 'oldest';
 
 const LINK_KIND_LABEL: Record<string, string> = {
   soundcloud: 'SoundCloud',
@@ -363,7 +363,6 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
   const [wallTypeFilter, setWallTypeFilter] = useState<WallTypeFilter>('all');
   const [categoryFilter, setCategoryFilter] = useState<'All' | ShowcaseCategoryType>('All');
   const [statusFilter, setStatusFilter] = useState<WallStatusFilter>('all');
-  const [linkFilter, setLinkFilter] = useState<WallLinkFilter>('all');
   const [sortMode, setSortMode] = useState<WallSort>('newest');
   const [wallSearch, setWallSearch] = useState('');
   const [isShareOpen, setIsShareOpen] = useState(false);
@@ -491,41 +490,40 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
     const list = showcasePosts.filter((p) => {
       if (wallTypeFilter === 'question' && p.postType !== 'question') return false;
       if (wallTypeFilter === 'feedback' && p.postType !== 'feedback') return false;
-      if (wallTypeFilter === 'odi' && !p.odiReplied) return false;
       if (categoryFilter !== 'All' && p.category !== categoryFilter) return false;
-      if (statusFilter === 'open' && p.odiReplied) return false;
-      if (statusFilter === 'answered' && !p.odiReplied) return false;
-      if (linkFilter === 'any' && !p.mediaUrl) return false;
-      if (linkFilter !== 'all' && linkFilter !== 'any') {
-        const kind = p.linkPreview?.kind || 'other';
-        if (!p.mediaUrl || kind !== linkFilter) return false;
-      }
+      if (statusFilter === 'needs-reply' && p.odiReplied) return false;
+      if (statusFilter === 'odi-replied' && !p.odiReplied) return false;
+      if (statusFilter === 'with-media' && !p.mediaUrl && !p.attachment) return false;
       if (q) {
-        const hay = `${p.authorName} ${p.title} ${p.pitch} ${p.feedbackQuestion} ${p.linkPreview?.title || ''} ${p.linkPreview?.domain || ''}`.toLowerCase();
+        const hay = `${p.authorName} ${p.title} ${p.category} ${p.pitch} ${p.feedbackQuestion} ${p.linkPreview?.title || ''} ${p.linkPreview?.domain || ''} ${p.attachment?.originalName || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
     const pinned = list.filter((p) => p.pinned);
     const rest = list.filter((p) => !p.pinned);
-    const byDate = (a: LoungeShowcasePost, b: LoungeShowcasePost) => b.createdAt.localeCompare(a.createdAt);
-    if (sortMode === 'oldest-open') {
-      rest.sort((a, b) => {
-        if (a.odiReplied !== b.odiReplied) return a.odiReplied ? 1 : -1;
-        return a.createdAt.localeCompare(b.createdAt);
-      });
-    } else if (sortMode === 'most-liked') {
-      rest.sort((a, b) => b.likesCount - a.likesCount || byDate(a, b));
+    if (sortMode === 'oldest') {
+      rest.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     } else {
-      rest.sort(byDate);
+      rest.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     }
     return [...pinned, ...rest];
-  }, [showcasePosts, wallTypeFilter, categoryFilter, statusFilter, linkFilter, sortMode, wallSearch]);
+  }, [showcasePosts, wallTypeFilter, categoryFilter, statusFilter, sortMode, wallSearch]);
 
-  const openPostsCount = useMemo(
-    () => showcasePosts.filter((p) => !p.odiReplied && !p.isFounder).length,
-    [showcasePosts]
-  );
+  const hasActiveWallFilters =
+    wallTypeFilter !== 'all' ||
+    categoryFilter !== 'All' ||
+    statusFilter !== 'all' ||
+    sortMode !== 'newest' ||
+    wallSearch.trim().length > 0;
+
+  const handleResetWallFilters = () => {
+    setWallTypeFilter('all');
+    setCategoryFilter('All');
+    setStatusFilter('all');
+    setSortMode('newest');
+    setWallSearch('');
+  };
 
   const scrollChatToBottom = useCallback(() => {
     requestAnimationFrame(() => {
@@ -1633,12 +1631,17 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
             </div>
           )}
 
-          {/* Type & Category Filter Strips */}
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-1.5">
+          {/* Streamlined 2-Row Filter & Search Bar */}
+          <div data-lounge-filter-bar className="pt-1">
+            {/* Row 1: Primary Segmented Category Tabs (3 Tabs Only, Zero-Count Hygiene) */}
+            <div
+              role="tablist"
+              aria-label="Filter wall by post type"
+              className="flex flex-wrap items-center gap-2"
+            >
               {(
                 [
-                  { id: 'all', label: 'All Posts', count: showcasePosts.length },
+                  { id: 'all', label: 'All', count: showcasePosts.length },
                   {
                     id: 'question',
                     label: 'Production Q&A',
@@ -1649,11 +1652,6 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
                     label: 'Work Feedback',
                     count: showcasePosts.filter((p) => p.postType === 'feedback').length,
                   },
-                  {
-                    id: 'odi',
-                    label: 'Odi Replied',
-                    count: showcasePosts.filter((p) => p.odiReplied).length,
-                  },
                 ] as const
               ).map((tab) => {
                 const active = wallTypeFilter === tab.id;
@@ -1661,119 +1659,107 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
                   <button
                     key={tab.id}
                     type="button"
+                    role="tab"
+                    aria-selected={active}
+                    data-wall-tab={tab.id}
                     onClick={() => setWallTypeFilter(tab.id)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-mono font-bold transition-colors cursor-pointer ${
+                    className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-mono font-bold transition-all cursor-pointer ${
                       active
-                        ? 'bg-cyan-400 text-black border-cyan-300'
-                        : 'bg-white/[0.03] border-white/10 text-white/65 hover:text-white hover:border-white/25'
+                        ? 'bg-cyan-400 text-black border-cyan-300 shadow-[0_0_16px_rgba(34,211,238,0.22)]'
+                        : 'bg-white/[0.03] border-white/10 text-slate-300 hover:text-white hover:border-white/25 hover:bg-white/[0.06]'
                     }`}
                   >
                     <span>{tab.label}</span>
-                    <span className={`text-[9.5px] ${active ? 'text-black/75' : 'text-white/40'}`}>
-                      {tab.count}
-                    </span>
+                    {tab.count > 0 && (
+                      <span
+                        data-tab-count={tab.id}
+                        className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-md ${
+                          active ? 'bg-black/15 text-black/80' : 'bg-white/[0.06] text-slate-400'
+                        }`}
+                      >
+                        {tab.count}
+                      </span>
+                    )}
                   </button>
                 );
               })}
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(['All', ...SHOWCASE_CATEGORIES] as const).map((cat) => {
-                const active = categoryFilter === cat;
-                const count =
-                  cat === 'All'
-                    ? showcasePosts.length
-                    : showcasePosts.filter((p) => p.category === cat).length;
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setCategoryFilter(cat)}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[10.5px] font-mono font-bold transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-white text-black border-white'
-                        : 'bg-white/[0.025] border-white/10 text-white/55 hover:text-white hover:border-white/25'
-                    }`}
-                  >
-                    <span>{cat}</span>
-                    <span className={`text-[9px] ${active ? 'text-black/70' : 'text-white/35'}`}>
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Overview tools: status, links, sort, search */}
-          <div className="rounded-2xl bg-black/35 border border-white/10 p-3 space-y-2.5">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-white/45 mr-1">Status</span>
-              {([
-                { id: 'all', label: 'All' },
-                { id: 'open', label: `No reply yet (${openPostsCount})` },
-                { id: 'answered', label: 'Odi replied' },
-              ] as const).map((o) => (
-                <button
-                  key={o.id}
-                  type="button"
-                  onClick={() => setStatusFilter(o.id)}
-                  className={`px-2.5 py-1 rounded-full border text-[10.5px] font-mono font-bold cursor-pointer transition-colors ${
-                    statusFilter === o.id
-                      ? 'bg-amber-300 text-black border-amber-200'
-                      : 'bg-white/[0.03] border-white/10 text-white/60 hover:text-white'
-                  }`}
-                >
-                  {o.label}
-                </button>
-              ))}
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-white/45 mr-1">Links</span>
-              {([
-                { id: 'all', label: 'All posts' },
-                { id: 'any', label: 'With a link' },
-                { id: 'soundcloud', label: 'SoundCloud' },
-                { id: 'youtube', label: 'YouTube' },
-                { id: 'drive', label: 'Drive' },
-                { id: 'instagram', label: 'Instagram' },
-                { id: 'other', label: 'Other' },
-              ] as const).map((o) => (
-                <button
-                  key={o.id}
-                  type="button"
-                  onClick={() => setLinkFilter(o.id)}
-                  className={`px-2.5 py-1 rounded-full border text-[10.5px] font-mono font-bold cursor-pointer transition-colors ${
-                    linkFilter === o.id
-                      ? 'bg-cyan-300 text-black border-cyan-200'
-                      : 'bg-white/[0.03] border-white/10 text-white/60 hover:text-white'
-                  }`}
-                >
-                  {o.label}
-                </button>
-              ))}
-            </div>
-            <div className="flex flex-col sm:flex-row gap-2">
-              <div className="relative flex-1 min-w-0">
-                <Search className="w-3.5 h-3.5 text-white/35 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            {/* Row 2: Unified Search Input + Compact Inline Dropdowns */}
+            <div className="flex flex-wrap items-center gap-2.5 mt-3">
+              <div className="relative flex-1 min-w-[220px]">
+                <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="search"
                   value={wallSearch}
                   onChange={(e) => setWallSearch(e.target.value)}
-                  placeholder="Find a person, project or link..."
-                  className="w-full min-h-[38px] pl-9 pr-3 rounded-xl bg-black/60 border border-white/15 focus:border-cyan-400/60 outline-none text-xs text-white placeholder:text-white/35"
+                  placeholder="Search posts, creators, or topics..."
+                  aria-label="Search posts, creators, or topics"
+                  data-wall-search
+                  className="w-full h-[38px] bg-white/[0.03] border border-white/10 focus:border-cyan-400/50 rounded-xl pl-10 pr-3.5 py-2 text-sm text-white placeholder:text-slate-500 outline-none transition-colors"
                 />
               </div>
-              <select
-                value={sortMode}
-                onChange={(e) => setSortMode(e.target.value as WallSort)}
-                aria-label="Sort posts"
-                className="min-h-[38px] px-3 rounded-xl bg-black/60 border border-white/15 text-xs font-mono text-white/80 outline-none cursor-pointer"
-              >
-                <option value="newest">Newest first</option>
-                <option value="oldest-open">Waiting longest first</option>
-                <option value="most-liked">Most appreciated</option>
-              </select>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <select
+                    value={categoryFilter}
+                    onChange={(e) => setCategoryFilter(e.target.value as 'All' | ShowcaseCategoryType)}
+                    aria-label="Filter by topic"
+                    data-wall-topic-select
+                    className="appearance-none h-[38px] bg-[#0d1424] border border-white/10 hover:border-white/20 focus:border-cyan-400/50 rounded-xl pl-3 pr-7 py-2 text-xs font-medium text-slate-200 outline-none cursor-pointer transition-colors"
+                  >
+                    <option value="All">Topic: All</option>
+                    {SHOWCASE_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                </div>
+
+                <div className="relative">
+                  <select
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value as WallStatusFilter)}
+                    aria-label="Filter by status"
+                    data-wall-status-select
+                    className="appearance-none h-[38px] bg-[#0d1424] border border-white/10 hover:border-white/20 focus:border-cyan-400/50 rounded-xl pl-3 pr-7 py-2 text-xs font-medium text-slate-200 outline-none cursor-pointer transition-colors"
+                  >
+                    <option value="all">Status: All</option>
+                    <option value="needs-reply">Needs Reply</option>
+                    <option value="odi-replied">Odi Replied</option>
+                    <option value="with-media">With Link / Media</option>
+                  </select>
+                  <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                </div>
+
+                <div className="relative">
+                  <select
+                    value={sortMode}
+                    onChange={(e) => setSortMode(e.target.value as WallSort)}
+                    aria-label="Sort posts"
+                    data-wall-sort-select
+                    className="appearance-none h-[38px] bg-[#0d1424] border border-white/10 hover:border-white/20 focus:border-cyan-400/50 rounded-xl pl-3 pr-7 py-2 text-xs font-medium text-slate-200 outline-none cursor-pointer transition-colors"
+                  >
+                    <option value="newest">Newest first</option>
+                    <option value="oldest">Oldest first</option>
+                  </select>
+                  <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                </div>
+
+                {hasActiveWallFilters && (
+                  <button
+                    type="button"
+                    onClick={handleResetWallFilters}
+                    data-wall-reset
+                    className="text-xs font-medium text-cyan-400 hover:text-cyan-300 transition-colors px-2 py-1 cursor-pointer"
+                  >
+                    Reset
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
@@ -1785,6 +1771,15 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
                   No matching posts on the wall yet.
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-2">
+                  {hasActiveWallFilters && (
+                    <button
+                      type="button"
+                      onClick={handleResetWallFilters}
+                      className="px-3.5 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/15 text-slate-200 text-xs font-mono font-bold cursor-pointer transition-colors"
+                    >
+                      Reset filters
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => openComposer('question')}
