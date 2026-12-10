@@ -10322,12 +10322,27 @@ import crypto6 from "crypto";
 import fs8 from "fs";
 import path8 from "path";
 var STREAM_TOKEN_TTL_MS = 3e4;
+var PREVIEW_TOKEN_TTL_MS = 35e3;
 var MAX_STREAM_CHUNK_BYTES = 512 * 1024;
 var VAULT_HMAC_SECRET = process.env.VAULT_STREAM_SECRET || process.env.SESSION_SECRET || process.env.ADMIN_KEY || crypto6.createHash("sha256").update(`sillow-mill-vault-stream:${process.cwd()}`).digest("hex");
 var UNRELEASED_TRACKS_INTERNAL = [
   {
     id: "unreleased-01",
     trackNumber: "01",
+    title: "One More Time",
+    typeBadge: "STREAM ONLY",
+    duration: "02:29",
+    audioMeta: "02:29 \xB7 87 BPM",
+    waveform: [22, 36, 54, 78, 66, 44, 60, 88, 92, 74, 56, 48, 82, 76, 62, 46, 34, 24],
+    description: "Unreleased Sillow Mill studio master (87 BPM) \u2014 stream-only inside the protected vault player for active Pioneer Members.",
+    relativeFilePath: "private_vault/unreleased_02_one_more_time.m4a",
+    previewRelativeFilePath: "private_vault/unreleased_01_preview_28s.m4a",
+    previewSeconds: 28,
+    mimeType: "audio/mp4"
+  },
+  {
+    id: "unreleased-02",
+    trackNumber: "02",
     title: "Right Now",
     typeBadge: "STREAM ONLY",
     duration: "02:09",
@@ -10336,24 +10351,12 @@ var UNRELEASED_TRACKS_INTERNAL = [
     description: "Unreleased Sillow Mill studio master \u2014 stream-only inside the protected vault player for active Pioneer Members.",
     relativeFilePath: "private_vault/unreleased_01_right_now.m4a",
     mimeType: "audio/mp4"
-  },
-  {
-    id: "unreleased-02",
-    trackNumber: "02",
-    title: "One More Time",
-    typeBadge: "STREAM ONLY",
-    duration: "02:29",
-    audioMeta: "02:29 \xB7 87 BPM",
-    waveform: [22, 36, 54, 78, 66, 44, 60, 88, 92, 74, 56, 48, 82, 76, 62, 46, 34, 24],
-    description: "Unreleased Sillow Mill studio master (87 BPM) \u2014 stream-only inside the protected vault player for active Pioneer Members.",
-    relativeFilePath: "private_vault/unreleased_02_one_more_time.m4a",
-    mimeType: "audio/mp4"
   }
 ];
-function resolveProtectedTrackFilePath(track) {
+function resolveProtectedRelativePath(relativeFilePath) {
   const roots = [process.cwd(), path8.resolve(process.cwd(), "..")];
   for (const root of roots) {
-    const candidate = path8.resolve(root, track.relativeFilePath);
+    const candidate = path8.resolve(root, relativeFilePath);
     try {
       if (fs8.existsSync(candidate) && fs8.statSync(candidate).isFile()) {
         return candidate;
@@ -10362,6 +10365,9 @@ function resolveProtectedTrackFilePath(track) {
     }
   }
   return null;
+}
+function resolveProtectedTrackFilePath(track) {
+  return resolveProtectedRelativePath(track.relativeFilePath);
 }
 var BLOCKED_SCRAPER_UA_PATTERNS = [
   /gptbot/i,
@@ -10406,6 +10412,10 @@ var vaultTokenRateLimiter = new SlidingWindowRateLimiter({
 });
 var vaultStreamRateLimiter = new SlidingWindowRateLimiter({
   maxRequests: 90,
+  windowMs: 6e4
+});
+var vaultPreviewRateLimiter = new SlidingWindowRateLimiter({
+  maxRequests: 15,
   windowMs: 6e4
 });
 function applyHardenedVaultHeaders(res) {
@@ -10460,16 +10470,21 @@ function checkVaultStreamRateLimit(ip, sessionId) {
   if (!ipCheck.allowed) return ipCheck;
   return vaultStreamRateLimiter.check(`sid:${sessionId}`);
 }
+function checkVaultPreviewRateLimit(ip) {
+  return vaultPreviewRateLimiter.check(`preview-ip:${ip}`);
+}
 function getVaultUnreleasedCatalog(isMember) {
   if (!isMember) {
     return UNRELEASED_TRACKS_INTERNAL.map((track) => ({
       id: track.id,
       trackNumber: track.trackNumber,
       title: `Track ${track.trackNumber} \xB7 Locked`,
-      typeBadge: "STREAM ONLY",
-      description: "Unlock the Membership Pass to stream this unreleased studio cut inside the vault player.",
+      typeBadge: track.previewRelativeFilePath ? "28S PREVIEW" : "STREAM ONLY",
+      description: track.previewRelativeFilePath ? "Listen to a 28-second studio preview or unlock the Membership Pass for full stream access." : "Unlock the Membership Pass to stream this unreleased studio cut inside the vault player.",
       streamOnly: true,
-      locked: true
+      locked: true,
+      previewAvailable: Boolean(track.previewRelativeFilePath),
+      previewSeconds: track.previewSeconds
     }));
   }
   return UNRELEASED_TRACKS_INTERNAL.map((track) => ({
@@ -10482,7 +10497,9 @@ function getVaultUnreleasedCatalog(isMember) {
     waveform: [...track.waveform],
     description: track.description,
     streamOnly: true,
-    locked: false
+    locked: false,
+    previewAvailable: Boolean(track.previewRelativeFilePath),
+    previewSeconds: track.previewSeconds
   }));
 }
 function findVaultUnreleasedTrack(trackId) {
@@ -10496,7 +10513,8 @@ function mintEphemeralStreamToken(params) {
     sid: params.sessionId,
     ua: fingerprintUserAgent(params.userAgent),
     exp: expiresAt,
-    n: crypto6.randomBytes(8).toString("hex")
+    n: crypto6.randomBytes(8).toString("hex"),
+    sc: "full"
   };
   const encoded = Buffer.from(JSON.stringify(payload)).toString("base64url");
   const sig = crypto6.createHmac("sha256", VAULT_HMAC_SECRET).update(encoded).digest("base64url");
@@ -10506,7 +10524,25 @@ function mintEphemeralStreamToken(params) {
     ttlSeconds: Math.round(STREAM_TOKEN_TTL_MS / 1e3)
   };
 }
-function verifyEphemeralStreamToken(params) {
+function mintEphemeralPreviewToken(params) {
+  const expiresAt = Date.now() + PREVIEW_TOKEN_TTL_MS;
+  const payload = {
+    tid: params.trackId,
+    sid: `guest:${fingerprintUserAgent(params.clientIp)}`,
+    ua: fingerprintUserAgent(params.userAgent),
+    exp: expiresAt,
+    n: crypto6.randomBytes(8).toString("hex"),
+    sc: "preview"
+  };
+  const encoded = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  const sig = crypto6.createHmac("sha256", VAULT_HMAC_SECRET).update(encoded).digest("base64url");
+  return {
+    token: `${encoded}.${sig}`,
+    expiresAt,
+    ttlSeconds: Math.round(PREVIEW_TOKEN_TTL_MS / 1e3)
+  };
+}
+function verifyScopedStreamToken(params) {
   const raw = String(params.token || "").trim();
   const dotIdx = raw.indexOf(".");
   if (dotIdx <= 0) {
@@ -10526,6 +10562,10 @@ function verifyEphemeralStreamToken(params) {
   } catch {
     return { valid: false, reason: "Corrupt stream token payload." };
   }
+  const tokenScope = payload.sc || "full";
+  if (tokenScope !== params.expectedScope) {
+    return { valid: false, reason: "Stream token scope mismatch." };
+  }
   if (!payload || payload.tid !== params.trackId) {
     return { valid: false, reason: "Stream token track mismatch." };
   }
@@ -10538,13 +10578,13 @@ function verifyEphemeralStreamToken(params) {
   }
   return { valid: true, sessionId: payload.sid };
 }
-function serveProtectedAudioChunk(req, res, track) {
-  const resolvedPath = resolveProtectedTrackFilePath(track);
-  if (!resolvedPath) {
-    applyHardenedVaultHeaders(res);
-    res.status(404).json({ success: false, code: "AUDIO_NOT_FOUND", error: "Track master is temporarily unavailable." });
-    return;
-  }
+function verifyEphemeralStreamToken(params) {
+  return verifyScopedStreamToken({ ...params, expectedScope: "full" });
+}
+function verifyEphemeralPreviewToken(params) {
+  return verifyScopedStreamToken({ ...params, expectedScope: "preview" });
+}
+function serveProtectedFileRange(req, res, resolvedPath, mimeType) {
   const stat = fs8.statSync(resolvedPath);
   const totalSize = stat.size;
   const rangeHeader = String(req.headers.range || "").trim();
@@ -10571,7 +10611,7 @@ function serveProtectedAudioChunk(req, res, track) {
   }
   const chunkLength = end - start + 1;
   applyHardenedVaultHeaders(res);
-  res.setHeader("Content-Type", track.mimeType);
+  res.setHeader("Content-Type", mimeType);
   res.setHeader("Content-Disposition", "inline");
   res.setHeader("Accept-Ranges", "bytes");
   res.setHeader("Content-Range", `bytes ${start}-${end}/${totalSize}`);
@@ -10589,6 +10629,33 @@ function serveProtectedAudioChunk(req, res, track) {
     stream.destroy();
   });
   stream.pipe(res);
+}
+function serveProtectedAudioChunk(req, res, track) {
+  const resolvedPath = resolveProtectedTrackFilePath(track);
+  if (!resolvedPath) {
+    applyHardenedVaultHeaders(res);
+    res.status(404).json({ success: false, code: "AUDIO_NOT_FOUND", error: "Track master is temporarily unavailable." });
+    return;
+  }
+  serveProtectedFileRange(req, res, resolvedPath, track.mimeType);
+}
+function serveProtectedPreviewChunk(req, res, track) {
+  if (!track.previewRelativeFilePath) {
+    applyHardenedVaultHeaders(res);
+    res.status(403).json({
+      success: false,
+      code: "MEMBERSHIP_REQUIRED",
+      error: "Preview is not available for this track. Unlock the Vault to stream."
+    });
+    return;
+  }
+  const resolvedPath = resolveProtectedRelativePath(track.previewRelativeFilePath);
+  if (!resolvedPath) {
+    applyHardenedVaultHeaders(res);
+    res.status(404).json({ success: false, code: "PREVIEW_NOT_FOUND", error: "Preview clip is temporarily unavailable." });
+    return;
+  }
+  serveProtectedFileRange(req, res, resolvedPath, track.mimeType);
 }
 
 // src/server/vaultDownloadService.ts
@@ -13703,6 +13770,117 @@ apiRouter.get("/vault/stream/:trackId", (req, res) => {
     console.error("[API Vault] GET /vault/stream/:trackId error:", err);
     if (!res.headersSent) {
       res.status(500).json({ success: false, error: "Stream error." });
+    }
+  }
+});
+apiRouter.post("/vault/preview-token", (req, res) => {
+  try {
+    if (!isSameOriginVaultRequest(req)) {
+      res.status(403).json({
+        success: false,
+        code: "CROSS_ORIGIN_BLOCKED",
+        error: "Cross-origin preview requests are forbidden."
+      });
+      return;
+    }
+    const ip = getClientIp(req);
+    const rate = checkVaultPreviewRateLimit(ip);
+    if (!rate.allowed) {
+      res.setHeader("Retry-After", String(rate.retryAfterSeconds));
+      res.status(429).json({
+        success: false,
+        code: "RATE_LIMITED",
+        error: "Too many preview requests. Please wait a moment."
+      });
+      return;
+    }
+    const trackId = String(req.body?.trackId || "").trim();
+    const track = findVaultUnreleasedTrack(trackId);
+    if (!track || !track.previewRelativeFilePath) {
+      res.status(403).json({
+        success: false,
+        code: "MEMBERSHIP_REQUIRED",
+        error: "This track is reserved for active Pioneer Members."
+      });
+      return;
+    }
+    const minted = mintEphemeralPreviewToken({
+      trackId: track.id,
+      clientIp: ip,
+      userAgent: String(req.headers["user-agent"] || "")
+    });
+    res.status(200).json({
+      success: true,
+      trackId: track.id,
+      previewOnly: true,
+      previewSeconds: track.previewSeconds || 28,
+      streamUrl: `/api/vault/preview/${encodeURIComponent(track.id)}?token=${encodeURIComponent(minted.token)}`,
+      expiresAt: minted.expiresAt,
+      ttlSeconds: minted.ttlSeconds
+    });
+  } catch (err) {
+    console.error("[API Vault] POST /vault/preview-token error:", err);
+    res.status(500).json({ success: false, error: "Unable to prepare track preview." });
+  }
+});
+apiRouter.get("/vault/preview/:trackId", (req, res) => {
+  try {
+    if (!isSameOriginVaultRequest(req)) {
+      res.status(403).json({
+        success: false,
+        code: "CROSS_ORIGIN_BLOCKED",
+        error: "Cross-origin preview streaming is forbidden."
+      });
+      return;
+    }
+    const trackId = String(req.params?.trackId || "").trim();
+    const track = findVaultUnreleasedTrack(trackId);
+    if (!track || !track.previewRelativeFilePath) {
+      res.status(403).json({
+        success: false,
+        code: "MEMBERSHIP_REQUIRED",
+        error: "Preview is only available for Track 01."
+      });
+      return;
+    }
+    const token = String(req.query?.token || "").trim();
+    if (!token) {
+      res.status(401).json({
+        success: false,
+        code: "TOKEN_REQUIRED",
+        error: "Signed ephemeral preview token is required."
+      });
+      return;
+    }
+    const verified = verifyEphemeralPreviewToken({
+      token,
+      trackId,
+      userAgent: String(req.headers["user-agent"] || "")
+    });
+    if (!verified.valid || !verified.sessionId) {
+      res.status(403).json({
+        success: false,
+        code: "INVALID_PREVIEW_TOKEN",
+        error: verified.reason || "Invalid or expired preview token."
+      });
+      return;
+    }
+    const ip = getClientIp(req);
+    const rate = checkVaultStreamRateLimit(ip, verified.sessionId);
+    if (!rate.allowed) {
+      res.setHeader("Retry-After", String(rate.retryAfterSeconds));
+      res.status(429).json({
+        success: false,
+        code: "RATE_LIMITED",
+        error: "Preview rate limit exceeded."
+      });
+      return;
+    }
+    serveProtectedPreviewChunk(req, res, track);
+  } catch (err) {
+    console.error("[API Vault] GET /vault/preview/:trackId error:", err);
+    if (!res.headersSent) {
+      res.status(500).json({ success: false, error: "Preview stream error." });
     }
   }
 });

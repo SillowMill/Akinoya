@@ -138,14 +138,18 @@ import { fetchLinkPreview } from './linkPreview';
 import { scanLinkSafety, scanMessageLinks } from './safeLinkScanner';
 import {
   applyHardenedVaultHeaders,
+  checkVaultPreviewRateLimit,
   checkVaultStreamRateLimit,
   checkVaultTokenRateLimit,
   findVaultUnreleasedTrack,
   getVaultUnreleasedCatalog,
   isBlockedScraperUserAgent,
   isSameOriginVaultRequest,
+  mintEphemeralPreviewToken,
   mintEphemeralStreamToken,
   serveProtectedAudioChunk,
+  serveProtectedPreviewChunk,
+  verifyEphemeralPreviewToken,
   verifyEphemeralStreamToken,
 } from './vaultAudioService';
 import {
@@ -3525,6 +3529,129 @@ apiRouter.get('/vault/stream/:trackId', (req: Request, res: Response): void => {
     console.error('[API Vault] GET /vault/stream/:trackId error:', err);
     if (!res.headersSent) {
       res.status(500).json({ success: false, error: 'Stream error.' });
+    }
+  }
+});
+
+// ─── Non-Member Hard-Clipped 28s Guest Preview (Track #1 Only, Anti-Scrape) ───
+apiRouter.post('/vault/preview-token', (req: Request, res: Response): void => {
+  try {
+    if (!isSameOriginVaultRequest(req)) {
+      res.status(403).json({
+        success: false,
+        code: 'CROSS_ORIGIN_BLOCKED',
+        error: 'Cross-origin preview requests are forbidden.',
+      });
+      return;
+    }
+
+    const ip = getClientIp(req);
+    const rate = checkVaultPreviewRateLimit(ip);
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSeconds));
+      res.status(429).json({
+        success: false,
+        code: 'RATE_LIMITED',
+        error: 'Too many preview requests. Please wait a moment.',
+      });
+      return;
+    }
+
+    const trackId = String(req.body?.trackId || '').trim();
+    const track = findVaultUnreleasedTrack(trackId);
+    if (!track || !track.previewRelativeFilePath) {
+      res.status(403).json({
+        success: false,
+        code: 'MEMBERSHIP_REQUIRED',
+        error: 'This track is reserved for active Pioneer Members.',
+      });
+      return;
+    }
+
+    const minted = mintEphemeralPreviewToken({
+      trackId: track.id,
+      clientIp: ip,
+      userAgent: String(req.headers['user-agent'] || ''),
+    });
+
+    res.status(200).json({
+      success: true,
+      trackId: track.id,
+      previewOnly: true,
+      previewSeconds: track.previewSeconds || 28,
+      streamUrl: `/api/vault/preview/${encodeURIComponent(track.id)}?token=${encodeURIComponent(minted.token)}`,
+      expiresAt: minted.expiresAt,
+      ttlSeconds: minted.ttlSeconds,
+    });
+  } catch (err: any) {
+    console.error('[API Vault] POST /vault/preview-token error:', err);
+    res.status(500).json({ success: false, error: 'Unable to prepare track preview.' });
+  }
+});
+
+apiRouter.get('/vault/preview/:trackId', (req: Request, res: Response): void => {
+  try {
+    if (!isSameOriginVaultRequest(req)) {
+      res.status(403).json({
+        success: false,
+        code: 'CROSS_ORIGIN_BLOCKED',
+        error: 'Cross-origin preview streaming is forbidden.',
+      });
+      return;
+    }
+
+    const trackId = String(req.params?.trackId || '').trim();
+    const track = findVaultUnreleasedTrack(trackId);
+    if (!track || !track.previewRelativeFilePath) {
+      res.status(403).json({
+        success: false,
+        code: 'MEMBERSHIP_REQUIRED',
+        error: 'Preview is only available for Track 01.',
+      });
+      return;
+    }
+
+    const token = String(req.query?.token || '').trim();
+    if (!token) {
+      res.status(401).json({
+        success: false,
+        code: 'TOKEN_REQUIRED',
+        error: 'Signed ephemeral preview token is required.',
+      });
+      return;
+    }
+
+    const verified = verifyEphemeralPreviewToken({
+      token,
+      trackId,
+      userAgent: String(req.headers['user-agent'] || ''),
+    });
+    if (!verified.valid || !verified.sessionId) {
+      res.status(403).json({
+        success: false,
+        code: 'INVALID_PREVIEW_TOKEN',
+        error: verified.reason || 'Invalid or expired preview token.',
+      });
+      return;
+    }
+
+    const ip = getClientIp(req);
+    const rate = checkVaultStreamRateLimit(ip, verified.sessionId);
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSeconds));
+      res.status(429).json({
+        success: false,
+        code: 'RATE_LIMITED',
+        error: 'Preview rate limit exceeded.',
+      });
+      return;
+    }
+
+    serveProtectedPreviewChunk(req, res, track);
+  } catch (err: any) {
+    console.error('[API Vault] GET /vault/preview/:trackId error:', err);
+    if (!res.headersSent) {
+      res.status(500).json({ success: false, error: 'Preview stream error.' });
     }
   }
 });

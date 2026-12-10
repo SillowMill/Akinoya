@@ -79,6 +79,8 @@ export interface DriveFile {
   isAudio?: boolean;
   audioSrc?: string;
   streamOnly?: boolean;
+  /** Optional guest preview cap in seconds (Track #1 only) */
+  previewSeconds?: number;
   description: string;
   /** Optional monthly release date (ISO YYYY-MM-DD) for scheduled drops such as A Cappella Stems */
   unlockIsoDate?: string;
@@ -316,8 +318,9 @@ const VAULT_FOLDERS: DriveFolder[] = [
         modified: 'Vault Exclusive',
         isAudio: true,
         streamOnly: true,
+        previewSeconds: 28,
         description:
-          'Exclusive unreleased Sillow Mill studio cut — stream-only inside the protected vault player.',
+          'Exclusive unreleased Sillow Mill studio cut — 28-second guest preview available, full stream unlocked for Pioneer Members.',
       },
       {
         id: 'unreleased-02',
@@ -425,14 +428,27 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
   const [selectedFileForPreview, setSelectedFileForPreview] = useState<DriveFile | null>(null);
   const [lockedAudioPromptTrack, setLockedAudioPromptTrack] = useState<DriveFile | null>(null);
   const [playingAudioId, setPlayingAudioId] = useState<string | null>(null);
+  const [isAudioPaused, setIsAudioPaused] = useState<boolean>(false);
+  const [isGuestPreviewActive, setIsGuestPreviewActive] = useState<boolean>(false);
+  const [audioCurrentTime, setAudioCurrentTime] = useState<number>(0);
+  const [audioDurationSec, setAudioDurationSec] = useState<number>(0);
   const [loadingStreamId, setLoadingStreamId] = useState<string | null>(null);
   const [downloadingAssetId, setDownloadingAssetId] = useState<string | null>(null);
   const [activeStreamUrl, setActiveStreamUrl] = useState<string | null>(null);
   const [memberUnreleasedMap, setMemberUnreleasedMap] = useState<
-    Record<string, { title: string; audioMeta?: string; waveform?: number[]; description?: string }>
+    Record<string, { title: string; duration?: string; audioMeta?: string; waveform?: number[]; description?: string }>
   >({});
   const [vaultToast, setVaultToast] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const guestPreviewEndingRef = useRef<boolean>(false);
+
+  const formatAudioTime = useCallback((sec: number): string => {
+    if (!Number.isFinite(sec) || sec < 0) return '0:00';
+    const whole = Math.floor(sec);
+    const m = Math.floor(whole / 60);
+    const s = whole % 60;
+    return `${m}:${String(s).padStart(2, '0')}`;
+  }, []);
 
   const getVaultBearerToken = useCallback(async (): Promise<string> => {
     if (typeof window === 'undefined') return '';
@@ -449,6 +465,9 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
   const clearProtectedAudio = useCallback(() => {
     if (audioRef.current) {
       audioRef.current.pause();
+      try {
+        audioRef.current.volume = 1.0;
+      } catch {}
       audioRef.current.removeAttribute('src');
       audioRef.current.load();
     }
@@ -461,7 +480,56 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
       return null;
     });
     setPlayingAudioId(null);
+    setIsAudioPaused(false);
+    setIsGuestPreviewActive(false);
+    setAudioCurrentTime(0);
+    setAudioDurationSec(0);
+    guestPreviewEndingRef.current = false;
+    if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
+      try {
+        navigator.mediaSession.playbackState = 'none';
+      } catch {}
+    }
   }, []);
+
+  const updateLockscreenMediaSession = useCallback(
+    (title: string) => {
+      if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+      try {
+        if (typeof MediaMetadata !== 'undefined') {
+          const logoUrl =
+            typeof window !== 'undefined'
+              ? `${window.location.origin}/Sillowmilllogo.png`
+              : '/Sillowmilllogo.png';
+          navigator.mediaSession.metadata = new MediaMetadata({
+            title,
+            artist: 'Sillow Mill',
+            album: 'Äkinoya Vault',
+            artwork: [
+              { src: logoUrl, sizes: '512x512', type: 'image/png' },
+            ],
+          });
+        }
+        navigator.mediaSession.playbackState = 'playing';
+        navigator.mediaSession.setActionHandler('play', () => {
+          const el = audioRef.current;
+          if (el && el.src) {
+            el.play().catch(() => {});
+          }
+        });
+        navigator.mediaSession.setActionHandler('pause', () => {
+          const el = audioRef.current;
+          if (el) el.pause();
+        });
+        navigator.mediaSession.setActionHandler('stop', () => {
+          clearProtectedAudio();
+        });
+      } catch {
+        // Ignore on unsupported browsers
+      }
+    },
+    [clearProtectedAudio]
+  );
 
   const ownedProductsSet = useMemo(() => {
     try {
@@ -476,12 +544,9 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
     [isMember, ownedProductsSet]
   );
 
-  // Cleanup & revoke ephemeral audio stream on unmount or page unload
+  // Cleanup ONLY on component unmount (never pause on visibilitychange / mobile lockscreen sleep)
   useEffect(() => {
-    const onUnload = () => clearProtectedAudio();
-    window.addEventListener('beforeunload', onUnload);
     return () => {
-      window.removeEventListener('beforeunload', onUnload);
       clearProtectedAudio();
     };
   }, [clearProtectedAudio]);
@@ -502,11 +567,12 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
         if (!res.ok) return;
         const json = await res.json().catch(() => null);
         if (!cancelled && json?.success && json.memberUnlocked && Array.isArray(json.tracks)) {
-          const map: Record<string, { title: string; audioMeta?: string; waveform?: number[]; description?: string }> = {};
+          const map: Record<string, { title: string; duration?: string; audioMeta?: string; waveform?: number[]; description?: string }> = {};
           for (const t of json.tracks) {
             if (t?.id && !t.locked) {
               map[t.id] = {
                 title: t.title,
+                duration: t.duration,
                 audioMeta: t.audioMeta,
                 waveform: t.waveform,
                 description: t.description,
@@ -610,21 +676,79 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
   };
 
   const handleToggleAudio = async (file: DriveFile) => {
-    // Non-members: never play audio — show immediate Member-Only Audio Lock prompt
+    // Non-members: Track #1 supports 28s server-clipped fade-out preview; Track #2 opens Membership lock modal
     if (!hasVaultMembership) {
+      if (file.streamOnly && file.previewSeconds) {
+        if (playingAudioId === file.id && isGuestPreviewActive) {
+          clearProtectedAudio();
+          soundManager.playTone(380, 0.04);
+          return;
+        }
+        clearProtectedAudio();
+        setLoadingStreamId(file.id);
+        try {
+          const res = await fetch('/api/vault/preview-token', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ trackId: file.id }),
+          });
+          const json = await res.json().catch(() => null);
+          if (!res.ok || !json?.success || !json?.streamUrl) {
+            setLockedAudioPromptTrack(file);
+            return;
+          }
+          guestPreviewEndingRef.current = false;
+          setIsGuestPreviewActive(true);
+          setPlayingAudioId(file.id);
+          setIsAudioPaused(false);
+          setAudioCurrentTime(0);
+          setAudioDurationSec(file.previewSeconds);
+          setActiveStreamUrl(json.streamUrl);
+          // Never leak real track title to OS lockscreen for non-members
+          updateLockscreenMediaSession('Unreleased Preview #01');
+          soundManager.playTone(640, 0.06);
+          if (audioRef.current) {
+            try {
+              audioRef.current.volume = 1.0;
+            } catch {}
+            audioRef.current.src = json.streamUrl;
+            audioRef.current.play().catch(() => {});
+          }
+        } catch {
+          setLockedAudioPromptTrack(file);
+        } finally {
+          setLoadingStreamId(null);
+        }
+        return;
+      }
+
+      clearProtectedAudio();
       setLockedAudioPromptTrack(file);
       return;
     }
 
     if (playingAudioId === file.id) {
-      clearProtectedAudio();
-      soundManager.playTone(380, 0.04);
+      const el = audioRef.current;
+      if (el && el.src) {
+        if (el.paused) {
+          el.play().catch(() => {});
+          setIsAudioPaused(false);
+          soundManager.playTone(640, 0.05);
+        } else {
+          el.pause();
+          setIsAudioPaused(true);
+          soundManager.playTone(380, 0.04);
+        }
+      } else {
+        clearProtectedAudio();
+        soundManager.playTone(380, 0.04);
+      }
       return;
     }
 
     clearProtectedAudio();
 
-    // Hardened ephemeral signed-token streaming for Folder 04 stream-only tracks
+    // Hardened ephemeral signed-token streaming for Folder 04 stream-only tracks (Active Members)
     if (file.streamOnly) {
       setLoadingStreamId(file.id);
       try {
@@ -641,15 +765,21 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
           showToast(json?.error || 'Sign in with your active Pioneer Member account to stream this track.');
           return;
         }
+        setIsGuestPreviewActive(false);
         setPlayingAudioId(file.id);
+        setIsAudioPaused(false);
+        setAudioCurrentTime(0);
         setActiveStreamUrl(json.streamUrl);
+        const memberTitle = memberUnreleasedMap[file.id]?.title || `Unreleased Track ${file.trackNumber || ''}`.trim();
+        updateLockscreenMediaSession(memberTitle);
         soundManager.playTone(640, 0.06);
-        requestAnimationFrame(() => {
-          if (audioRef.current) {
-            audioRef.current.src = json.streamUrl;
-            audioRef.current.play().catch(() => {});
-          }
-        });
+        if (audioRef.current) {
+          try {
+            audioRef.current.volume = 1.0;
+          } catch {}
+          audioRef.current.src = json.streamUrl;
+          audioRef.current.play().catch(() => {});
+        }
       } catch {
         showToast('Unable to start protected vault stream right now.');
       } finally {
@@ -663,13 +793,15 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
       return;
     }
 
-    if (typeof Audio !== 'undefined') {
-      const audio = new Audio(file.audioSrc);
-      audio.onended = () => setPlayingAudioId(null);
-      audio.play().catch(() => {});
-      audioRef.current = audio;
+    if (audioRef.current) {
+      try {
+        audioRef.current.volume = 1.0;
+      } catch {}
+      audioRef.current.src = file.audioSrc;
+      audioRef.current.play().catch(() => {});
     }
     setPlayingAudioId(file.id);
+    setIsAudioPaused(false);
     soundManager.playTone(640, 0.06);
   };
 
@@ -819,6 +951,93 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
 
   return (
     <div className="relative w-full text-white font-sans space-y-5">
+      {/* Persistent native HTML5 <audio> element for uninterrupted mobile lockscreen / background playback */}
+      <audio
+        ref={(el) => {
+          audioRef.current = el;
+          if (el) {
+            (el as HTMLAudioElement & { disableRemotePlayback?: boolean }).disableRemotePlayback = true;
+            el.setAttribute('disableremoteplayback', '');
+            el.setAttribute('playsinline', '');
+          }
+        }}
+        src={activeStreamUrl || undefined}
+        playsInline
+        preload="metadata"
+        controlsList="nodownload noplaybackrate"
+        onContextMenu={(e) => e.preventDefault()}
+        onLoadedMetadata={(e) => {
+          const el = e.currentTarget;
+          if (Number.isFinite(el.duration) && el.duration > 0) {
+            setAudioDurationSec(isGuestPreviewActive ? Math.min(28, el.duration) : el.duration);
+          }
+        }}
+        onPlay={() => {
+          setIsAudioPaused(false);
+          if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
+            try {
+              navigator.mediaSession.playbackState = 'playing';
+            } catch {}
+          }
+        }}
+        onPause={() => {
+          setIsAudioPaused(true);
+          if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
+            try {
+              navigator.mediaSession.playbackState = 'paused';
+            } catch {}
+          }
+        }}
+        onTimeUpdate={(e) => {
+          const el = e.currentTarget;
+          const t = el.currentTime || 0;
+          if (isGuestPreviewActive) {
+            const cap = 28.0;
+            const fadeStart = 25.5;
+            setAudioCurrentTime(Math.min(cap, t));
+            if (t >= cap) {
+              if (!guestPreviewEndingRef.current) {
+                guestPreviewEndingRef.current = true;
+                const finishedTrack = playingTrack || VAULT_FOLDERS.find((f) => f.isMusicLibrary)?.files[0] || null;
+                clearProtectedAudio();
+                if (finishedTrack) {
+                  setLockedAudioPromptTrack(finishedTrack);
+                }
+              }
+              return;
+            }
+            if (t >= fadeStart) {
+              const progress = Math.min(1, Math.max(0, (t - fadeStart) / (cap - fadeStart)));
+              const smoothVol = Math.max(0, Math.min(1, Math.pow(1 - progress, 1.8)));
+              try {
+                el.volume = smoothVol;
+              } catch {}
+            } else if (el.volume !== 1) {
+              try {
+                el.volume = 1.0;
+              } catch {}
+            }
+          } else {
+            setAudioCurrentTime(t);
+          }
+        }}
+        onEnded={() => {
+          if (isGuestPreviewActive) {
+            if (!guestPreviewEndingRef.current) {
+              guestPreviewEndingRef.current = true;
+              const finishedTrack = playingTrack || VAULT_FOLDERS.find((f) => f.isMusicLibrary)?.files[0] || null;
+              clearProtectedAudio();
+              if (finishedTrack) {
+                setLockedAudioPromptTrack(finishedTrack);
+              }
+            }
+            return;
+          }
+          clearProtectedAudio();
+        }}
+        className="sr-only"
+      />
+
       {/* ======================================================== */}
       {/* FREE FOR EVERYONE: ÄKINOYA WALLPAPER PACK STRIP          */}
       {/* ======================================================== */}
@@ -1433,56 +1652,102 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                 </span>
               </div>
 
-              {/* Active Member Hardened "Now Streaming" Vault Player (Zero Downloads) */}
-              {hasVaultMembership && playingTrack && (
+              {/* Hardened "Now Streaming" / 28s Guest Preview Vault Player (Zero Downloads, Mobile Lockscreen Ready) */}
+              {playingTrack && (hasVaultMembership || isGuestPreviewActive) && (
                 <div
+                  data-vault-active-player="true"
                   onContextMenu={(e) => e.preventDefault()}
-                  className="rounded-2xl bg-gradient-to-r from-emerald-950/80 via-[#081b26] to-cyan-950/75 border border-emerald-400/50 px-4 py-3 flex flex-col gap-3 shadow-[0_0_28px_rgba(16,185,129,0.18)]"
+                  className="rounded-2xl bg-gradient-to-r from-emerald-950/80 via-[#081b26] to-cyan-950/75 border border-emerald-400/50 px-4 py-3.5 flex flex-col gap-3 shadow-[0_0_28px_rgba(16,185,129,0.18)]"
                 >
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
                       <button
                         type="button"
                         onClick={() => handleToggleAudio(playingTrack)}
-                        aria-label={`Pause ${memberUnreleasedMap[playingTrack.id]?.title || playingTrack.title}`}
+                        aria-label={
+                          isAudioPaused
+                            ? `Resume Track ${playingTrack.trackNumber}`
+                            : `Pause Track ${playingTrack.trackNumber}`
+                        }
                         className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-emerald-400 hover:bg-emerald-300 text-black flex items-center justify-center shrink-0 cursor-pointer shadow-[0_0_18px_rgba(16,185,129,0.45)] transition-transform active:scale-95 touch-manipulation"
                       >
-                        <Pause className="w-4 h-4 fill-black" />
+                        {isAudioPaused ? (
+                          <Play className="w-4 h-4 fill-black ml-0.5" />
+                        ) : (
+                          <Pause className="w-4 h-4 fill-black" />
+                        )}
                       </button>
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="inline-flex items-center gap-1 text-[9.5px] font-mono font-extrabold uppercase tracking-widest text-emerald-300">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                            NOW STREAMING · TRACK {playingTrack.trackNumber}
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full bg-emerald-400 ${
+                                isAudioPaused ? '' : 'animate-pulse'
+                              }`}
+                            />
+                            {isGuestPreviewActive
+                              ? `28S STUDIO PREVIEW · TRACK ${playingTrack.trackNumber}`
+                              : `NOW STREAMING · TRACK ${playingTrack.trackNumber}`}
                           </span>
                         </div>
                         <div className="text-xs sm:text-sm font-display font-bold text-white leading-snug">
-                          {memberUnreleasedMap[playingTrack.id]?.title || playingTrack.title}
+                          {hasVaultMembership
+                            ? memberUnreleasedMap[playingTrack.id]?.title || `Unreleased Vault Track ${playingTrack.trackNumber}`
+                            : 'Unreleased Preview #01'}
                         </div>
                       </div>
                     </div>
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-400/15 border border-emerald-400/40 text-emerald-200 text-[10px] font-mono font-bold uppercase tracking-wider shrink-0 self-start sm:self-center">
-                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
-                      <span>PROTECTED STREAM ONLY</span>
-                    </span>
+
+                    {isGuestPreviewActive ? (
+                      <button
+                        type="button"
+                        onClick={handleUnlockVaultCheckout}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gradient-to-r from-amber-400 to-yellow-400 hover:from-amber-300 hover:to-yellow-300 text-black text-[10px] font-mono font-black uppercase tracking-wider shrink-0 self-start sm:self-center cursor-pointer shadow-[0_0_16px_rgba(245,158,11,0.35)]"
+                      >
+                        <Crown className="w-3.5 h-3.5 fill-black shrink-0" />
+                        <span>Unlock Full Track</span>
+                      </button>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-400/15 border border-emerald-400/40 text-emerald-200 text-[10px] font-mono font-bold uppercase tracking-wider shrink-0 self-start sm:self-center">
+                        <ShieldCheck className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                        <span>PROTECTED STREAM ONLY</span>
+                      </span>
+                    )}
                   </div>
 
-                  <audio
-                    ref={(el) => {
-                      audioRef.current = el;
-                      if (el) {
-                        (el as HTMLAudioElement & { disableRemotePlayback?: boolean }).disableRemotePlayback = true;
-                        el.setAttribute('disableremoteplayback', '');
-                      }
-                    }}
-                    src={activeStreamUrl || undefined}
-                    controls
-                    preload="none"
-                    controlsList="nodownload noplaybackrate"
-                    onContextMenu={(e) => e.preventDefault()}
-                    onEnded={() => clearProtectedAudio()}
-                    className="w-full h-9 opacity-90 accent-emerald-400"
-                  />
+                  {/* Sleek Scrubber / Preview Progress Bar (Zero Browser Download Menu) */}
+                  <div className="flex items-center gap-3">
+                    <span className="text-[10.5px] font-mono text-emerald-200/90 tabular-nums shrink-0 w-9">
+                      {formatAudioTime(audioCurrentTime)}
+                    </span>
+                    {hasVaultMembership && !isGuestPreviewActive ? (
+                      <input
+                        type="range"
+                        min={0}
+                        max={Math.max(1, Math.floor(audioDurationSec || 1))}
+                        value={Math.min(Math.floor(audioCurrentTime), Math.max(1, Math.floor(audioDurationSec || 1)))}
+                        onChange={(e) => {
+                          const next = Number(e.target.value);
+                          if (audioRef.current && Number.isFinite(next)) {
+                            audioRef.current.currentTime = next;
+                            setAudioCurrentTime(next);
+                          }
+                        }}
+                        aria-label="Seek track playback position"
+                        className="flex-1 h-1.5 rounded-full accent-emerald-400 cursor-pointer bg-white/15"
+                      />
+                    ) : (
+                      <div className="flex-1 h-1.5 rounded-full bg-white/15 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-cyan-300 to-amber-300 transition-[width] duration-200"
+                          style={{ width: `${Math.min(100, Math.round((audioCurrentTime / 28) * 100))}%` }}
+                        />
+                      </div>
+                    )}
+                    <span className="text-[10.5px] font-mono text-white/55 tabular-nums shrink-0 w-9 text-right">
+                      {isGuestPreviewActive ? '0:28' : formatAudioTime(audioDurationSec)}
+                    </span>
+                  </div>
                 </div>
               )}
 
@@ -1501,8 +1766,10 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                   <div className="divide-y divide-white/[0.07]">
                     {filteredFiles.map((track, idx) => {
                       const trackNum = track.trackNumber || String(idx + 1).padStart(2, '0');
-                      const isPlaying = hasVaultMembership && playingAudioId === track.id;
+                      const isTrackActive = playingAudioId === track.id;
+                      const isPlaying = isTrackActive && !isAudioPaused;
                       const isLoading = loadingStreamId === track.id;
+                      const canGuestPreview = !hasVaultMembership && Boolean(track.previewSeconds);
                       const unlockedMeta = hasVaultMembership ? memberUnreleasedMap[track.id] : undefined;
                       const displayTitle = hasVaultMembership
                         ? unlockedMeta?.title || `Unreleased Vault Track ${trackNum}`
@@ -1559,7 +1826,11 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                                   ? isPlaying
                                     ? `Pause ${displayTitle}`
                                     : `Stream ${displayTitle}`
-                                  : `Unlock Track ${trackNum}`
+                                  : canGuestPreview
+                                    ? isPlaying
+                                      ? 'Pause 28s Preview'
+                                      : 'Play 28s Preview'
+                                    : `Unlock Track ${trackNum}`
                               }
                               className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center transition-all cursor-pointer touch-manipulation ${
                                 isPlaying
@@ -1574,16 +1845,16 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                               )}
                             </button>
 
-                            {/* Redacted Slot for Non-Members / Real Server Title for Active Members */}
+                            {/* Blurred Redacted Title for Non-Members / Real Server Title for Active Members */}
                             <div className="min-w-0 space-y-1">
                               <div
                                 data-track-title={track.id}
                                 className={`text-xs lg:text-[13.5px] font-display font-bold leading-snug transition-colors ${
-                                  isPlaying
-                                    ? 'text-emerald-200'
-                                    : hasVaultMembership
-                                      ? 'text-white group-hover:text-emerald-100'
-                                      : 'text-white/75'
+                                  hasVaultMembership
+                                    ? isPlaying
+                                      ? 'text-emerald-200'
+                                      : 'text-white group-hover:text-emerald-100'
+                                    : 'text-white/85 blur-[5px] select-none pointer-events-none'
                                 }`}
                               >
                                 {displayTitle}
@@ -1592,6 +1863,11 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                                 <span className={`px-1.5 py-0.5 rounded border text-[9px] font-extrabold tracking-wider uppercase ${track.badgeColor}`}>
                                   {track.typeBadge}
                                 </span>
+                                {canGuestPreview && (
+                                  <span className="px-1.5 py-0.5 rounded border border-cyan-400/40 bg-cyan-500/15 text-cyan-200 text-[9px] font-extrabold tracking-wider uppercase">
+                                    28S FREE PREVIEW
+                                  </span>
+                                )}
                                 {displayAudioMeta && (
                                   <span className="text-white/50">{displayAudioMeta}</span>
                                 )}
@@ -1618,7 +1894,7 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                               ))}
                             </div>
 
-                            {/* Stream-Only Action / Lock Status (ZERO Download Buttons) */}
+                            {/* Stream-Only Action / Preview / Lock Status (ZERO Download Buttons) */}
                             <div className="flex justify-end">
                               {hasVaultMembership ? (
                                 <button
@@ -1639,6 +1915,26 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                                     <Play className="w-3.5 h-3.5 shrink-0" />
                                   )}
                                   <span>{isLoading ? 'Loading…' : isPlaying ? 'Pause' : 'Stream'}</span>
+                                </button>
+                              ) : canGuestPreview ? (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleToggleAudio(track);
+                                  }}
+                                  className={`min-h-[36px] px-3 py-1.5 rounded-full border font-mono text-[9.5px] font-extrabold uppercase tracking-wider inline-flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
+                                    isPlaying
+                                      ? 'bg-emerald-400 text-black border-emerald-300'
+                                      : 'bg-cyan-500/15 hover:bg-cyan-400 border-cyan-400/45 text-cyan-200 hover:text-black'
+                                  }`}
+                                >
+                                  {isPlaying ? (
+                                    <Pause className="w-3 h-3 shrink-0" />
+                                  ) : (
+                                    <Play className="w-3 h-3 shrink-0" />
+                                  )}
+                                  <span>{isLoading ? 'Loading…' : isPlaying ? 'Stop Preview' : '28s Preview'}</span>
                                 </button>
                               ) : (
                                 <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-amber-500/12 border border-amber-400/35 text-amber-200 group-hover:bg-amber-400/20 group-hover:border-amber-300/60 font-mono text-[9.5px] font-bold uppercase tracking-wider whitespace-nowrap transition-colors">
@@ -1663,7 +1959,11 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                                   ? isPlaying
                                     ? `Pause ${displayTitle}`
                                     : `Stream ${displayTitle}`
-                                  : `Unlock Track ${trackNum}`
+                                  : canGuestPreview
+                                    ? isPlaying
+                                      ? 'Pause 28s Preview'
+                                      : 'Play 28s Preview'
+                                    : `Unlock Track ${trackNum}`
                               }
                               className={`mt-0.5 w-11 h-11 min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center shrink-0 transition-all cursor-pointer touch-manipulation ${
                                 isPlaying
@@ -1688,7 +1988,10 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                                   <span className="font-mono text-emerald-400/90 mr-1.5 tabular-nums">
                                     {trackNum}.
                                   </span>
-                                  <span data-track-title-mobile={track.id}>
+                                  <span
+                                    data-track-title-mobile={track.id}
+                                    className={hasVaultMembership ? '' : 'blur-[5px] select-none pointer-events-none inline-block'}
+                                  >
                                     {displayTitle}
                                   </span>
                                 </div>
@@ -1723,6 +2026,22 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                                   >
                                     {isPlaying ? <Pause className="w-3 h-3 shrink-0" /> : <Play className="w-3 h-3 shrink-0" />}
                                     <span>{isLoading ? 'Loading…' : isPlaying ? 'Pause' : 'Stream'}</span>
+                                  </button>
+                                ) : canGuestPreview ? (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleToggleAudio(track);
+                                    }}
+                                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border font-mono text-[8.5px] font-extrabold uppercase tracking-wider whitespace-nowrap shrink-0 cursor-pointer ${
+                                      isPlaying
+                                        ? 'bg-emerald-400 text-black border-emerald-300'
+                                        : 'bg-cyan-500/15 border-cyan-400/45 text-cyan-200'
+                                    }`}
+                                  >
+                                    {isPlaying ? <Pause className="w-2.5 h-2.5 shrink-0" /> : <Play className="w-2.5 h-2.5 shrink-0" />}
+                                    <span>{isLoading ? 'Loading…' : isPlaying ? 'Stop' : '28s Preview'}</span>
                                   </button>
                                 ) : (
                                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/12 border border-amber-400/35 text-amber-200 font-mono text-[8.5px] font-bold uppercase tracking-wider whitespace-nowrap shrink-0">
