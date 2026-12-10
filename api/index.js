@@ -4742,7 +4742,7 @@ var init_resendEmailService = __esm({
 
 // src/server/apiRouter.ts
 import express from "express";
-import crypto6 from "crypto";
+import crypto7 from "crypto";
 
 // src/server/falKillSwitch.ts
 var PRELAUNCH_MESSAGE = "Your world is safely stored in your Vault. We will notify you by email as soon as your world is ready.";
@@ -10316,6 +10316,261 @@ async function scanMessageLinks(text) {
   return { safe: true, results, verifiedLinks };
 }
 
+// src/server/vaultAudioService.ts
+init_resilience();
+import crypto6 from "crypto";
+import fs8 from "fs";
+import path8 from "path";
+var STREAM_TOKEN_TTL_MS = 3e4;
+var MAX_STREAM_CHUNK_BYTES = 512 * 1024;
+var VAULT_HMAC_SECRET = process.env.VAULT_STREAM_SECRET || process.env.SESSION_SECRET || process.env.ADMIN_KEY || crypto6.createHash("sha256").update(`sillow-mill-vault-stream:${process.cwd()}`).digest("hex");
+var UNRELEASED_TRACKS_INTERNAL = [
+  {
+    id: "unreleased-01",
+    trackNumber: "01",
+    title: "\xC4kinoya Vault Session 01 (Unreleased Cut)",
+    typeBadge: "STREAM ONLY",
+    audioMeta: "122 BPM \xB7 F#m",
+    waveform: [26, 48, 72, 58, 86, 64, 94, 78, 52, 88, 96, 70, 62, 84, 54, 68, 42, 30],
+    description: "Unreleased studio cut recorded directly in the Sillow Mill home studio \u2014 stream-only inside the protected vault player.",
+    filePath: path8.resolve(process.cwd(), "public/audio/bws.wav"),
+    mimeType: "audio/wav"
+  },
+  {
+    id: "unreleased-02",
+    trackNumber: "02",
+    title: "Obsidian Spire (Late Night Studio Demo)",
+    typeBadge: "STREAM ONLY",
+    audioMeta: "116 BPM \xB7 Cm",
+    waveform: [22, 36, 54, 78, 66, 44, 60, 88, 92, 74, 56, 48, 82, 76, 62, 46, 34, 24],
+    description: "Atmospheric late-night modular synth demo exploring the nocturnal palette of \xC4kinoya \u2014 stream-only for active Pioneer Members.",
+    filePath: path8.resolve(process.cwd(), "public/audio/bws.wav"),
+    mimeType: "audio/wav"
+  }
+];
+var BLOCKED_SCRAPER_UA_PATTERNS = [
+  /gptbot/i,
+  /chatgpt-user/i,
+  /oai-searchbot/i,
+  /google-extended/i,
+  /ccbot/i,
+  /claudebot/i,
+  /claude-web/i,
+  /anthropic-ai/i,
+  /perplexitybot/i,
+  /bytespider/i,
+  /amazonbot/i,
+  /applebot-extended/i,
+  /omgilibot/i,
+  /facebookbot/i,
+  /scrapy/i,
+  /\bcurl\b/i,
+  /\bwget\b/i,
+  /python-requests/i,
+  /python-urllib/i,
+  /aiohttp/i,
+  /\bhttpx\b/i,
+  /go-http-client/i,
+  /headlesschrome/i,
+  /playwright/i,
+  /puppeteer/i,
+  /phantomjs/i,
+  /selenium/i,
+  /libwww-perl/i,
+  /\bnode-fetch\b/i,
+  /\bundici\b/i,
+  /\baxios\b/i,
+  /\bhttrack\b/i,
+  /\byoutube-dl\b/i,
+  /\byt-dlp\b/i,
+  /\bffmpeg\b/i
+];
+var vaultTokenRateLimiter = new SlidingWindowRateLimiter({
+  maxRequests: 20,
+  windowMs: 6e4
+});
+var vaultStreamRateLimiter = new SlidingWindowRateLimiter({
+  maxRequests: 90,
+  windowMs: 6e4
+});
+function applyHardenedVaultHeaders(res) {
+  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, private, max-age=0");
+  res.setHeader("Pragma", "no-cache");
+  res.setHeader("Expires", "0");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive, nosnippet, noai, noimageai");
+  res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+}
+function isBlockedScraperUserAgent(uaRaw) {
+  const ua = String(uaRaw || "").trim();
+  if (!ua || ua.length < 10) {
+    return { blocked: true, matched: "empty-user-agent" };
+  }
+  for (const rx of BLOCKED_SCRAPER_UA_PATTERNS) {
+    if (rx.test(ua)) {
+      return { blocked: true, matched: rx.source };
+    }
+  }
+  return { blocked: false };
+}
+function isSameOriginVaultRequest(req) {
+  const secFetchSite = String(req.headers["sec-fetch-site"] || "").trim().toLowerCase();
+  if (secFetchSite && secFetchSite !== "same-origin") {
+    return false;
+  }
+  const origin = String(req.headers.origin || "").trim().toLowerCase();
+  if (origin) {
+    const host = String(req.headers.host || "").trim().toLowerCase();
+    try {
+      const parsedOrigin = new URL(origin);
+      const originHost = parsedOrigin.host.toLowerCase();
+      const isAllowed = originHost === host || originHost === "sillowmill.com" || originHost === "www.sillowmill.com" || originHost.endsWith(".sillowmill.com") || originHost.startsWith("localhost:") || originHost.startsWith("127.0.0.1:");
+      if (!isAllowed) return false;
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+function fingerprintUserAgent(uaRaw) {
+  return crypto6.createHash("sha256").update(String(uaRaw || "").trim().toLowerCase()).digest("hex").slice(0, 16);
+}
+function checkVaultTokenRateLimit(ip, sessionId) {
+  const ipCheck = vaultTokenRateLimiter.check(`ip:${ip}`);
+  if (!ipCheck.allowed) return ipCheck;
+  return vaultTokenRateLimiter.check(`sid:${sessionId}`);
+}
+function checkVaultStreamRateLimit(ip, sessionId) {
+  const ipCheck = vaultStreamRateLimiter.check(`ip:${ip}`);
+  if (!ipCheck.allowed) return ipCheck;
+  return vaultStreamRateLimiter.check(`sid:${sessionId}`);
+}
+function getVaultUnreleasedCatalog(isMember) {
+  if (!isMember) {
+    return UNRELEASED_TRACKS_INTERNAL.map((track) => ({
+      id: track.id,
+      trackNumber: track.trackNumber,
+      title: `Track ${track.trackNumber} \xB7 Locked`,
+      typeBadge: "STREAM ONLY",
+      description: "Unlock the Membership Pass to stream this unreleased studio cut inside the vault player.",
+      streamOnly: true,
+      locked: true
+    }));
+  }
+  return UNRELEASED_TRACKS_INTERNAL.map((track) => ({
+    id: track.id,
+    trackNumber: track.trackNumber,
+    title: track.title,
+    typeBadge: track.typeBadge,
+    audioMeta: track.audioMeta,
+    waveform: [...track.waveform],
+    description: track.description,
+    streamOnly: true,
+    locked: false
+  }));
+}
+function findVaultUnreleasedTrack(trackId) {
+  const clean2 = String(trackId || "").trim();
+  return UNRELEASED_TRACKS_INTERNAL.find((t) => t.id === clean2) || null;
+}
+function mintEphemeralStreamToken(params) {
+  const expiresAt = Date.now() + STREAM_TOKEN_TTL_MS;
+  const payload = {
+    tid: params.trackId,
+    sid: params.sessionId,
+    ua: fingerprintUserAgent(params.userAgent),
+    exp: expiresAt,
+    n: crypto6.randomBytes(8).toString("hex")
+  };
+  const encoded = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  const sig = crypto6.createHmac("sha256", VAULT_HMAC_SECRET).update(encoded).digest("base64url");
+  return {
+    token: `${encoded}.${sig}`,
+    expiresAt,
+    ttlSeconds: Math.round(STREAM_TOKEN_TTL_MS / 1e3)
+  };
+}
+function verifyEphemeralStreamToken(params) {
+  const raw = String(params.token || "").trim();
+  const dotIdx = raw.indexOf(".");
+  if (dotIdx <= 0) {
+    return { valid: false, reason: "Malformed stream token." };
+  }
+  const encoded = raw.slice(0, dotIdx);
+  const sig = raw.slice(dotIdx + 1);
+  const expectedSig = crypto6.createHmac("sha256", VAULT_HMAC_SECRET).update(encoded).digest("base64url");
+  const sigBuf = Buffer.from(sig);
+  const expBuf = Buffer.from(expectedSig);
+  if (sigBuf.length !== expBuf.length || !crypto6.timingSafeEqual(sigBuf, expBuf)) {
+    return { valid: false, reason: "Invalid stream token signature." };
+  }
+  let payload;
+  try {
+    payload = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
+  } catch {
+    return { valid: false, reason: "Corrupt stream token payload." };
+  }
+  if (!payload || payload.tid !== params.trackId) {
+    return { valid: false, reason: "Stream token track mismatch." };
+  }
+  if (!payload.exp || Date.now() > payload.exp) {
+    return { valid: false, reason: "Stream token expired." };
+  }
+  const currentUa = fingerprintUserAgent(params.userAgent);
+  if (payload.ua !== currentUa) {
+    return { valid: false, reason: "Stream token session binding mismatch." };
+  }
+  return { valid: true, sessionId: payload.sid };
+}
+function serveProtectedAudioChunk(req, res, track) {
+  if (!fs8.existsSync(track.filePath)) {
+    applyHardenedVaultHeaders(res);
+    res.status(404).json({ success: false, code: "AUDIO_NOT_FOUND", error: "Track master is temporarily unavailable." });
+    return;
+  }
+  const stat = fs8.statSync(track.filePath);
+  const totalSize = stat.size;
+  const rangeHeader = String(req.headers.range || "").trim();
+  let start = 0;
+  let end = Math.min(totalSize - 1, MAX_STREAM_CHUNK_BYTES - 1);
+  if (rangeHeader) {
+    const match = rangeHeader.match(/^bytes=(\d+)-(\d*)$/i);
+    if (!match) {
+      applyHardenedVaultHeaders(res);
+      res.setHeader("Content-Range", `bytes */${totalSize}`);
+      res.status(416).end();
+      return;
+    }
+    start = parseInt(match[1], 10);
+    const requestedEnd = match[2] ? parseInt(match[2], 10) : start + MAX_STREAM_CHUNK_BYTES - 1;
+    if (Number.isNaN(start) || start >= totalSize) {
+      applyHardenedVaultHeaders(res);
+      res.setHeader("Content-Range", `bytes */${totalSize}`);
+      res.status(416).end();
+      return;
+    }
+    end = Math.min(totalSize - 1, requestedEnd, start + MAX_STREAM_CHUNK_BYTES - 1);
+    if (end < start) end = start;
+  }
+  const chunkLength = end - start + 1;
+  applyHardenedVaultHeaders(res);
+  res.setHeader("Content-Type", track.mimeType);
+  res.setHeader("Content-Disposition", "inline");
+  res.setHeader("Accept-Ranges", "bytes");
+  res.setHeader("Content-Range", `bytes ${start}-${end}/${totalSize}`);
+  res.setHeader("Content-Length", String(chunkLength));
+  res.status(206);
+  const stream = fs8.createReadStream(track.filePath, { start, end });
+  stream.on("error", () => {
+    if (!res.headersSent) {
+      res.status(500).end();
+    } else {
+      res.end();
+    }
+  });
+  stream.pipe(res);
+}
+
 // src/server/apiRouter.ts
 var EXTERNAL_SYNC_TIMEOUT_MS = 6500;
 var mediaProxyRateLimiter = new SlidingWindowRateLimiter({
@@ -10362,7 +10617,7 @@ function hasValidAdminKey(req) {
   try {
     const a = Buffer.from(providedKey);
     const b = Buffer.from(configuredKey);
-    return a.length === b.length && crypto6.timingSafeEqual(a, b);
+    return a.length === b.length && crypto7.timingSafeEqual(a, b);
   } catch {
     return false;
   }
@@ -12136,7 +12391,7 @@ apiRouter.get(["/dossier/submissions", "/submissions"], async (req, res) => {
       cached = await dossierReadCoalescer.run(cacheKey, async () => {
         const submissions = getAllSubmissionRecords();
         const json = JSON.stringify({ success: true, submissions });
-        const etag = `W/"${crypto6.createHash("sha1").update(json).digest("hex").slice(0, 16)}"`;
+        const etag = `W/"${crypto7.createHash("sha1").update(json).digest("hex").slice(0, 16)}"`;
         const entry = { json, etag };
         dossierReadCache.set(cacheKey, entry, 1e4);
         return entry;
@@ -13002,6 +13257,169 @@ async function resolveLoungeActorFromReq(req) {
     }
   };
 }
+apiRouter.use("/vault", (req, res, next) => {
+  applyHardenedVaultHeaders(res);
+  const uaCheck = isBlockedScraperUserAgent(req.headers["user-agent"]);
+  if (uaCheck.blocked) {
+    res.status(403).json({
+      success: false,
+      code: "SCRAPER_BLOCKED",
+      error: "Automated access to protected vault audio endpoints is forbidden."
+    });
+    return;
+  }
+  next();
+});
+apiRouter.get("/vault/unreleased", async (req, res) => {
+  try {
+    const ip = getClientIp(req);
+    const { verifiedSession, actor } = await resolveLoungeActorFromReq(req);
+    const isMember = Boolean(verifiedSession && isMemberActor(actor));
+    const rate = checkVaultTokenRateLimit(ip, actor.userId || actor.email || ip);
+    if (!rate.allowed) {
+      res.setHeader("Retry-After", String(rate.retryAfterSeconds));
+      res.status(429).json({
+        success: false,
+        code: "RATE_LIMITED",
+        error: "Too many vault requests. Please wait a moment."
+      });
+      return;
+    }
+    res.status(200).json({
+      success: true,
+      streamOnly: true,
+      memberUnlocked: isMember,
+      tracks: getVaultUnreleasedCatalog(isMember)
+    });
+  } catch (err) {
+    console.error("[API Vault] GET /vault/unreleased error:", err);
+    res.status(500).json({ success: false, error: "Unable to load vault catalog." });
+  }
+});
+apiRouter.post("/vault/stream-token", async (req, res) => {
+  try {
+    if (!isSameOriginVaultRequest(req)) {
+      res.status(403).json({
+        success: false,
+        code: "CROSS_ORIGIN_BLOCKED",
+        error: "Cross-origin stream token requests are forbidden."
+      });
+      return;
+    }
+    const { verifiedSession, actor } = await resolveLoungeActorFromReq(req);
+    if (!verifiedSession) {
+      res.status(401).json({
+        success: false,
+        code: "AUTH_REQUIRED",
+        error: "Active Pioneer Member session required to stream unreleased audio."
+      });
+      return;
+    }
+    if (!isMemberActor(actor)) {
+      res.status(403).json({
+        success: false,
+        code: "MEMBERSHIP_REQUIRED",
+        error: "Active Pioneer Membership is required to stream unreleased audio."
+      });
+      return;
+    }
+    const ip = getClientIp(req);
+    const sessionId = String(actor.userId || actor.email || ip);
+    const rate = checkVaultTokenRateLimit(ip, sessionId);
+    if (!rate.allowed) {
+      res.setHeader("Retry-After", String(rate.retryAfterSeconds));
+      res.status(429).json({
+        success: false,
+        code: "RATE_LIMITED",
+        error: "Rate limit exceeded for stream tokens."
+      });
+      return;
+    }
+    const trackId = String(req.body?.trackId || "").trim();
+    const track = findVaultUnreleasedTrack(trackId);
+    if (!track) {
+      res.status(404).json({
+        success: false,
+        code: "TRACK_NOT_FOUND",
+        error: "Requested unreleased track was not found."
+      });
+      return;
+    }
+    const minted = mintEphemeralStreamToken({
+      trackId: track.id,
+      sessionId,
+      userAgent: String(req.headers["user-agent"] || "")
+    });
+    res.status(200).json({
+      success: true,
+      trackId: track.id,
+      streamUrl: `/api/vault/stream/${encodeURIComponent(track.id)}?token=${encodeURIComponent(minted.token)}`,
+      expiresAt: minted.expiresAt,
+      ttlSeconds: minted.ttlSeconds,
+      streamOnly: true
+    });
+  } catch (err) {
+    console.error("[API Vault] POST /vault/stream-token error:", err);
+    res.status(500).json({ success: false, error: "Unable to mint stream token." });
+  }
+});
+apiRouter.get("/vault/stream/:trackId", (req, res) => {
+  try {
+    if (!isSameOriginVaultRequest(req)) {
+      res.status(403).json({
+        success: false,
+        code: "CROSS_ORIGIN_BLOCKED",
+        error: "Cross-origin vault audio streaming is forbidden."
+      });
+      return;
+    }
+    const trackId = String(req.params?.trackId || "").trim();
+    const token = String(req.query?.token || "").trim();
+    if (!token) {
+      res.status(401).json({
+        success: false,
+        code: "TOKEN_REQUIRED",
+        error: "Signed ephemeral stream token is required."
+      });
+      return;
+    }
+    const verified = verifyEphemeralStreamToken({
+      token,
+      trackId,
+      userAgent: String(req.headers["user-agent"] || "")
+    });
+    if (!verified.valid || !verified.sessionId) {
+      res.status(403).json({
+        success: false,
+        code: "INVALID_STREAM_TOKEN",
+        error: verified.reason || "Invalid or expired stream token."
+      });
+      return;
+    }
+    const ip = getClientIp(req);
+    const rate = checkVaultStreamRateLimit(ip, verified.sessionId);
+    if (!rate.allowed) {
+      res.setHeader("Retry-After", String(rate.retryAfterSeconds));
+      res.status(429).json({
+        success: false,
+        code: "RATE_LIMITED",
+        error: "Stream rate limit exceeded."
+      });
+      return;
+    }
+    const track = findVaultUnreleasedTrack(trackId);
+    if (!track) {
+      res.status(404).json({ success: false, code: "TRACK_NOT_FOUND", error: "Track not found." });
+      return;
+    }
+    serveProtectedAudioChunk(req, res, track);
+  } catch (err) {
+    console.error("[API Vault] GET /vault/stream/:trackId error:", err);
+    if (!res.headersSent) {
+      res.status(500).json({ success: false, error: "Stream error." });
+    }
+  }
+});
 apiRouter.post("/scan-link", async (req, res) => {
   try {
     const rate = loungeWriteRateLimiter.check(`scan:${getClientIp(req)}`);
@@ -13119,7 +13537,7 @@ apiRouter.get("/lounge/state", async (req, res) => {
           includeMemberNews
         });
         const json = JSON.stringify({ success: true, ...state });
-        const etag = `W/"${crypto6.createHash("sha1").update(json).digest("hex").slice(0, 16)}"`;
+        const etag = `W/"${crypto7.createHash("sha1").update(json).digest("hex").slice(0, 16)}"`;
         const entry = { json, etag };
         loungeReadCache.set(cacheKey, entry, 4e3);
         return entry;

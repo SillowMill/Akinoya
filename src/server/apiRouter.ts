@@ -136,6 +136,18 @@ import {
 } from './pioneerLoungeService';
 import { fetchLinkPreview } from './linkPreview';
 import { scanLinkSafety, scanMessageLinks } from './safeLinkScanner';
+import {
+  applyHardenedVaultHeaders,
+  checkVaultStreamRateLimit,
+  checkVaultTokenRateLimit,
+  findVaultUnreleasedTrack,
+  getVaultUnreleasedCatalog,
+  isBlockedScraperUserAgent,
+  isSameOriginVaultRequest,
+  mintEphemeralStreamToken,
+  serveProtectedAudioChunk,
+  verifyEphemeralStreamToken,
+} from './vaultAudioService';
 
 const EXTERNAL_SYNC_TIMEOUT_MS = 6500;
 const mediaProxyRateLimiter = new SlidingWindowRateLimiter({
@@ -3326,6 +3338,188 @@ async function resolveLoungeActorFromReq(req: Request): Promise<{
     },
   };
 }
+
+// ─── Hardened Vault Unreleased Music Endpoints (/api/vault/*) ─────────────────
+// Anti-scraper User-Agent gate, strict same-origin token minting, 30s ephemeral
+// session-bound HMAC tokens, capped 206 Partial Content streaming, zero caching.
+apiRouter.use('/vault', (req: Request, res: Response, next) => {
+  applyHardenedVaultHeaders(res);
+  const uaCheck = isBlockedScraperUserAgent(req.headers['user-agent'] as string | undefined);
+  if (uaCheck.blocked) {
+    res.status(403).json({
+      success: false,
+      code: 'SCRAPER_BLOCKED',
+      error: 'Automated access to protected vault audio endpoints is forbidden.',
+    });
+    return;
+  }
+  next();
+});
+
+apiRouter.get('/vault/unreleased', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const ip = getClientIp(req);
+    const { verifiedSession, actor } = await resolveLoungeActorFromReq(req);
+    const isMember = Boolean(verifiedSession && isMemberActor(actor));
+
+    const rate = checkVaultTokenRateLimit(ip, actor.userId || actor.email || ip);
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSeconds));
+      res.status(429).json({
+        success: false,
+        code: 'RATE_LIMITED',
+        error: 'Too many vault requests. Please wait a moment.',
+      });
+      return;
+    }
+
+    res.status(200).json({
+      success: true,
+      streamOnly: true,
+      memberUnlocked: isMember,
+      tracks: getVaultUnreleasedCatalog(isMember),
+    });
+  } catch (err: any) {
+    console.error('[API Vault] GET /vault/unreleased error:', err);
+    res.status(500).json({ success: false, error: 'Unable to load vault catalog.' });
+  }
+});
+
+apiRouter.post('/vault/stream-token', async (req: Request, res: Response): Promise<void> => {
+  try {
+    if (!isSameOriginVaultRequest(req)) {
+      res.status(403).json({
+        success: false,
+        code: 'CROSS_ORIGIN_BLOCKED',
+        error: 'Cross-origin stream token requests are forbidden.',
+      });
+      return;
+    }
+
+    const { verifiedSession, actor } = await resolveLoungeActorFromReq(req);
+    if (!verifiedSession) {
+      res.status(401).json({
+        success: false,
+        code: 'AUTH_REQUIRED',
+        error: 'Active Pioneer Member session required to stream unreleased audio.',
+      });
+      return;
+    }
+    if (!isMemberActor(actor)) {
+      res.status(403).json({
+        success: false,
+        code: 'MEMBERSHIP_REQUIRED',
+        error: 'Active Pioneer Membership is required to stream unreleased audio.',
+      });
+      return;
+    }
+
+    const ip = getClientIp(req);
+    const sessionId = String(actor.userId || actor.email || ip);
+    const rate = checkVaultTokenRateLimit(ip, sessionId);
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSeconds));
+      res.status(429).json({
+        success: false,
+        code: 'RATE_LIMITED',
+        error: 'Rate limit exceeded for stream tokens.',
+      });
+      return;
+    }
+
+    const trackId = String(req.body?.trackId || '').trim();
+    const track = findVaultUnreleasedTrack(trackId);
+    if (!track) {
+      res.status(404).json({
+        success: false,
+        code: 'TRACK_NOT_FOUND',
+        error: 'Requested unreleased track was not found.',
+      });
+      return;
+    }
+
+    const minted = mintEphemeralStreamToken({
+      trackId: track.id,
+      sessionId,
+      userAgent: String(req.headers['user-agent'] || ''),
+    });
+
+    res.status(200).json({
+      success: true,
+      trackId: track.id,
+      streamUrl: `/api/vault/stream/${encodeURIComponent(track.id)}?token=${encodeURIComponent(minted.token)}`,
+      expiresAt: minted.expiresAt,
+      ttlSeconds: minted.ttlSeconds,
+      streamOnly: true,
+    });
+  } catch (err: any) {
+    console.error('[API Vault] POST /vault/stream-token error:', err);
+    res.status(500).json({ success: false, error: 'Unable to mint stream token.' });
+  }
+});
+
+apiRouter.get('/vault/stream/:trackId', (req: Request, res: Response): void => {
+  try {
+    if (!isSameOriginVaultRequest(req)) {
+      res.status(403).json({
+        success: false,
+        code: 'CROSS_ORIGIN_BLOCKED',
+        error: 'Cross-origin vault audio streaming is forbidden.',
+      });
+      return;
+    }
+
+    const trackId = String(req.params?.trackId || '').trim();
+    const token = String(req.query?.token || '').trim();
+    if (!token) {
+      res.status(401).json({
+        success: false,
+        code: 'TOKEN_REQUIRED',
+        error: 'Signed ephemeral stream token is required.',
+      });
+      return;
+    }
+
+    const verified = verifyEphemeralStreamToken({
+      token,
+      trackId,
+      userAgent: String(req.headers['user-agent'] || ''),
+    });
+    if (!verified.valid || !verified.sessionId) {
+      res.status(403).json({
+        success: false,
+        code: 'INVALID_STREAM_TOKEN',
+        error: verified.reason || 'Invalid or expired stream token.',
+      });
+      return;
+    }
+
+    const ip = getClientIp(req);
+    const rate = checkVaultStreamRateLimit(ip, verified.sessionId);
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSeconds));
+      res.status(429).json({
+        success: false,
+        code: 'RATE_LIMITED',
+        error: 'Stream rate limit exceeded.',
+      });
+      return;
+    }
+
+    const track = findVaultUnreleasedTrack(trackId);
+    if (!track) {
+      res.status(404).json({ success: false, code: 'TRACK_NOT_FOUND', error: 'Track not found.' });
+      return;
+    }
+
+    serveProtectedAudioChunk(req, res, track);
+  } catch (err: any) {
+    console.error('[API Vault] GET /vault/stream/:trackId error:', err);
+    if (!res.headersSent) {
+      res.status(500).json({ success: false, error: 'Stream error.' });
+    }
+  }
+});
 
 // ─── Pioneer Lounge Safe-Link Security Scanner (/api/scan-link) ───────────────
 apiRouter.post('/scan-link', async (req: Request, res: Response): Promise<void> => {

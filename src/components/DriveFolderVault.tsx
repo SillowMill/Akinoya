@@ -40,6 +40,7 @@ import {
   AudioLines,
 } from 'lucide-react';
 import { soundManager } from '../utils/audio';
+import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { openFreeWallpaperPackModal } from './FreeWallpaperPackModal';
 import { VAULT_FOLDER_IDS, type VaultFolderId } from '../utils/drive';
 import { BINGAA_PDF_URL, BINGAA_PDF_FILENAME, BINGAA_COVER_URL, BINGAA_COVER_FILENAME } from '../utils/certificate';
@@ -73,6 +74,7 @@ export interface DriveFile {
   previewAlt?: string;
   isAudio?: boolean;
   audioSrc?: string;
+  streamOnly?: boolean;
   description: string;
   /** Optional monthly release date (ISO YYYY-MM-DD) for scheduled drops such as A Cappella Stems */
   unlockIsoDate?: string;
@@ -277,220 +279,55 @@ const VAULT_FOLDERS: DriveFolder[] = [
   // =========================================================================
   // FOLDER 4 — Unreleased Music (Full Vault Library Tracklist · 10 Tracks)
   // =========================================================================
+  // =========================================================================
+  // FOLDER 4 — Unreleased Music (2 Stream-Only Tracks — Zero Client Metadata Leak)
+  // =========================================================================
   {
     id: VAULT_FOLDER_IDS.UNRELEASED_MUSIC,
     numberLabel: 'FOLDER 04',
     name: '04_Unreleased_Music',
     displayName: 'Unreleased Music',
-    subtitleTag: '10 Exclusive Tracks',
+    subtitleTag: '2 Exclusive Tracks',
     description:
-      'Stream and download exclusive unreleased Sillow Mill / Äkinoya tracks, studio cuts, raw vocal demos, and vault-only alternate mixes.',
+      'Stream 2 exclusive unreleased Sillow Mill / Äkinoya studio cuts inside the vault player. Stream-only — downloads are disabled to protect unreleased masters.',
     accentClass: 'border-emerald-400/40 hover:border-emerald-300/75',
     iconBgClass: 'bg-emerald-950/80 border-emerald-400/45 text-emerald-300',
-    itemCount: 10,
-    totalSize: '633 MB',
+    itemCount: 2,
+    totalSize: 'Stream Only',
     isMusicLibrary: true,
-    previewHighlights: ['10 Unreleased Tracks', '24-Bit WAV & Studio Demos', 'Stream & Download'],
+    previewHighlights: ['2 Exclusive Tracks', 'Protected Vault Stream', 'Stream-Only Access'],
+    // Redacted placeholder slots only — real titles, BPM/key, waveforms, and ephemeral
+    // stream URLs are strictly served from authenticated `/api/vault/*` endpoints.
     files: [
       {
         id: 'unreleased-01',
         trackNumber: '01',
-        name: '01_Akinoya_Vault_Session_01_Unreleased_Cut.wav',
-        title: 'Äkinoya Vault Session 01 (Unreleased Cut)',
-        extension: 'WAV',
-        size: '68.4 MB',
-        duration: '03:42',
-        audioMeta: '122 BPM · F#m',
-        typeBadge: '24-BIT WAV',
+        name: 'Track_01_Locked',
+        title: 'Track 01 · Locked',
+        extension: 'STREAM',
+        size: 'Stream Only',
+        typeBadge: 'STREAM ONLY',
         badgeColor: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/45',
         modified: 'Vault Exclusive',
         isAudio: true,
-        audioSrc: '/audio/bws.wav',
-        downloadUrl: '/audio/bws.wav',
-        downloadFileName: '01-Sillow-Mill-Akinoya-Vault-Session-01.wav',
-        waveform: [26, 48, 72, 58, 86, 64, 94, 78, 52, 88, 96, 70, 62, 84, 54, 68, 42, 30],
+        streamOnly: true,
         description:
-          'Unreleased 24-bit studio cut recorded directly in the Sillow Mill home studio—exclusive to Membership Pass holders.',
+          'Exclusive unreleased Sillow Mill studio cut — stream-only inside the protected vault player.',
       },
       {
         id: 'unreleased-02',
         trackNumber: '02',
-        name: '02_Obsidian_Spire_Late_Night_Studio_Demo.wav',
-        title: 'Obsidian Spire (Late Night Studio Demo)',
-        extension: 'WAV',
-        size: '62.1 MB',
-        duration: '04:15',
-        audioMeta: '116 BPM · Cm',
-        typeBadge: 'STUDIO DEMO',
+        name: 'Track_02_Locked',
+        title: 'Track 02 · Locked',
+        extension: 'STREAM',
+        size: 'Stream Only',
+        typeBadge: 'STREAM ONLY',
         badgeColor: 'bg-teal-500/20 text-teal-200 border-teal-400/45',
         modified: 'Vault Exclusive',
         isAudio: true,
-        audioSrc: '/audio/bws.wav',
-        downloadUrl: '/audio/bws.wav',
-        downloadFileName: '02-Sillow-Mill-Obsidian-Spire-Demo.wav',
-        waveform: [22, 36, 54, 78, 66, 44, 60, 88, 92, 74, 56, 48, 82, 76, 62, 46, 34, 24],
+        streamOnly: true,
         description:
-          'Atmospheric late-night modular synth demo exploring the sonic palette of Äkinoya before final album arrangement.',
-      },
-      {
-        id: 'unreleased-03',
-        trackNumber: '03',
-        name: '03_Bingaa_Alternate_Cinematic_Vault_Mix.wav',
-        title: 'Bingäa (Alternate Cinematic Vault Mix)',
-        extension: 'WAV',
-        size: '65.5 MB',
-        duration: '03:56',
-        audioMeta: '124 BPM · Dm',
-        typeBadge: 'ALTERNATE MIX',
-        badgeColor: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/45',
-        modified: 'Vault Exclusive',
-        isAudio: true,
-        audioSrc: '/audio/bws.wav',
-        downloadUrl: '/audio/bws.wav',
-        downloadFileName: '03-Sillow-Mill-Bingaa-Alternate-Vault-Mix.wav',
-        waveform: [32, 62, 84, 70, 56, 90, 98, 82, 68, 76, 94, 88, 64, 72, 80, 58, 44, 28],
-        description:
-          'Extended alternate mix featuring raw analog synth beds and stripped-back vocal sections exclusively for vault members.',
-      },
-      {
-        id: 'unreleased-04',
-        trackNumber: '04',
-        name: '04_Biolume_Horizon_Modular_Synth_Sketch.wav',
-        title: 'Biolume Horizon (Modular Synth Sketch)',
-        extension: 'WAV',
-        size: '54.8 MB',
-        duration: '03:18',
-        audioMeta: '118 BPM · Am',
-        typeBadge: 'STUDIO DEMO',
-        badgeColor: 'bg-teal-500/20 text-teal-200 border-teal-400/45',
-        modified: 'Vault Exclusive',
-        isAudio: true,
-        audioSrc: '/audio/bws.wav',
-        downloadUrl: '/audio/bws.wav',
-        downloadFileName: '04-Sillow-Mill-Biolume-Horizon-Sketch.wav',
-        waveform: [20, 40, 60, 48, 74, 82, 64, 52, 70, 86, 78, 58, 44, 68, 74, 50, 38, 22],
-        description:
-          'Bioluminescent analog synthesizer sketch patched live in the studio—capturing raw arpeggiator motion and deep sub harmonics.',
-      },
-      {
-        id: 'unreleased-05',
-        trackNumber: '05',
-        name: '05_Echoes_Below_The_Canopy_Raw_Vocal_Demo.wav',
-        title: 'Echoes Below the Canopy (Raw Vocal Demo)',
-        extension: 'WAV',
-        size: '58.2 MB',
-        duration: '03:29',
-        audioMeta: '110 BPM · Em',
-        typeBadge: 'VOCAL DEMO',
-        badgeColor: 'bg-amber-500/20 text-amber-200 border-amber-400/45',
-        modified: 'Vault Exclusive',
-        isAudio: true,
-        audioSrc: '/audio/bws.wav',
-        downloadUrl: '/audio/bws.wav',
-        downloadFileName: '05-Sillow-Mill-Echoes-Below-The-Canopy-Demo.wav',
-        waveform: [24, 34, 58, 76, 88, 62, 46, 72, 84, 66, 54, 78, 90, 68, 48, 36, 28, 20],
-        description:
-          'Intimate first-take vocal sketch layered over sparse ambient pads—straight from Odi’s midnight vocal booth sessions.',
-      },
-      {
-        id: 'unreleased-06',
-        trackNumber: '06',
-        name: '06_Drift_Through_Sector_9_Instrumental_Master.wav',
-        title: 'Drift Through Sector 9 (Instrumental Master)',
-        extension: 'WAV',
-        size: '71.6 MB',
-        duration: '04:08',
-        audioMeta: '126 BPM · Gm',
-        typeBadge: '24-BIT WAV',
-        badgeColor: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/45',
-        modified: 'Vault Exclusive',
-        isAudio: true,
-        audioSrc: '/audio/bws.wav',
-        downloadUrl: '/audio/bws.wav',
-        downloadFileName: '06-Sillow-Mill-Drift-Through-Sector-9-Master.wav',
-        waveform: [36, 68, 78, 92, 74, 86, 64, 90, 96, 80, 72, 88, 84, 76, 66, 58, 42, 30],
-        description:
-          'Full uncompressed 24-bit instrumental master built around driving percussion, shimmering top-end textures, and cinematic bass swells.',
-      },
-      {
-        id: 'unreleased-07',
-        trackNumber: '07',
-        name: '07_Velvet_Spores_24Bit_Studio_Cut.wav',
-        title: 'Velvet Spores (24-Bit Studio Cut)',
-        extension: 'WAV',
-        size: '61.9 MB',
-        duration: '03:34',
-        audioMeta: '120 BPM · Bm',
-        typeBadge: '24-BIT WAV',
-        badgeColor: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/45',
-        modified: 'Vault Exclusive',
-        isAudio: true,
-        audioSrc: '/audio/bws.wav',
-        downloadUrl: '/audio/bws.wav',
-        downloadFileName: '07-Sillow-Mill-Velvet-Spores-24bit.wav',
-        waveform: [28, 52, 66, 84, 70, 58, 80, 94, 76, 62, 74, 86, 68, 56, 64, 48, 36, 26],
-        description:
-          'Lush, hypnotic 24-bit vault cut blending textured organic percussion with warm analog chords—unreleased on streaming platforms.',
-      },
-      {
-        id: 'unreleased-08',
-        trackNumber: '08',
-        name: '08_Beyond_The_Rift_Early_Arrangement.wav',
-        title: 'Beyond the Rift (Early Arrangement)',
-        extension: 'WAV',
-        size: '74.3 MB',
-        duration: '04:27',
-        audioMeta: '114 BPM · Fm',
-        typeBadge: 'ALTERNATE MIX',
-        badgeColor: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/45',
-        modified: 'Vault Exclusive',
-        isAudio: true,
-        audioSrc: '/audio/bws.wav',
-        downloadUrl: '/audio/bws.wav',
-        downloadFileName: '08-Sillow-Mill-Beyond-The-Rift-Early.wav',
-        waveform: [22, 42, 56, 68, 82, 90, 74, 60, 78, 92, 86, 70, 64, 80, 72, 54, 40, 26],
-        description:
-          'Extended early arrangement preserving the original cinematic bridge and unreleased counter-melody before album restructuring.',
-      },
-      {
-        id: 'unreleased-09',
-        trackNumber: '09',
-        name: '09_Starlight_Telemetry_Analog_Tape_Cut.wav',
-        title: 'Starlight Telemetry (Analog Tape Cut)',
-        extension: 'WAV',
-        size: '64.0 MB',
-        duration: '03:51',
-        audioMeta: '121 BPM · C#m',
-        typeBadge: '24-BIT WAV',
-        badgeColor: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/45',
-        modified: 'Vault Exclusive',
-        isAudio: true,
-        audioSrc: '/audio/bws.wav',
-        downloadUrl: '/audio/bws.wav',
-        downloadFileName: '09-Sillow-Mill-Starlight-Telemetry-Tape.wav',
-        waveform: [30, 56, 74, 62, 88, 80, 68, 92, 84, 72, 60, 82, 76, 64, 52, 46, 34, 24],
-        description:
-          'Bounced through saturated analog tape emulation for warm low-end glue and crisp transient shimmer—vault master exclusive.',
-      },
-      {
-        id: 'unreleased-10',
-        trackNumber: '10',
-        name: '10_Signal_From_Akinoya_Unreleased_Outro.wav',
-        title: 'Signal From Äkinoya (Unreleased Outro)',
-        extension: 'WAV',
-        size: '52.6 MB',
-        duration: '03:12',
-        audioMeta: '108 BPM · Abm',
-        typeBadge: 'STUDIO DEMO',
-        badgeColor: 'bg-teal-500/20 text-teal-200 border-teal-400/45',
-        modified: 'Vault Exclusive',
-        isAudio: true,
-        audioSrc: '/audio/bws.wav',
-        downloadUrl: '/audio/bws.wav',
-        downloadFileName: '10-Sillow-Mill-Signal-From-Akinoya-Outro.wav',
-        waveform: [18, 32, 46, 62, 74, 58, 48, 66, 78, 68, 52, 44, 56, 48, 36, 28, 22, 16],
-        description:
-          'Widescreen closing sketch originally written as the secret outro transmission of the Äkinoya soundscape.',
+          'Exclusive unreleased Äkinoya late-night studio cut — stream-only inside the protected vault player.',
       },
     ],
   },
@@ -581,8 +418,42 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
   const [selectedFileForPreview, setSelectedFileForPreview] = useState<DriveFile | null>(null);
   const [lockedAudioPromptTrack, setLockedAudioPromptTrack] = useState<DriveFile | null>(null);
   const [playingAudioId, setPlayingAudioId] = useState<string | null>(null);
+  const [loadingStreamId, setLoadingStreamId] = useState<string | null>(null);
+  const [activeStreamUrl, setActiveStreamUrl] = useState<string | null>(null);
+  const [memberUnreleasedMap, setMemberUnreleasedMap] = useState<
+    Record<string, { title: string; audioMeta?: string; waveform?: number[]; description?: string }>
+  >({});
   const [vaultToast, setVaultToast] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  const getVaultBearerToken = useCallback(async (): Promise<string> => {
+    if (typeof window === 'undefined') return '';
+    let token = localStorage.getItem('akinoya_session_token') || '';
+    if (!token && isSupabaseConfigured) {
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (data?.session?.access_token) token = data.session.access_token;
+      } catch {}
+    }
+    return token;
+  }, []);
+
+  const clearProtectedAudio = useCallback(() => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.removeAttribute('src');
+      audioRef.current.load();
+    }
+    setActiveStreamUrl((prev) => {
+      if (prev && prev.startsWith('blob:')) {
+        try {
+          URL.revokeObjectURL(prev);
+        } catch {}
+      }
+      return null;
+    });
+    setPlayingAudioId(null);
+  }, []);
 
   const ownedProductsSet = useMemo(() => {
     try {
@@ -597,15 +468,51 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
     [isMember, ownedProductsSet]
   );
 
-  // Cleanup audio playback on unmount
+  // Cleanup & revoke ephemeral audio stream on unmount or page unload
   useEffect(() => {
+    const onUnload = () => clearProtectedAudio();
+    window.addEventListener('beforeunload', onUnload);
     return () => {
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current = null;
-      }
+      window.removeEventListener('beforeunload', onUnload);
+      clearProtectedAudio();
     };
-  }, []);
+  }, [clearProtectedAudio]);
+
+  // Fetch real Folder 04 track metadata strictly for authenticated active members
+  useEffect(() => {
+    if (!hasVaultMembership || currentFolderId !== VAULT_FOLDER_IDS.UNRELEASED_MUSIC) {
+      if (!hasVaultMembership) setMemberUnreleasedMap({});
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const token = await getVaultBearerToken();
+        const headers: Record<string, string> = {};
+        if (token) headers.Authorization = `Bearer ${token}`;
+        const res = await fetch('/api/vault/unreleased', { headers });
+        if (!res.ok) return;
+        const json = await res.json().catch(() => null);
+        if (!cancelled && json?.success && json.memberUnlocked && Array.isArray(json.tracks)) {
+          const map: Record<string, { title: string; audioMeta?: string; waveform?: number[]; description?: string }> = {};
+          for (const t of json.tracks) {
+            if (t?.id && !t.locked) {
+              map[t.id] = {
+                title: t.title,
+                audioMeta: t.audioMeta,
+                waveform: t.waveform,
+                description: t.description,
+              };
+            }
+          }
+          setMemberUnreleasedMap(map);
+        }
+      } catch {}
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [hasVaultMembership, currentFolderId, getVaultBearerToken]);
 
   // Escape-to-close & scroll lock for Member-Only Audio Lock Modal
   useEffect(() => {
@@ -694,7 +601,7 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
     setSearchQuery('');
   };
 
-  const handleToggleAudio = (file: DriveFile) => {
+  const handleToggleAudio = async (file: DriveFile) => {
     // Non-members: never play audio — show immediate Member-Only Audio Lock prompt
     if (!hasVaultMembership) {
       setLockedAudioPromptTrack(file);
@@ -702,18 +609,49 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
     }
 
     if (playingAudioId === file.id) {
-      audioRef.current?.pause();
-      setPlayingAudioId(null);
+      clearProtectedAudio();
       soundManager.playTone(380, 0.04);
       return;
     }
 
-    if (audioRef.current) {
-      audioRef.current.pause();
+    clearProtectedAudio();
+
+    // Hardened ephemeral signed-token streaming for Folder 04 stream-only tracks
+    if (file.streamOnly) {
+      setLoadingStreamId(file.id);
+      try {
+        const token = await getVaultBearerToken();
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (token) headers.Authorization = `Bearer ${token}`;
+        const res = await fetch('/api/vault/stream-token', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ trackId: file.id }),
+        });
+        const json = await res.json().catch(() => null);
+        if (!res.ok || !json?.success || !json?.streamUrl) {
+          showToast(json?.error || 'Sign in with your active Pioneer Member account to stream this track.');
+          return;
+        }
+        setPlayingAudioId(file.id);
+        setActiveStreamUrl(json.streamUrl);
+        soundManager.playTone(640, 0.06);
+        requestAnimationFrame(() => {
+          if (audioRef.current) {
+            audioRef.current.src = json.streamUrl;
+            audioRef.current.play().catch(() => {});
+          }
+        });
+      } catch {
+        showToast('Unable to start protected vault stream right now.');
+      } finally {
+        setLoadingStreamId(null);
+      }
+      return;
     }
 
     if (!file.audioSrc) {
-      showToast(`"${file.title}" is queued for playback as soon as the studio WAV master finishes syncing.`);
+      showToast(`"${file.title}" is queued for playback as soon as the studio master finishes syncing.`);
       return;
     }
 
@@ -728,6 +666,13 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
   };
 
   const handleDownloadFile = (file: DriveFile) => {
+    // Folder 04 Unreleased Music is strictly stream-only for everyone
+    if (file.streamOnly) {
+      soundManager.playTone(380, 0.04);
+      showToast('Unreleased Music is stream-only — downloads are disabled to protect unreleased masters.');
+      return;
+    }
+
     if (!hasVaultMembership) {
       if (file.isAudio) {
         setLockedAudioPromptTrack(file);
@@ -1379,7 +1324,11 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
           {/* FOLDER 4 DEDICATED VIEW: UNRELEASED MUSIC LIBRARY        */}
           {/* ======================================================== */}
           {currentFolder?.isMusicLibrary && (
-            <div className="space-y-4" data-unreleased-music-library="true">
+            <div
+              className="space-y-4 select-none"
+              data-unreleased-music-library="true"
+              onContextMenu={(e) => e.preventDefault()}
+            >
               {/* Studio Archive Header Strip */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3.5 sm:px-4 sm:py-3.5 rounded-2xl bg-gradient-to-r from-emerald-950/55 via-[#07131e]/95 to-cyan-950/45 border border-emerald-400/35">
                 <div className="flex items-start sm:items-center gap-2.5 min-w-0">
@@ -1391,80 +1340,104 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                       Unreleased Music Library · {filteredFiles.length} {filteredFiles.length === 1 ? 'Track' : 'Tracks'}
                     </div>
                     <div className="text-[10.5px] font-mono text-white/60">
-                      {hasVaultMembership
-                        ? 'Click any Play button to stream in-vault or download uncompressed 24-bit WAV masters.'
-                        : 'Press Play on any track to preview member access — full 24-bit streaming & downloads included with the Membership Pass.'}
+                      Stream 2 exclusive unreleased Sillow Mill / Äkinoya studio cuts inside the vault player. Stream-only — downloads are disabled to protect unreleased masters.
                     </div>
                   </div>
                 </div>
-                <span className="self-start sm:self-center text-[10px] font-mono px-2.5 py-1 rounded-full bg-emerald-400/15 border border-emerald-400/40 text-emerald-300 font-bold uppercase tracking-wider shrink-0 whitespace-nowrap">
-                  10 TRACKS · 24-BIT WAV
+                <span
+                  data-unreleased-badge
+                  className="self-start sm:self-center text-[10px] font-mono px-2.5 py-1 rounded-full bg-emerald-400/15 border border-emerald-400/40 text-emerald-300 font-bold uppercase tracking-wider shrink-0 whitespace-nowrap"
+                >
+                  2 TRACKS · STREAM ONLY
                 </span>
               </div>
 
-              {/* Active Member "Now Playing" Bar */}
+              {/* Active Member Hardened "Now Streaming" Vault Player (Zero Downloads) */}
               {hasVaultMembership && playingTrack && (
-                <div className="rounded-2xl bg-gradient-to-r from-emerald-950/80 via-[#081b26] to-cyan-950/75 border border-emerald-400/50 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-[0_0_28px_rgba(16,185,129,0.18)]">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <button
-                      type="button"
-                      onClick={() => handleToggleAudio(playingTrack)}
-                      aria-label={`Pause ${playingTrack.title}`}
-                      className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-emerald-400 hover:bg-emerald-300 text-black flex items-center justify-center shrink-0 cursor-pointer shadow-[0_0_18px_rgba(16,185,129,0.45)] transition-transform active:scale-95 touch-manipulation"
-                    >
-                      <Pause className="w-4 h-4 fill-black" />
-                    </button>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="inline-flex items-center gap-1 text-[9.5px] font-mono font-extrabold uppercase tracking-widest text-emerald-300">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                          NOW STREAMING · TRACK {playingTrack.trackNumber}
-                        </span>
-                      </div>
-                      <div className="text-xs sm:text-sm font-display font-bold text-white leading-snug">
-                        {playingTrack.title}
+                <div
+                  onContextMenu={(e) => e.preventDefault()}
+                  className="rounded-2xl bg-gradient-to-r from-emerald-950/80 via-[#081b26] to-cyan-950/75 border border-emerald-400/50 px-4 py-3 flex flex-col gap-3 shadow-[0_0_28px_rgba(16,185,129,0.18)]"
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleAudio(playingTrack)}
+                        aria-label={`Pause ${memberUnreleasedMap[playingTrack.id]?.title || playingTrack.title}`}
+                        className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-emerald-400 hover:bg-emerald-300 text-black flex items-center justify-center shrink-0 cursor-pointer shadow-[0_0_18px_rgba(16,185,129,0.45)] transition-transform active:scale-95 touch-manipulation"
+                      >
+                        <Pause className="w-4 h-4 fill-black" />
+                      </button>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="inline-flex items-center gap-1 text-[9.5px] font-mono font-extrabold uppercase tracking-widest text-emerald-300">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                            NOW STREAMING · TRACK {playingTrack.trackNumber}
+                          </span>
+                        </div>
+                        <div className="text-xs sm:text-sm font-display font-bold text-white leading-snug">
+                          {memberUnreleasedMap[playingTrack.id]?.title || playingTrack.title}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-[11px] font-mono text-emerald-200/90 tabular-nums">
-                      {playingTrack.typeBadge} · {playingTrack.size}
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-400/15 border border-emerald-400/40 text-emerald-200 text-[10px] font-mono font-bold uppercase tracking-wider shrink-0 self-start sm:self-center">
+                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                      <span>PROTECTED STREAM ONLY</span>
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => handleDownloadFile(playingTrack)}
-                      className="min-h-[44px] px-3.5 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-black font-mono font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors touch-manipulation"
-                    >
-                      <Download className="w-3.5 h-3.5 shrink-0" />
-                      <span>Download WAV</span>
-                    </button>
                   </div>
+
+                  <audio
+                    ref={(el) => {
+                      audioRef.current = el;
+                      if (el) {
+                        (el as HTMLAudioElement & { disableRemotePlayback?: boolean }).disableRemotePlayback = true;
+                        el.setAttribute('disableremoteplayback', '');
+                      }
+                    }}
+                    src={activeStreamUrl || undefined}
+                    controls
+                    preload="none"
+                    controlsList="nodownload noplaybackrate"
+                    onContextMenu={(e) => e.preventDefault()}
+                    onEnded={() => clearProtectedAudio()}
+                    className="w-full h-9 opacity-90 accent-emerald-400"
+                  />
                 </div>
               )}
 
-              {/* Full Tracklist Container (Zero Cover Photos, Zero Duration Column) */}
+              {/* 2-Track Stream-Only Library Container (Zero Cover Photos, Zero Downloads, Zero Non-Member Leaks) */}
               {filteredFiles.length > 0 && (
                 <div className="rounded-2xl bg-[#050914]/95 border border-emerald-400/25 overflow-hidden shadow-[0_14px_40px_rgba(0,0,0,0.72)]">
                   {/* Column Header Row (Tablet & Desktop — 5 Balanced Columns) */}
-                  <div className="hidden md:grid md:grid-cols-[30px_48px_minmax(0,1fr)_116px_106px] lg:grid-cols-[36px_50px_minmax(0,1fr)_148px_120px] items-center gap-2.5 lg:gap-3 px-4 py-2.5 bg-black/55 border-b border-white/10 text-[10px] font-mono font-bold uppercase tracking-widest text-white/45">
+                  <div className="hidden md:grid md:grid-cols-[30px_48px_minmax(0,1fr)_116px_150px] lg:grid-cols-[36px_50px_minmax(0,1fr)_148px_168px] items-center gap-2.5 lg:gap-3 px-4 py-2.5 bg-black/55 border-b border-white/10 text-[10px] font-mono font-bold uppercase tracking-widest text-white/45">
                     <span className="text-center">#</span>
                     <span className="text-center">Play</span>
-                    <span>Track &amp; Format</span>
+                    <span>Track &amp; Access</span>
                     <span className="text-center">Waveform</span>
-                    <span className="text-right">{hasVaultMembership ? 'Master' : 'Access'}</span>
+                    <span className="text-right">{hasVaultMembership ? 'Playback' : 'Access'}</span>
                   </div>
 
                   <div className="divide-y divide-white/[0.07]">
                     {filteredFiles.map((track, idx) => {
                       const trackNum = track.trackNumber || String(idx + 1).padStart(2, '0');
                       const isPlaying = hasVaultMembership && playingAudioId === track.id;
-                      const bars = track.waveform || [28, 52, 74, 60, 86, 68, 92, 74, 54, 80, 88, 66, 58, 76, 50, 62, 40, 26];
+                      const isLoading = loadingStreamId === track.id;
+                      const unlockedMeta = hasVaultMembership ? memberUnreleasedMap[track.id] : undefined;
+                      const displayTitle = hasVaultMembership
+                        ? unlockedMeta?.title || `Unreleased Vault Track ${trackNum}`
+                        : `Track ${trackNum} · Locked`;
+                      const displayAudioMeta = hasVaultMembership ? unlockedMeta?.audioMeta : undefined;
+                      const bars =
+                        (hasVaultMembership && unlockedMeta?.waveform) || [
+                          28, 44, 62, 50, 72, 56, 78, 64, 48, 68, 74, 58, 52, 66, 46, 54, 38, 26,
+                        ];
 
                       return (
                         <div
                           key={track.id}
                           data-unreleased-track-row={track.id}
                           onClick={() => handleToggleAudio(track)}
+                          onContextMenu={(e) => e.preventDefault()}
                           role="button"
                           tabIndex={0}
                           onKeyDown={(e) => {
@@ -1480,8 +1453,8 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                           }`}
                         >
                           {/* Desktop & Tablet Structured Row */}
-                          <div className="hidden md:grid md:grid-cols-[30px_48px_minmax(0,1fr)_116px_106px] lg:grid-cols-[36px_50px_minmax(0,1fr)_148px_120px] items-center gap-2.5 lg:gap-3">
-                            {/* Track Number (Always Crisp) */}
+                          <div className="hidden md:grid md:grid-cols-[30px_48px_minmax(0,1fr)_116px_150px] lg:grid-cols-[36px_50px_minmax(0,1fr)_148px_168px] items-center gap-2.5 lg:gap-3">
+                            {/* Track Number */}
                             <span
                               className={`text-center font-mono text-xs font-bold tabular-nums transition-colors ${
                                 isPlaying
@@ -1492,7 +1465,7 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                               {trackNum}
                             </span>
 
-                            {/* Prominent Inviting Play Button (Always Crisp) */}
+                            {/* Stream / Play Button */}
                             <button
                               type="button"
                               data-track-play-btn={track.id}
@@ -1503,8 +1476,8 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                               aria-label={
                                 hasVaultMembership
                                   ? isPlaying
-                                    ? `Pause ${track.title}`
-                                    : `Play ${track.title}`
+                                    ? `Pause ${displayTitle}`
+                                    : `Stream ${displayTitle}`
                                   : `Unlock Track ${trackNum}`
                               }
                               className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center transition-all cursor-pointer touch-manipulation ${
@@ -1520,31 +1493,31 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                               )}
                             </button>
 
-                            {/* Track Title (Blurred for Non-Members, Crisp for Members) + Format Tag + Audio Metadata */}
+                            {/* Redacted Slot for Non-Members / Real Server Title for Active Members */}
                             <div className="min-w-0 space-y-1">
                               <div
                                 data-track-title={track.id}
                                 className={`text-xs lg:text-[13.5px] font-display font-bold leading-snug transition-colors ${
                                   isPlaying
                                     ? 'text-emerald-200'
-                                    : 'text-white group-hover:text-emerald-100'
-                                } ${!hasVaultMembership ? 'blur-[5.5px] select-none pointer-events-none' : ''}`}
+                                    : hasVaultMembership
+                                      ? 'text-white group-hover:text-emerald-100'
+                                      : 'text-white/75'
+                                }`}
                               >
-                                {track.title}
+                                {displayTitle}
                               </div>
                               <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono text-white/55">
                                 <span className={`px-1.5 py-0.5 rounded border text-[9px] font-extrabold tracking-wider uppercase ${track.badgeColor}`}>
                                   {track.typeBadge}
                                 </span>
-                                {track.audioMeta && (
-                                  <span className="text-white/50">{track.audioMeta}</span>
+                                {displayAudioMeta && (
+                                  <span className="text-white/50">{displayAudioMeta}</span>
                                 )}
-                                <span className="text-white/30">·</span>
-                                <span className="text-white/50">{track.size}</span>
                               </div>
                             </div>
 
-                            {/* Tablet & Desktop Procedural Waveform Visualization */}
+                            {/* Subtle Procedural Waveform Visualization */}
                             <div
                               aria-hidden="true"
                               className="flex items-center justify-between gap-[2px] h-7 px-2 rounded-lg bg-white/[0.025] border border-white/[0.06] group-hover:border-emerald-400/30 transition-colors"
@@ -1564,30 +1537,38 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                               ))}
                             </div>
 
-                            {/* Right Action / Lock Status (Always Crisp) */}
+                            {/* Stream-Only Action / Lock Status (ZERO Download Buttons) */}
                             <div className="flex justify-end">
                               {hasVaultMembership ? (
                                 <button
                                   type="button"
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    handleDownloadFile(track);
+                                    handleToggleAudio(track);
                                   }}
-                                  className="min-h-[40px] px-3 py-1.5 rounded-xl bg-cyan-400/15 hover:bg-cyan-400 border border-cyan-400/45 text-cyan-200 hover:text-black font-mono font-bold text-[11px] flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap touch-manipulation"
+                                  className={`min-h-[38px] px-3 py-1.5 rounded-xl border font-mono font-bold text-[11px] flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap touch-manipulation ${
+                                    isPlaying
+                                      ? 'bg-emerald-400 text-black border-emerald-300'
+                                      : 'bg-emerald-500/15 hover:bg-emerald-400 border-emerald-400/45 text-emerald-200 hover:text-black'
+                                  }`}
                                 >
-                                  <Download className="w-3.5 h-3.5 shrink-0" />
-                                  <span>WAV</span>
+                                  {isPlaying ? (
+                                    <Pause className="w-3.5 h-3.5 shrink-0" />
+                                  ) : (
+                                    <Play className="w-3.5 h-3.5 shrink-0" />
+                                  )}
+                                  <span>{isLoading ? 'Loading…' : isPlaying ? 'Pause' : 'Stream'}</span>
                                 </button>
                               ) : (
                                 <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-amber-500/12 border border-amber-400/35 text-amber-200 group-hover:bg-amber-400/20 group-hover:border-amber-300/60 font-mono text-[9.5px] font-bold uppercase tracking-wider whitespace-nowrap transition-colors">
                                   <Lock className="w-3 h-3 text-amber-300 shrink-0" />
-                                  <span>Members</span>
+                                  <span>Members Only · Stream</span>
                                 </span>
                               )}
                             </div>
                           </div>
 
-                          {/* Mobile Stacked Row (< 768px — Crisp Numbers/Tags, Blurred Non-Member Titles, Zero Duration) */}
+                          {/* Mobile Stacked Row (< 768px — Zero Downloads, Zero Non-Member Leaks) */}
                           <div className="flex md:hidden items-start gap-3">
                             <button
                               type="button"
@@ -1599,8 +1580,8 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                               aria-label={
                                 hasVaultMembership
                                   ? isPlaying
-                                    ? `Pause ${track.title}`
-                                    : `Play ${track.title}`
+                                    ? `Pause ${displayTitle}`
+                                    : `Stream ${displayTitle}`
                                   : `Unlock Track ${trackNum}`
                               }
                               className={`mt-0.5 w-11 h-11 min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center shrink-0 transition-all cursor-pointer touch-manipulation ${
@@ -1626,11 +1607,8 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                                   <span className="font-mono text-emerald-400/90 mr-1.5 tabular-nums">
                                     {trackNum}.
                                   </span>
-                                  <span
-                                    data-track-title-mobile={track.id}
-                                    className={!hasVaultMembership ? 'blur-[5.5px] select-none pointer-events-none' : undefined}
-                                  >
-                                    {track.title}
+                                  <span data-track-title-mobile={track.id}>
+                                    {displayTitle}
                                   </span>
                                 </div>
                               </div>
@@ -1658,17 +1636,17 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                                     type="button"
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      handleDownloadFile(track);
+                                      handleToggleAudio(track);
                                     }}
-                                    className="min-h-[34px] px-2.5 py-1 rounded-lg bg-cyan-400/15 active:bg-cyan-400 border border-cyan-400/45 text-cyan-200 active:text-black font-mono font-bold text-[10px] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap touch-manipulation shrink-0"
+                                    className="min-h-[34px] px-2.5 py-1 rounded-lg bg-emerald-500/15 active:bg-emerald-400 border border-emerald-400/45 text-emerald-200 active:text-black font-mono font-bold text-[10px] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap touch-manipulation shrink-0"
                                   >
-                                    <Download className="w-3 h-3 shrink-0" />
-                                    <span>WAV</span>
+                                    {isPlaying ? <Pause className="w-3 h-3 shrink-0" /> : <Play className="w-3 h-3 shrink-0" />}
+                                    <span>{isLoading ? 'Loading…' : isPlaying ? 'Pause' : 'Stream'}</span>
                                   </button>
                                 ) : (
                                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/12 border border-amber-400/35 text-amber-200 font-mono text-[8.5px] font-bold uppercase tracking-wider whitespace-nowrap shrink-0">
                                     <Lock className="w-2.5 h-2.5 text-amber-300 shrink-0" />
-                                    <span>Members</span>
+                                    <span>Members · Stream</span>
                                   </span>
                                 )}
                               </div>
@@ -2216,7 +2194,7 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                     </div>
 
                     <p className="text-xs sm:text-sm font-sans text-white/80 leading-relaxed">
-                      Unlock the Vault to stream and download all unreleased Sillow Mill / Äkinoya tracks—including 24-bit WAV studio cuts, raw vocal demos, and vault-only alternate mixes.
+                      Unlock the Vault to stream both exclusive unreleased Sillow Mill / Äkinoya studio cuts inside the protected vault player. Stream-only — downloads are disabled to protect unreleased masters.
                     </p>
 
                     {/* Locked Selected Track Preview Strip */}
@@ -2232,9 +2210,9 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                             </div>
                             <div
                               data-lock-modal-track-title="true"
-                              className="text-xs sm:text-[13px] font-display font-bold text-white leading-snug blur-[5.5px] select-none pointer-events-none"
+                              className="text-xs sm:text-[13px] font-display font-bold text-white/80 leading-snug select-none"
                             >
-                              {lockedAudioPromptTrack.title}
+                              Track {lockedAudioPromptTrack.trackNumber || '01'} · Locked
                             </div>
                           </div>
                         </div>
