@@ -41,7 +41,7 @@ import {
 } from 'lucide-react';
 import { soundManager } from '../utils/audio';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
-import { openFreeWallpaperPackModal } from './FreeWallpaperPackModal';
+import { openFreeWallpaperPackModal } from '../utils/wallpaperModal';
 import { VAULT_FOLDER_IDS, type VaultFolderId } from '../utils/drive';
 import { BINGAA_PDF_URL, BINGAA_PDF_FILENAME, BINGAA_COVER_URL, BINGAA_COVER_FILENAME } from '../utils/certificate';
 
@@ -622,42 +622,67 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
     };
   }, [clearProtectedAudio]);
 
+  const unreleasedPrefetchedRef = useRef<boolean>(false);
+  const unreleasedFetchPromiseRef = useRef<Promise<void> | null>(null);
+
+  const prefetchUnreleasedCatalog = useCallback(
+    async (force = false) => {
+      if (!force && (unreleasedPrefetchedRef.current || unreleasedFetchPromiseRef.current)) {
+        return unreleasedFetchPromiseRef.current || undefined;
+      }
+      const run = (async () => {
+        try {
+          const headers: Record<string, string> = {};
+          if (hasVaultMembership) {
+            const token = await getVaultBearerToken();
+            if (token) headers.Authorization = `Bearer ${token}`;
+          }
+          const res = await fetch('/api/vault/unreleased', { headers });
+          if (!res.ok) return;
+          const json = await res.json().catch(() => null);
+          unreleasedPrefetchedRef.current = true;
+          if (hasVaultMembership && json?.success && json.memberUnlocked && Array.isArray(json.tracks)) {
+            const map: Record<string, { title: string; duration?: string; audioMeta?: string; waveform?: number[]; description?: string }> = {};
+            for (const t of json.tracks) {
+              if (t?.id && !t.locked) {
+                map[t.id] = {
+                  title: t.title,
+                  duration: t.duration,
+                  audioMeta: t.audioMeta,
+                  waveform: t.waveform,
+                  description: t.description,
+                };
+              }
+            }
+            setMemberUnreleasedMap(map);
+          }
+        } catch {
+          // Non-fatal prefetch error
+        } finally {
+          unreleasedFetchPromiseRef.current = null;
+        }
+      })();
+      unreleasedFetchPromiseRef.current = run;
+      return run;
+    },
+    [hasVaultMembership, getVaultBearerToken]
+  );
+
+  // Reset cached Folder 04 metadata whenever membership status changes
+  useEffect(() => {
+    unreleasedPrefetchedRef.current = false;
+    if (!hasVaultMembership) {
+      setMemberUnreleasedMap({});
+    }
+  }, [hasVaultMembership]);
+
   // Fetch real Folder 04 track metadata strictly for authenticated active members
   useEffect(() => {
     if (!hasVaultMembership || selectedFolderId !== VAULT_FOLDER_IDS.UNRELEASED_MUSIC) {
-      if (!hasVaultMembership) setMemberUnreleasedMap({});
       return;
     }
-    let cancelled = false;
-    (async () => {
-      try {
-        const token = await getVaultBearerToken();
-        const headers: Record<string, string> = {};
-        if (token) headers.Authorization = `Bearer ${token}`;
-        const res = await fetch('/api/vault/unreleased', { headers });
-        if (!res.ok) return;
-        const json = await res.json().catch(() => null);
-        if (!cancelled && json?.success && json.memberUnlocked && Array.isArray(json.tracks)) {
-          const map: Record<string, { title: string; duration?: string; audioMeta?: string; waveform?: number[]; description?: string }> = {};
-          for (const t of json.tracks) {
-            if (t?.id && !t.locked) {
-              map[t.id] = {
-                title: t.title,
-                duration: t.duration,
-                audioMeta: t.audioMeta,
-                waveform: t.waveform,
-                description: t.description,
-              };
-            }
-          }
-          setMemberUnreleasedMap(map);
-        }
-      } catch {}
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [hasVaultMembership, selectedFolderId, getVaultBearerToken]);
+    void prefetchUnreleasedCatalog(Object.keys(memberUnreleasedMap).length === 0);
+  }, [hasVaultMembership, selectedFolderId, prefetchUnreleasedCatalog]);
 
   // Escape-to-close & scroll lock for Member-Only Audio Lock Modal
   useEffect(() => {
@@ -1481,7 +1506,9 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                       <div
                         key={folder.id}
                         onClick={() => handleOpenFolder(folder)}
-                        className={`group rounded-2xl border transition-all cursor-pointer p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#080d1a]/90 ${folder.accentClass}`}
+                        onMouseEnter={folder.isMusicLibrary ? () => void prefetchUnreleasedCatalog() : undefined}
+                        onTouchStart={folder.isMusicLibrary ? () => void prefetchUnreleasedCatalog() : undefined}
+                        className={`group rounded-2xl border transition-[transform,opacity,border-color,box-shadow] duration-200 cursor-pointer p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#080d1a]/90 ${folder.accentClass}`}
                       >
                         <div className="flex items-start sm:items-center gap-3.5 min-w-0">
                           <div
@@ -1539,7 +1566,9 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                     <div
                       key={folder.id}
                       onClick={() => handleOpenFolder(folder)}
-                      className={`group rounded-2xl border transition-all cursor-pointer flex flex-col justify-between p-5 bg-gradient-to-b from-[#0b1224]/95 via-[#070c18]/95 to-[#050811] ${folder.accentClass} shadow-[0_10px_30px_rgba(0,0,0,0.65)] hover:shadow-[0_12px_36px_rgba(0,242,254,0.14)]`}
+                      onMouseEnter={folder.isMusicLibrary ? () => void prefetchUnreleasedCatalog() : undefined}
+                      onTouchStart={folder.isMusicLibrary ? () => void prefetchUnreleasedCatalog() : undefined}
+                      className={`group rounded-2xl border transition-[transform,opacity,border-color,box-shadow] duration-200 cursor-pointer flex flex-col justify-between p-5 bg-gradient-to-b from-[#0b1224]/95 via-[#070c18]/95 to-[#050811] ${folder.accentClass} shadow-[0_10px_30px_rgba(0,0,0,0.65)] hover:shadow-[0_12px_36px_rgba(0,242,254,0.14)]`}
                       style={{ transform: 'translateZ(0)' }}
                     >
                       <div className="space-y-3.5">
@@ -2360,6 +2389,8 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                               <img
                                 src={file.previewImg}
                                 alt={file.previewAlt || file.title}
+                                width={640}
+                                height={360}
                                 loading="lazy"
                                 decoding="async"
                                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 pointer-events-none"
@@ -2555,7 +2586,7 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setSelectedFileForPreview(null)}
-              className="fixed inset-0 bg-black/90 backdrop-blur-md"
+              className="fixed inset-0 bg-black/90 backdrop-blur-none sm:backdrop-blur-md"
             />
 
             <motion.div
@@ -2595,6 +2626,10 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                   <img
                     src={selectedFileForPreview.previewImg}
                     alt={selectedFileForPreview.previewAlt || selectedFileForPreview.title}
+                    width={960}
+                    height={540}
+                    loading="lazy"
+                    decoding="async"
                     className={`w-full h-full ${
                       selectedFileForPreview.previewImg === bingaaComicCover ? 'object-contain' : 'object-cover'
                     }`}
@@ -2659,7 +2694,7 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                 transition={{ duration: 0.2, ease: 'easeOut' }}
                 style={{ zIndex: 150000 }}
                 onClick={() => setLockedAudioPromptTrack(null)}
-                className="fixed inset-0 z-[150000] flex items-center justify-center p-3.5 sm:p-5 bg-black/85 backdrop-blur-md"
+                className="fixed inset-0 z-[150000] flex items-center justify-center p-3.5 sm:p-5 bg-black/85 backdrop-blur-none sm:backdrop-blur-md"
               >
                 <motion.div
                   key="member-audio-lock-card"

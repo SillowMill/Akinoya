@@ -40,6 +40,18 @@ export const VALID_SHOWCASE_CATEGORIES: ReadonlyArray<ShowcaseCategory> = [
   'Lore',
 ];
 
+export function sanitizeLoungeUserText(raw: unknown): string {
+  let text = String(raw ?? '');
+  text = text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
+  text = text.replace(/<(script|iframe|style|object|embed|svg|math)\b[^>]*>[\s\S]*?<\/\1>/gi, '');
+  text = text.replace(/<\/?[a-z][a-z0-9-]*(\s+[^<>]*)?\/?>/gi, '');
+  text = text.replace(/<\s*(script|iframe|img|svg|object|embed|link|meta|body|form)\b[^>]*/gi, '');
+  text = text.replace(/\b(?:javascript|vbscript)\s*:/gi, '');
+  text = text.replace(/\bdata\s*:\s*text\/html\b/gi, '');
+  text = text.replace(/\bon[a-z]{2,20}\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+  return text.replace(/[ \t]{2,}/g, ' ').trim();
+}
+
 export function normalizeLoungeChannel(raw?: string | null): LoungeChatChannel {
   const clean = String(raw || '').trim().toLowerCase();
   if (clean === 'lounge' || clean === 'general-lounge' || clean === 'general') return 'lounge';
@@ -1165,7 +1177,7 @@ export function postLoungeChatMessage(params: {
     };
   }
 
-  const cleanBody = String(params.body || '').trim();
+  const cleanBody = sanitizeLoungeUserText(params.body);
   if (!cleanBody) {
     return { success: false, code: 'EMPTY_MESSAGE', error: 'Write a message before sending.' };
   }
@@ -1225,9 +1237,9 @@ export function createLoungeShowcasePost(params: {
     };
   }
   const postType: LoungePostType = params.postType === 'question' ? 'question' : 'feedback';
-  const title = String(params.title || '').trim();
-  const pitch = String(params.pitch || '').trim();
-  const feedbackQuestion = String(params.feedbackQuestion || '').trim();
+  const title = sanitizeLoungeUserText(params.title);
+  const pitch = sanitizeLoungeUserText(params.pitch);
+  const feedbackQuestion = sanitizeLoungeUserText(params.feedbackQuestion);
   const category = VALID_SHOWCASE_CATEGORIES.includes(params.category as ShowcaseCategory)
     ? (params.category as ShowcaseCategory)
     : postType === 'question'
@@ -1329,7 +1341,7 @@ export function addLoungeShowcaseReply(params: {
     };
   }
   const postId = String(params.postId || '').trim();
-  const cleanBody = String(params.body || '').trim();
+  const cleanBody = sanitizeLoungeUserText(params.body);
   if (!postId) {
     return { success: false, code: 'MISSING_POST_ID', error: 'Post ID is required.' };
   }

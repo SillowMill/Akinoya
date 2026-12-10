@@ -1,6 +1,6 @@
 import React from 'react';
 import { ShieldCheck, Scale, Gift } from 'lucide-react';
-import { openFreeWallpaperPackModal } from './FreeWallpaperPackModal';
+import { openFreeWallpaperPackModal } from '../utils/wallpaperModal';
 
 export type FooterNavRoute = 'licensing' | 'privacy' | 'kyc';
 

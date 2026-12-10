@@ -73,15 +73,22 @@ const PioneerLounge = React.lazy(() =>
   import('./PioneerLounge').then((m) => ({ default: m.PioneerLounge }))
 );
 
-const HubModuleLoading: React.FC<{ label?: string }> = ({ label = 'LOADING MODULE...' }) => (
+const HubModuleLoading: React.FC<{ label?: string; minHeightClass?: string }> = ({
+  label = 'LOADING MODULE...',
+  minHeightClass = 'min-h-[540px]',
+}) => (
   <div
     style={{ willChange: 'opacity, transform' }}
-    className="flex flex-col items-center justify-center p-8 sm:p-12 space-y-3 min-h-[360px] rounded-3xl bg-[#040711] border border-cyan-500/20 transform-gpu"
+    className={`flex flex-col items-center justify-center p-8 sm:p-12 space-y-4 ${minHeightClass} rounded-3xl bg-[#040711] border border-cyan-500/20 transform-gpu`}
   >
     <div className="w-9 h-9 rounded-full border-2 border-cyan-400 border-t-transparent animate-spin shadow-[0_0_15px_rgba(0,242,254,0.4)]" />
     <span className="text-xs font-mono text-cyan-300 tracking-wider uppercase animate-pulse font-bold">
       {label}
     </span>
+    <div className="w-full max-w-2xl grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4 opacity-40 pointer-events-none" aria-hidden="true">
+      <div className="h-24 rounded-2xl bg-white/[0.04] border border-white/10" />
+      <div className="h-24 rounded-2xl bg-white/[0.04] border border-white/10" />
+    </div>
   </div>
 );
 import { getStoredCreators } from '../data/creators';
@@ -1502,7 +1509,7 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
                     exit={{ opacity: 0, y: -12 }}
                     className="space-y-6"
                   >
-                    <React.Suspense fallback={<HubModuleLoading label="INITIALIZING DRIVE VAULT..." />}>
+                    <React.Suspense fallback={<HubModuleLoading label="INITIALIZING DRIVE VAULT..." minHeightClass="min-h-[680px]" />}>
                       <DriveFolderVault
                         isMember={userHasAnnual}
                         initialFolderId={targetVaultFolderId}
@@ -1524,7 +1531,7 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
             exit={{ opacity: 0, y: -12 }}
             className="space-y-6"
           >
-            <React.Suspense fallback={<HubModuleLoading label="INITIALIZING PIONEER LOUNGE..." />}>
+            <React.Suspense fallback={<HubModuleLoading label="INITIALIZING PIONEER LOUNGE..." minHeightClass="min-h-[900px]" />}>
               <PioneerLounge
                 isMember={userHasAnnual}
                 isAuthenticated={isAuthenticated}

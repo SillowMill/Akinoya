@@ -20,7 +20,9 @@ import {
 } from 'lucide-react';
 import { soundManager } from '../utils/audio';
 
-export const OPEN_WALLPAPER_PACK_EVENT = 'akinoya-open-wallpaper-pack';
+import { OPEN_WALLPAPER_PACK_EVENT, openFreeWallpaperPackModal } from '../utils/wallpaperModal';
+export { OPEN_WALLPAPER_PACK_EVENT, openFreeWallpaperPackModal };
+
 const WALLPAPER_WAITLIST_STORAGE_KEY = 'akinoya_wallpaper_waitlist_email';
 
 export interface WallpaperDeviceSlot {
@@ -54,12 +56,6 @@ export const FREE_WALLPAPER_SLOTS: WallpaperDeviceSlot[] = [
     glowGradient: 'from-indigo-400/35 via-cyan-400/25 to-amber-400/25',
   },
 ];
-
-export function openFreeWallpaperPackModal(): void {
-  if (typeof window === 'undefined') return;
-  soundManager.playTone(620, 0.05);
-  window.dispatchEvent(new CustomEvent(OPEN_WALLPAPER_PACK_EVENT));
-}
 
 export interface FreeWallpaperPackModalProps {
   /** Kept for compatibility with App mount; modal strictly opens on explicit user click */

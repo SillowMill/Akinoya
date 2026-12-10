@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { soundManager } from '../utils/audio';
 import { BingaaCoverImage } from './BingaaCoverImage';
-import { openFreeWallpaperPackModal } from './FreeWallpaperPackModal';
+import { openFreeWallpaperPackModal } from '../utils/wallpaperModal';
 import akinoyaPassCard from '../assets/images/akinoya_pass_card_1790852652003.webp';
 import akinoyaHeroBg from '../assets/images/akinoya_hero_bg.webp';
 import bingaaComicCover from '../assets/images/bingaa_comic_cover.webp';

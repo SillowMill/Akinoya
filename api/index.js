@@ -8874,6 +8874,17 @@ var VALID_SHOWCASE_CATEGORIES = [
   "Visual Art",
   "Lore"
 ];
+function sanitizeLoungeUserText(raw) {
+  let text = String(raw ?? "");
+  text = text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "");
+  text = text.replace(/<(script|iframe|style|object|embed|svg|math)\b[^>]*>[\s\S]*?<\/\1>/gi, "");
+  text = text.replace(/<\/?[a-z][a-z0-9-]*(\s+[^<>]*)?\/?>/gi, "");
+  text = text.replace(/<\s*(script|iframe|img|svg|object|embed|link|meta|body|form)\b[^>]*/gi, "");
+  text = text.replace(/\b(?:javascript|vbscript)\s*:/gi, "");
+  text = text.replace(/\bdata\s*:\s*text\/html\b/gi, "");
+  text = text.replace(/\bon[a-z]{2,20}\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "");
+  return text.replace(/[ \t]{2,}/g, " ").trim();
+}
 function normalizeLoungeChannel(raw) {
   const clean2 = String(raw || "").trim().toLowerCase();
   if (clean2 === "lounge" || clean2 === "general-lounge" || clean2 === "general") return "lounge";
@@ -9686,7 +9697,7 @@ function postLoungeChatMessage(params) {
       error: "Posting in #news is reserved for Odi Selis & weekly studio drops."
     };
   }
-  const cleanBody = String(params.body || "").trim();
+  const cleanBody = sanitizeLoungeUserText(params.body);
   if (!cleanBody) {
     return { success: false, code: "EMPTY_MESSAGE", error: "Write a message before sending." };
   }
@@ -9731,9 +9742,9 @@ function createLoungeShowcasePost(params) {
     };
   }
   const postType = params.postType === "question" ? "question" : "feedback";
-  const title = String(params.title || "").trim();
-  const pitch = String(params.pitch || "").trim();
-  const feedbackQuestion = String(params.feedbackQuestion || "").trim();
+  const title = sanitizeLoungeUserText(params.title);
+  const pitch = sanitizeLoungeUserText(params.pitch);
+  const feedbackQuestion = sanitizeLoungeUserText(params.feedbackQuestion);
   const category = VALID_SHOWCASE_CATEGORIES.includes(params.category) ? params.category : postType === "question" ? "Visualizer 2D" : "Remix";
   const attachment = sanitizeAttachmentInput(params.attachment);
   if (title.length < 3 || title.length > 110) {
@@ -9809,7 +9820,7 @@ function addLoungeShowcaseReply(params) {
     };
   }
   const postId = String(params.postId || "").trim();
-  const cleanBody = String(params.body || "").trim();
+  const cleanBody = sanitizeLoungeUserText(params.body);
   if (!postId) {
     return { success: false, code: "MISSING_POST_ID", error: "Post ID is required." };
   }
@@ -10984,10 +10995,15 @@ var mediaProxyRateLimiter = new SlidingWindowRateLimiter({
   maxRequests: 240,
   windowMs: 6e4
 });
+var authPostRateLimiter = new SlidingWindowRateLimiter({
+  maxRequests: 15,
+  windowMs: 15 * 6e4
+});
 var loungeWriteRateLimiter = new SlidingWindowRateLimiter({
-  maxRequests: 60,
+  maxRequests: 20,
   windowMs: 6e4
 });
+var API_CONTENT_SECURITY_POLICY = "default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com https://va.vercel-scripts.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob: data: https:; connect-src 'self' blob: https://*.supabase.co wss://*.supabase.co https://api.stripe.com https://vitals.vercel-insights.com https://va.vercel-scripts.com; worker-src 'self' blob:; frame-src 'self' https://js.stripe.com https://checkout.stripe.com https://hooks.stripe.com; object-src 'none'; base-uri 'self'; form-action 'self' https://checkout.stripe.com; frame-ancestors 'none'";
 function getClientIp(req) {
   const fwd = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
   return fwd || req.ip || req.socket?.remoteAddress || "unknown";
@@ -11036,7 +11052,35 @@ function isProtectedAdminRequest(req) {
   return false;
 }
 var apiApp = express();
+apiApp.disable("x-powered-by");
 var apiRouter = express.Router();
+apiApp.use((_req, res, next) => {
+  res.setHeader("Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=(), interest-cohort=()");
+  res.setHeader("Content-Security-Policy", API_CONTENT_SECURITY_POLICY);
+  next();
+});
+apiRouter.use("/auth", (req, res, next) => {
+  if (req.method !== "POST") {
+    next();
+    return;
+  }
+  const rate = authPostRateLimiter.check(`auth:${getClientIp(req)}`);
+  if (!rate.allowed) {
+    res.setHeader("Retry-After", String(rate.retryAfterSeconds));
+    res.status(429).json({
+      success: false,
+      code: "RATE_LIMITED",
+      error: "Too many authentication attempts. Please wait a few minutes before trying again.",
+      retryAfterSeconds: rate.retryAfterSeconds
+    });
+    return;
+  }
+  next();
+});
 apiRouter.get("/", (_req, res) => {
   res.setHeader("Cache-Control", "no-store");
   res.status(200).json({
@@ -14229,7 +14273,7 @@ apiRouter.post("/lounge/chat", async (req, res) => {
       return;
     }
     const channel = String(req.body?.channel || "lounge").trim();
-    const bodyText = String(req.body?.body || req.body?.message || "");
+    const bodyText = sanitizeLoungeUserText(req.body?.body || req.body?.message || "");
     const scanOutcome = await scanMessageLinks(bodyText);
     if (!scanOutcome.safe) {
       res.status(400).json({
@@ -14305,17 +14349,20 @@ apiRouter.post("/lounge/showcase", async (req, res) => {
     }
     const linkCheck = sanitizeOptionalHttpUrl(req.body?.mediaUrl || req.body?.url);
     const linkPreview = linkCheck.valid && linkCheck.url ? await fetchLinkPreview(linkCheck.url) : null;
+    const sanitizedTitle = sanitizeLoungeUserText(req.body?.title);
+    const sanitizedPitch = sanitizeLoungeUserText(req.body?.pitch || req.body?.description);
+    const sanitizedQuestion = sanitizeLoungeUserText(req.body?.feedbackQuestion || req.body?.question);
     const result = await loungeWriteMutex.run(
       "lounge:store",
       async () => createLoungeShowcasePost({
         linkPreview,
         postType: req.body?.postType,
-        title: req.body?.title,
+        title: sanitizedTitle,
         category: req.body?.category,
         mediaUrl: req.body?.mediaUrl || req.body?.url,
         attachment: req.body?.attachment || null,
-        pitch: req.body?.pitch || req.body?.description,
-        feedbackQuestion: req.body?.feedbackQuestion || req.body?.question,
+        pitch: sanitizedPitch,
+        feedbackQuestion: sanitizedQuestion,
         actor
       })
     );
@@ -14348,7 +14395,7 @@ apiRouter.post("/lounge/showcase/:id/reply", async (req, res) => {
       return;
     }
     const postId = String(req.params?.id || "").trim();
-    const replyBody = String(req.body?.body || req.body?.comment || "");
+    const replyBody = sanitizeLoungeUserText(req.body?.body || req.body?.comment || "");
     const result = await loungeWriteMutex.run(
       "lounge:store",
       async () => addLoungeShowcaseReply({ postId, body: replyBody, actor })

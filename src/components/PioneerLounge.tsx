@@ -207,7 +207,10 @@ const LinkPreviewCard: React.FC<{ url: string; preview?: LoungeLinkPreview | nul
         <img
           src={preview!.imageUrl as string}
           alt=""
+          width={128}
+          height={96}
           loading="lazy"
+          decoding="async"
           referrerPolicy="no-referrer"
           onError={() => setImgFailed(true)}
           className="w-24 sm:w-32 shrink-0 object-cover bg-black/60 border-r border-white/10"
@@ -987,7 +990,10 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
             <img
               src={att.url}
               alt={att.originalName}
+              width={640}
+              height={300}
               loading="lazy"
+              decoding="async"
               className="w-full max-h-[300px] object-contain mx-auto"
             />
           </a>
@@ -1472,9 +1478,9 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
             {!hasMemberAccess && (
               <div
                 data-chat-blur-gate
-                className="absolute inset-0 z-20 flex items-center justify-center p-4 sm:p-5 bg-[#050811]/55 backdrop-blur-sm"
+                className="absolute inset-0 z-20 flex items-center justify-center p-4 sm:p-5 bg-[#050811]/65 backdrop-blur-none sm:backdrop-blur-sm"
               >
-                <div className="w-full max-w-sm rounded-2xl bg-[#0a1020]/90 border border-cyan-400/35 p-5 sm:p-6 text-center space-y-4 shadow-[0_0_45px_rgba(0,242,254,0.16)] backdrop-blur-xl">
+                <div className="w-full max-w-sm rounded-2xl bg-[#0a1020]/95 border border-cyan-400/35 p-5 sm:p-6 text-center space-y-4 shadow-[0_0_45px_rgba(0,242,254,0.16)] backdrop-blur-none sm:backdrop-blur-xl">
                   <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-400/20 via-cyan-400/15 to-purple-500/20 border border-amber-300/45 flex items-center justify-center mx-auto text-amber-300">
                     <Lock className="w-5 h-5" />
                   </div>
@@ -1838,6 +1844,10 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
                               <img
                                 src={uploadedAttachment.url}
                                 alt={uploadedAttachment.originalName}
+                                width={36}
+                                height={36}
+                                loading="lazy"
+                                decoding="async"
                                 className="w-9 h-9 rounded-lg object-cover border border-white/15 shrink-0"
                               />
                             ) : (

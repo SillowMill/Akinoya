@@ -300,8 +300,56 @@ if (!errors.some((e) => e.includes('Gate 5'))) {
   ok('Gate 5 · Data Hygiene', 'Zero E2E test markers or leftover test uploads in data/');
 }
 
+// ─── GATE 6: Build Artifacts, Source Maps & Secret/Title Leak Guard ───────────
+const distAssetsDir = path.join(ROOT, 'dist/assets');
+if (!fs.existsSync(distAssetsDir)) {
+  warn('Gate 6 · Build Security', 'dist/assets/ not found yet — run `npm run build` before final verification');
+} else {
+  const assetFiles = fs.readdirSync(distAssetsDir);
+  const mapFiles = assetFiles.filter((f) => f.endsWith('.map'));
+  if (mapFiles.length > 0) {
+    fail('Gate 6 · Build Security', `Production source maps detected in dist/assets/: ${mapFiles.join(', ')}`);
+  }
+
+  const FORBIDDEN_CLIENT_SECRETS = [
+    'SUPABASE_SERVICE_ROLE_KEY',
+    'VAULT_HMAC_SECRET',
+    'VAULT_STREAM_SECRET',
+    'VAULT_DOWNLOAD_SECRET',
+    'STRIPE_SECRET_KEY',
+    'STRIPE_WEBHOOK_SECRET',
+    'RESEND_API_KEY',
+    'GOOGLE_SHEETS_CLIENT_SECRET',
+    'GOOGLE_SHEETS_REFRESH_TOKEN',
+    'GEMINI_API_KEY',
+    'Thought That I',
+    'One More Time',
+    'Right Now',
+  ];
+
+  const jsFiles = assetFiles.filter((f) => f.endsWith('.js'));
+  for (const jsFile of jsFiles) {
+    const content = fs.readFileSync(path.join(distAssetsDir, jsFile), 'utf8');
+    if (content.includes('sourceMappingURL=')) {
+      fail('Gate 6 · Build Security', `Inline sourceMappingURL reference found in dist/assets/${jsFile}`);
+    }
+    for (const secret of FORBIDDEN_CLIENT_SECRETS) {
+      if (content.includes(secret)) {
+        fail('Gate 6 · Build Security', `Sensitive string "${secret}" leaked in client bundle dist/assets/${jsFile}`);
+      }
+    }
+  }
+
+  if (!errors.some((e) => e.includes('Gate 6'))) {
+    ok(
+      'Gate 6 · Build Security',
+      `0 .map files, 0 server secret leaks, and 0 unreleased track title leaks across ${jsFiles.length} client bundle(s)`
+    );
+  }
+}
+
 // ─── Report Summary ───────────────────────────────────────────────────────────
-console.log('\n=== SILLOW MILL EMPLOYEE ENGINE — 5-GATE SELF-CHECK ===');
+console.log('\n=== SILLOW MILL EMPLOYEE ENGINE — 6-GATE SELF-CHECK ===');
 for (const line of passed) console.log(' ', line);
 for (const line of warnings) console.warn(' ', line);
 for (const line of errors) console.error(' ', line);
