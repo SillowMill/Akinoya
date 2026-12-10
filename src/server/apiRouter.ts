@@ -3606,7 +3606,7 @@ apiRouter.get('/vault/preview/:trackId', (req: Request, res: Response): void => 
       res.status(403).json({
         success: false,
         code: 'MEMBERSHIP_REQUIRED',
-        error: 'Preview is only available for Track 01.',
+        error: 'Preview is not available for this track. Unlock the Vault to stream.',
       });
       return;
     }

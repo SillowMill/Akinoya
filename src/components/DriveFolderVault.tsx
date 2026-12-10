@@ -79,8 +79,10 @@ export interface DriveFile {
   isAudio?: boolean;
   audioSrc?: string;
   streamOnly?: boolean;
-  /** Optional guest preview cap in seconds (Track #1 only) */
+  /** Optional guest preview cap in seconds (e.g. 28s on Track #1, 16s on Track #2) */
   previewSeconds?: number;
+  /** Optional guest preview fade-out start second (e.g. 25.5s on Track #1, 14.0s on Track #2) */
+  previewFadeStartSeconds?: number;
   description: string;
   /** Optional monthly release date (ISO YYYY-MM-DD) for scheduled drops such as A Cappella Stems */
   unlockIsoDate?: string;
@@ -284,25 +286,22 @@ const VAULT_FOLDERS: DriveFolder[] = [
   },
 
   // =========================================================================
-  // FOLDER 4 — Unreleased Music (Full Vault Library Tracklist · 10 Tracks)
-  // =========================================================================
-  // =========================================================================
-  // FOLDER 4 — Unreleased Music (2 Stream-Only Tracks — Zero Client Metadata Leak)
+  // FOLDER 4 — Unreleased Music (3 Stream-Only Tracks — Zero Client Metadata Leak)
   // =========================================================================
   {
     id: VAULT_FOLDER_IDS.UNRELEASED_MUSIC,
     numberLabel: 'FOLDER 04',
     name: '04_Unreleased_Music',
     displayName: 'Unreleased Music',
-    subtitleTag: '2 Exclusive Tracks',
+    subtitleTag: '3 Exclusive Tracks',
     description:
-      'Stream 2 exclusive unreleased Sillow Mill / Äkinoya studio cuts inside the vault player. Stream-only — downloads are disabled to protect unreleased masters.',
+      'Stream 3 exclusive unreleased Sillow Mill / Äkinoya studio cuts inside the vault player. Stream-only — downloads are disabled to protect unreleased masters.',
     accentClass: 'border-emerald-400/40 hover:border-emerald-300/75',
     iconBgClass: 'bg-emerald-950/80 border-emerald-400/45 text-emerald-300',
-    itemCount: 2,
+    itemCount: 3,
     totalSize: 'Stream Only',
     isMusicLibrary: true,
-    previewHighlights: ['2 Exclusive Tracks', 'Protected Vault Stream', 'Stream-Only Access'],
+    previewHighlights: ['3 Exclusive Tracks', 'Protected Vault Stream', 'Stream-Only Access'],
     // Redacted placeholder slots only — real titles, BPM/key, waveforms, and ephemeral
     // stream URLs are strictly served from authenticated `/api/vault/*` endpoints.
     files: [
@@ -319,6 +318,7 @@ const VAULT_FOLDERS: DriveFolder[] = [
         isAudio: true,
         streamOnly: true,
         previewSeconds: 28,
+        previewFadeStartSeconds: 25.5,
         description:
           'Exclusive unreleased Sillow Mill studio cut — 28-second guest preview available, full stream unlocked for Pioneer Members.',
       },
@@ -334,8 +334,25 @@ const VAULT_FOLDERS: DriveFolder[] = [
         modified: 'Vault Exclusive',
         isAudio: true,
         streamOnly: true,
+        previewSeconds: 16,
+        previewFadeStartSeconds: 14.0,
         description:
-          'Exclusive unreleased Äkinoya late-night studio cut — stream-only inside the protected vault player.',
+          'Exclusive unreleased Sillow Mill studio cut — 16-second guest preview available, full stream unlocked for Pioneer Members.',
+      },
+      {
+        id: 'unreleased-03',
+        trackNumber: '03',
+        name: 'Track_03_Locked',
+        title: 'Track 03 · Locked',
+        extension: 'STREAM',
+        size: 'Stream Only',
+        typeBadge: 'STREAM ONLY',
+        badgeColor: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/45',
+        modified: 'Vault Exclusive',
+        isAudio: true,
+        streamOnly: true,
+        description:
+          'Exclusive unreleased Äkinoya late-night studio cut — stream-only inside the protected vault player for active Pioneer Members.',
       },
     ],
   },
@@ -705,7 +722,7 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
           setAudioDurationSec(file.previewSeconds);
           setActiveStreamUrl(json.streamUrl);
           // Never leak real track title to OS lockscreen for non-members
-          updateLockscreenMediaSession('Unreleased Preview #01');
+          updateLockscreenMediaSession(`Unreleased Preview #${file.trackNumber || '01'}`);
           soundManager.playTone(640, 0.06);
           if (audioRef.current) {
             try {
@@ -968,8 +985,9 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
         onContextMenu={(e) => e.preventDefault()}
         onLoadedMetadata={(e) => {
           const el = e.currentTarget;
+          const previewCap = playingTrack?.previewSeconds || 28;
           if (Number.isFinite(el.duration) && el.duration > 0) {
-            setAudioDurationSec(isGuestPreviewActive ? Math.min(28, el.duration) : el.duration);
+            setAudioDurationSec(isGuestPreviewActive ? Math.min(previewCap, el.duration) : el.duration);
           }
         }}
         onPlay={() => {
@@ -992,8 +1010,8 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
           const el = e.currentTarget;
           const t = el.currentTime || 0;
           if (isGuestPreviewActive) {
-            const cap = 28.0;
-            const fadeStart = 25.5;
+            const cap = playingTrack?.previewSeconds || 28.0;
+            const fadeStart = playingTrack?.previewFadeStartSeconds || Math.max(0, cap - 2.5);
             setAudioCurrentTime(Math.min(cap, t));
             if (t >= cap) {
               if (!guestPreviewEndingRef.current) {
@@ -1007,7 +1025,7 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
               return;
             }
             if (t >= fadeStart) {
-              const progress = Math.min(1, Math.max(0, (t - fadeStart) / (cap - fadeStart)));
+              const progress = Math.min(1, Math.max(0, (t - fadeStart) / Math.max(0.1, cap - fadeStart)));
               const smoothVol = Math.max(0, Math.min(1, Math.pow(1 - progress, 1.8)));
               try {
                 el.volume = smoothVol;
@@ -1640,7 +1658,7 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                       Unreleased Music Library · {filteredFiles.length} {filteredFiles.length === 1 ? 'Track' : 'Tracks'}
                     </div>
                     <div className="text-[10.5px] font-mono text-white/60">
-                      Stream 2 exclusive unreleased Sillow Mill / Äkinoya studio cuts inside the vault player. Stream-only — downloads are disabled to protect unreleased masters.
+                      Stream 3 exclusive unreleased Sillow Mill / Äkinoya studio cuts inside the vault player. Stream-only — downloads are disabled to protect unreleased masters.
                     </div>
                   </div>
                 </div>
@@ -1648,7 +1666,7 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                   data-unreleased-badge
                   className="self-start sm:self-center text-[10px] font-mono px-2.5 py-1 rounded-full bg-emerald-400/15 border border-emerald-400/40 text-emerald-300 font-bold uppercase tracking-wider shrink-0 whitespace-nowrap"
                 >
-                  2 TRACKS · STREAM ONLY
+                  3 TRACKS · STREAM ONLY
                 </span>
               </div>
 
@@ -1686,14 +1704,14 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                               }`}
                             />
                             {isGuestPreviewActive
-                              ? `28S STUDIO PREVIEW · TRACK ${playingTrack.trackNumber}`
+                              ? `${playingTrack.previewSeconds || 28}S STUDIO PREVIEW · TRACK ${playingTrack.trackNumber}`
                               : `NOW STREAMING · TRACK ${playingTrack.trackNumber}`}
                           </span>
                         </div>
                         <div className="text-xs sm:text-sm font-display font-bold text-white leading-snug">
                           {hasVaultMembership
                             ? memberUnreleasedMap[playingTrack.id]?.title || `Unreleased Vault Track ${playingTrack.trackNumber}`
-                            : 'Unreleased Preview #01'}
+                            : `Unreleased Preview #${playingTrack.trackNumber || '01'}`}
                         </div>
                       </div>
                     </div>
@@ -1740,12 +1758,19 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                       <div className="flex-1 h-1.5 rounded-full bg-white/15 overflow-hidden">
                         <div
                           className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-cyan-300 to-amber-300 transition-[width] duration-200"
-                          style={{ width: `${Math.min(100, Math.round((audioCurrentTime / 28) * 100))}%` }}
+                          style={{
+                            width: `${Math.min(
+                              100,
+                              Math.round((audioCurrentTime / (playingTrack.previewSeconds || 28)) * 100)
+                            )}%`,
+                          }}
                         />
                       </div>
                     )}
                     <span className="text-[10.5px] font-mono text-white/55 tabular-nums shrink-0 w-9 text-right">
-                      {isGuestPreviewActive ? '0:28' : formatAudioTime(audioDurationSec)}
+                      {isGuestPreviewActive
+                        ? formatAudioTime(playingTrack.previewSeconds || 28)
+                        : formatAudioTime(audioDurationSec)}
                     </span>
                   </div>
                 </div>
@@ -1828,8 +1853,8 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                                     : `Stream ${displayTitle}`
                                   : canGuestPreview
                                     ? isPlaying
-                                      ? 'Pause 28s Preview'
-                                      : 'Play 28s Preview'
+                                      ? `Pause ${track.previewSeconds}s Preview`
+                                      : `Play ${track.previewSeconds}s Preview`
                                     : `Unlock Track ${trackNum}`
                               }
                               className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center transition-all cursor-pointer touch-manipulation ${
@@ -1865,7 +1890,7 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                                 </span>
                                 {canGuestPreview && (
                                   <span className="px-1.5 py-0.5 rounded border border-cyan-400/40 bg-cyan-500/15 text-cyan-200 text-[9px] font-extrabold tracking-wider uppercase">
-                                    28S FREE PREVIEW
+                                    {track.previewSeconds}S FREE PREVIEW
                                   </span>
                                 )}
                                 {displayAudioMeta && (
@@ -1934,7 +1959,7 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                                   ) : (
                                     <Play className="w-3 h-3 shrink-0" />
                                   )}
-                                  <span>{isLoading ? 'Loading…' : isPlaying ? 'Stop Preview' : '28s Preview'}</span>
+                                  <span>{isLoading ? 'Loading…' : isPlaying ? 'Stop Preview' : `${track.previewSeconds}s Preview`}</span>
                                 </button>
                               ) : (
                                 <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-amber-500/12 border border-amber-400/35 text-amber-200 group-hover:bg-amber-400/20 group-hover:border-amber-300/60 font-mono text-[9.5px] font-bold uppercase tracking-wider whitespace-nowrap transition-colors">
@@ -1961,8 +1986,8 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                                     : `Stream ${displayTitle}`
                                   : canGuestPreview
                                     ? isPlaying
-                                      ? 'Pause 28s Preview'
-                                      : 'Play 28s Preview'
+                                      ? `Pause ${track.previewSeconds}s Preview`
+                                      : `Play ${track.previewSeconds}s Preview`
                                     : `Unlock Track ${trackNum}`
                               }
                               className={`mt-0.5 w-11 h-11 min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center shrink-0 transition-all cursor-pointer touch-manipulation ${
@@ -2041,7 +2066,7 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                                     }`}
                                   >
                                     {isPlaying ? <Pause className="w-2.5 h-2.5 shrink-0" /> : <Play className="w-2.5 h-2.5 shrink-0" />}
-                                    <span>{isLoading ? 'Loading…' : isPlaying ? 'Stop' : '28s Preview'}</span>
+                                    <span>{isLoading ? 'Loading…' : isPlaying ? 'Stop' : `${track.previewSeconds}s Preview`}</span>
                                   </button>
                                 ) : (
                                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/12 border border-amber-400/35 text-amber-200 font-mono text-[8.5px] font-bold uppercase tracking-wider whitespace-nowrap shrink-0">
@@ -2553,7 +2578,7 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                     </div>
 
                     <p className="text-xs sm:text-sm font-sans text-white/80 leading-relaxed">
-                      Unlock the Vault to stream both exclusive unreleased Sillow Mill / Äkinoya studio cuts inside the protected vault player. Stream-only — downloads are disabled to protect unreleased masters.
+                      Unlock the Vault to stream all 3 exclusive unreleased Sillow Mill / Äkinoya studio cuts inside the protected vault player. Stream-only — downloads are disabled to protect unreleased masters.
                     </p>
 
                     {/* Locked Selected Track Preview Strip */}

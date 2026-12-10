@@ -51,8 +51,10 @@ const VAULT_HMAC_SECRET =
   process.env.ADMIN_KEY ||
   crypto.createHash('sha256').update(`sillow-mill-vault-stream:${process.cwd()}`).digest('hex');
 
-// Strictly server-side unreleased track definitions (only 2 tracks; zero static URL exposure)
-// Track #1 = One More Time (with 28s server-clipped guest preview), Track #2 = Right Now (Members Only)
+// Strictly server-side unreleased track definitions (3 tracks; zero static URL exposure)
+// Track #1 = One More Time (28s server-clipped preview)
+// Track #2 = Thought That I (16s server-clipped preview)
+// Track #3 = Right Now (100% Members Only — no preview)
 const UNRELEASED_TRACKS_INTERNAL: ReadonlyArray<VaultUnreleasedTrackInternal> = [
   {
     id: 'unreleased-01',
@@ -72,6 +74,21 @@ const UNRELEASED_TRACKS_INTERNAL: ReadonlyArray<VaultUnreleasedTrackInternal> = 
   {
     id: 'unreleased-02',
     trackNumber: '02',
+    title: 'Thought That I',
+    typeBadge: 'STREAM ONLY',
+    duration: '01:41',
+    audioMeta: '01:41 · 88 BPM',
+    waveform: [30, 52, 68, 84, 72, 58, 90, 76, 62, 48, 80, 94, 66, 54, 74, 60, 44, 28],
+    description:
+      'Unreleased Sillow Mill studio master (88 BPM) — stream-only inside the protected vault player for active Pioneer Members.',
+    relativeFilePath: 'private_vault/unreleased_thought_that_i.m4a',
+    previewRelativeFilePath: 'private_vault/unreleased_02_preview_16s.m4a',
+    previewSeconds: 16,
+    mimeType: 'audio/mp4',
+  },
+  {
+    id: 'unreleased-03',
+    trackNumber: '03',
     title: 'Right Now',
     typeBadge: 'STREAM ONLY',
     duration: '02:09',
@@ -241,10 +258,11 @@ export function getVaultUnreleasedCatalog(isMember: boolean): VaultUnreleasedTra
       id: track.id,
       trackNumber: track.trackNumber,
       title: `Track ${track.trackNumber} · Locked`,
-      typeBadge: track.previewRelativeFilePath ? '28S PREVIEW' : 'STREAM ONLY',
-      description: track.previewRelativeFilePath
-        ? 'Listen to a 28-second studio preview or unlock the Membership Pass for full stream access.'
-        : 'Unlock the Membership Pass to stream this unreleased studio cut inside the vault player.',
+      typeBadge: track.previewRelativeFilePath && track.previewSeconds ? `${track.previewSeconds}S PREVIEW` : 'STREAM ONLY',
+      description:
+        track.previewRelativeFilePath && track.previewSeconds
+          ? `Listen to a ${track.previewSeconds}-second studio preview or unlock the Membership Pass for full stream access.`
+          : 'Unlock the Membership Pass to stream this unreleased studio cut inside the vault player.',
       streamOnly: true,
       locked: true,
       previewAvailable: Boolean(track.previewRelativeFilePath),

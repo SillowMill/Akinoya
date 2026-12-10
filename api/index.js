@@ -10343,6 +10343,20 @@ var UNRELEASED_TRACKS_INTERNAL = [
   {
     id: "unreleased-02",
     trackNumber: "02",
+    title: "Thought That I",
+    typeBadge: "STREAM ONLY",
+    duration: "01:41",
+    audioMeta: "01:41 \xB7 88 BPM",
+    waveform: [30, 52, 68, 84, 72, 58, 90, 76, 62, 48, 80, 94, 66, 54, 74, 60, 44, 28],
+    description: "Unreleased Sillow Mill studio master (88 BPM) \u2014 stream-only inside the protected vault player for active Pioneer Members.",
+    relativeFilePath: "private_vault/unreleased_thought_that_i.m4a",
+    previewRelativeFilePath: "private_vault/unreleased_02_preview_16s.m4a",
+    previewSeconds: 16,
+    mimeType: "audio/mp4"
+  },
+  {
+    id: "unreleased-03",
+    trackNumber: "03",
     title: "Right Now",
     typeBadge: "STREAM ONLY",
     duration: "02:09",
@@ -10479,8 +10493,8 @@ function getVaultUnreleasedCatalog(isMember) {
       id: track.id,
       trackNumber: track.trackNumber,
       title: `Track ${track.trackNumber} \xB7 Locked`,
-      typeBadge: track.previewRelativeFilePath ? "28S PREVIEW" : "STREAM ONLY",
-      description: track.previewRelativeFilePath ? "Listen to a 28-second studio preview or unlock the Membership Pass for full stream access." : "Unlock the Membership Pass to stream this unreleased studio cut inside the vault player.",
+      typeBadge: track.previewRelativeFilePath && track.previewSeconds ? `${track.previewSeconds}S PREVIEW` : "STREAM ONLY",
+      description: track.previewRelativeFilePath && track.previewSeconds ? `Listen to a ${track.previewSeconds}-second studio preview or unlock the Membership Pass for full stream access.` : "Unlock the Membership Pass to stream this unreleased studio cut inside the vault player.",
       streamOnly: true,
       locked: true,
       previewAvailable: Boolean(track.previewRelativeFilePath),
@@ -13839,7 +13853,7 @@ apiRouter.get("/vault/preview/:trackId", (req, res) => {
       res.status(403).json({
         success: false,
         code: "MEMBERSHIP_REQUIRED",
-        error: "Preview is only available for Track 01."
+        error: "Preview is not available for this track. Unlock the Vault to stream."
       });
       return;
     }

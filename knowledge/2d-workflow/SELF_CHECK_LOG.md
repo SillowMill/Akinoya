@@ -105,3 +105,9 @@ Elke aanpassing aan **Folder 01 (`01_Production_Workflow`)**, een **Workflow PDF
 - **Volgorde & Beveiliging:** Track #1 (`unreleased-01`) = **`One More Time`** (`02:29 · 87 BPM`, met server-geclipte 28s guest-preview via `/api/vault/preview-token` → `/api/vault/preview/unreleased-01` met scope-scheiding zodat preview-tokens niet op `/api/vault/stream/*` werken); Track #2 (`unreleased-02`) = **`Right Now`** (`02:09 · Unreleased Master`, 100% Members-Only). Niet-leden zien geblurde geredigeerde titels (0 lekkage van echte titels in HTML/JS/API/lockscreen).
 - **Mobile Lockscreen Playback:** Persistente native `<audio playsInline preload="metadata">` (nooit gepauzeerd op `visibilitychange`) + `navigator.mediaSession` metadata & `play`/`pause`/`stop`-handlers.
 - **Automatische checks:** `npm run verify:engine` PASS · `npx tsc --noEmit` PASS · `npm run build` PASS.
+
+
+### 2026-12-10 — Folder 04 (`04_Unreleased_Music`) v2.11 (3-Track Lineup): `"One More Time"`, `"Thought That I"` & `"Right Now"`
+- **Gate 1:** Op expliciet verzoek van Odi `"Thought That I.wav"` getranscodeerd naar 320 kbps AAC (`private_vault/unreleased_thought_that_i.m4a`, 4.0 MB, `01:41 · 88 BPM`) + server-geclipte 16s fade-out preview (`private_vault/unreleased_02_preview_16s.m4a`, 513 KB, `16.0s` met 2.0s fade-out), originele WAV veilig geback-upt in `/Users/odi/Desktop/Sillow_Mill_Unreleased_WAV_Backups/`, en de 3-track lineup geactiveerd (`#1 One More Time` 28s preview, `#2 Thought That I` 16s preview, `#3 Right Now` 100% Members-Only). `PioneerLounge.tsx` en Drops 01–04 ongemoeid.
+- **Zero-Leak & Lockscreen:** Alle 3 titels blijven voor niet-leden geblurd (`blur(5px)`) en server-side geredigeerd (`Track 01/02/03 · Locked`, lockscreen `Unreleased Preview #01/#02`), 0 titellekken in `dist/assets/*.js`, en `unreleased-03` retourneert `403` op elke preview-aanvraag.
+- **Automatische checks:** `npm run verify:engine` PASS · `npx tsc --noEmit` PASS · `npm run build` PASS.
