@@ -52,28 +52,13 @@ const VAULT_HMAC_SECRET =
   crypto.createHash('sha256').update(`sillow-mill-vault-stream:${process.cwd()}`).digest('hex');
 
 // Strictly server-side unreleased track definitions (3 tracks; zero static URL exposure)
-// Track #1 = One More Time (28s server-clipped preview)
-// Track #2 = Thought That I (16s server-clipped preview)
+// Track #1 = Thought That I (16s server-clipped preview)
+// Track #2 = One More Time (28s server-clipped preview)
 // Track #3 = Right Now (100% Members Only — no preview)
 const UNRELEASED_TRACKS_INTERNAL: ReadonlyArray<VaultUnreleasedTrackInternal> = [
   {
     id: 'unreleased-01',
     trackNumber: '01',
-    title: 'One More Time',
-    typeBadge: 'STREAM ONLY',
-    duration: '02:29',
-    audioMeta: '02:29 · 87 BPM',
-    waveform: [22, 36, 54, 78, 66, 44, 60, 88, 92, 74, 56, 48, 82, 76, 62, 46, 34, 24],
-    description:
-      'Unreleased Sillow Mill studio master (87 BPM) — stream-only inside the protected vault player for active Pioneer Members.',
-    relativeFilePath: 'private_vault/unreleased_02_one_more_time.m4a',
-    previewRelativeFilePath: 'private_vault/unreleased_01_preview_28s.m4a',
-    previewSeconds: 28,
-    mimeType: 'audio/mp4',
-  },
-  {
-    id: 'unreleased-02',
-    trackNumber: '02',
     title: 'Thought That I',
     typeBadge: 'STREAM ONLY',
     duration: '01:41',
@@ -84,6 +69,21 @@ const UNRELEASED_TRACKS_INTERNAL: ReadonlyArray<VaultUnreleasedTrackInternal> = 
     relativeFilePath: 'private_vault/unreleased_thought_that_i.m4a',
     previewRelativeFilePath: 'private_vault/unreleased_02_preview_16s.m4a',
     previewSeconds: 16,
+    mimeType: 'audio/mp4',
+  },
+  {
+    id: 'unreleased-02',
+    trackNumber: '02',
+    title: 'One More Time',
+    typeBadge: 'STREAM ONLY',
+    duration: '02:29',
+    audioMeta: '02:29 · 87 BPM',
+    waveform: [22, 36, 54, 78, 66, 44, 60, 88, 92, 74, 56, 48, 82, 76, 62, 46, 34, 24],
+    description:
+      'Unreleased Sillow Mill studio master (87 BPM) — stream-only inside the protected vault player for active Pioneer Members.',
+    relativeFilePath: 'private_vault/unreleased_02_one_more_time.m4a',
+    previewRelativeFilePath: 'private_vault/unreleased_01_preview_28s.m4a',
+    previewSeconds: 28,
     mimeType: 'audio/mp4',
   },
   {

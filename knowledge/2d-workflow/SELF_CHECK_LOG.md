@@ -123,3 +123,9 @@ Elke aanpassing aan **Folder 01 (`01_Production_Workflow`)**, een **Workflow PDF
 - **Gate 1:** Op expliciet verzoek van Odi uitsluitend `src/server/vaultAudioService.ts` en Folder 04 in `src/components/DriveFolderVault.tsx` bijgewerkt; `PioneerLounge.tsx` en Drops 01–04 ongemoeid.
 - **Root Cause & Fix:** (1) 512 KB afkapping op `GET /api/vault/preview/:trackId` verwijderd — zonder `Range` levert de server nu `200 OK` met de volledige server-geclipte preview (`28s` / `16s`), met `Range` het exacte opgevraagde bereik (`206`), en voor volledige member-tracks `60s` HMAC-tokens met 2 MB chunks + suffix-range ondersteuning voor Safari/iOS `moov`-atoms. (2) React `src={activeStreamUrl}` re-render race op `<audio>` verwijderd en guest-previews omgezet naar fetch-to-Blob (`URL.createObjectURL` met nette `revokeObjectURL` cleanup en foutafhandeling zodat Play nooit vastloopt op `0:00`).
 - **Automatische checks:** `npm run verify:engine` PASS · `npx tsc --noEmit` PASS · `npm run build` PASS.
+
+
+### 2026-12-10 — Folder 04 (`04_Unreleased_Music`) v2.14: Volgordewissel #1 `"Thought That I"` (16s) & #2 `"One More Time"` (28s)
+- **Gate 1:** Alleen `src/server/vaultAudioService.ts` en de Folder 04 trackslots in `src/components/DriveFolderVault.tsx` bijgewerkt; `PioneerLounge.tsx`, Drops 01–04 en alle v2.13 playback-/anti-scrape-regels ongemoeid.
+- **Volgorde:** Track #1 (`unreleased-01`) = **`Thought That I`** (`01:41 · 88 BPM`, 16s preview, `14.0s → 16.0s` fade-out); Track #2 (`unreleased-02`) = **`One More Time`** (`02:29 · 87 BPM`, 28s preview, `25.5s → 28.0s` fade-out); Track #3 (`unreleased-03`) = **`Right Now`** (`02:09 · Unreleased Master`, 100% Members-Only `403`).
+- **Automatische checks:** `npm run verify:engine` PASS · `npx tsc --noEmit` PASS · `npm run build` PASS.

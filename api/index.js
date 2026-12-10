@@ -10329,20 +10329,6 @@ var UNRELEASED_TRACKS_INTERNAL = [
   {
     id: "unreleased-01",
     trackNumber: "01",
-    title: "One More Time",
-    typeBadge: "STREAM ONLY",
-    duration: "02:29",
-    audioMeta: "02:29 \xB7 87 BPM",
-    waveform: [22, 36, 54, 78, 66, 44, 60, 88, 92, 74, 56, 48, 82, 76, 62, 46, 34, 24],
-    description: "Unreleased Sillow Mill studio master (87 BPM) \u2014 stream-only inside the protected vault player for active Pioneer Members.",
-    relativeFilePath: "private_vault/unreleased_02_one_more_time.m4a",
-    previewRelativeFilePath: "private_vault/unreleased_01_preview_28s.m4a",
-    previewSeconds: 28,
-    mimeType: "audio/mp4"
-  },
-  {
-    id: "unreleased-02",
-    trackNumber: "02",
     title: "Thought That I",
     typeBadge: "STREAM ONLY",
     duration: "01:41",
@@ -10352,6 +10338,20 @@ var UNRELEASED_TRACKS_INTERNAL = [
     relativeFilePath: "private_vault/unreleased_thought_that_i.m4a",
     previewRelativeFilePath: "private_vault/unreleased_02_preview_16s.m4a",
     previewSeconds: 16,
+    mimeType: "audio/mp4"
+  },
+  {
+    id: "unreleased-02",
+    trackNumber: "02",
+    title: "One More Time",
+    typeBadge: "STREAM ONLY",
+    duration: "02:29",
+    audioMeta: "02:29 \xB7 87 BPM",
+    waveform: [22, 36, 54, 78, 66, 44, 60, 88, 92, 74, 56, 48, 82, 76, 62, 46, 34, 24],
+    description: "Unreleased Sillow Mill studio master (87 BPM) \u2014 stream-only inside the protected vault player for active Pioneer Members.",
+    relativeFilePath: "private_vault/unreleased_02_one_more_time.m4a",
+    previewRelativeFilePath: "private_vault/unreleased_01_preview_28s.m4a",
+    previewSeconds: 28,
     mimeType: "audio/mp4"
   },
   {

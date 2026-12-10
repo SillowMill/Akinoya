@@ -317,10 +317,10 @@ const VAULT_FOLDERS: DriveFolder[] = [
         modified: 'Vault Exclusive',
         isAudio: true,
         streamOnly: true,
-        previewSeconds: 28,
-        previewFadeStartSeconds: 25.5,
+        previewSeconds: 16,
+        previewFadeStartSeconds: 14.0,
         description:
-          'Exclusive unreleased Sillow Mill studio cut — 28-second guest preview available, full stream unlocked for Pioneer Members.',
+          'Exclusive unreleased Sillow Mill studio cut — 16-second guest preview available, full stream unlocked for Pioneer Members.',
       },
       {
         id: 'unreleased-02',
@@ -334,10 +334,10 @@ const VAULT_FOLDERS: DriveFolder[] = [
         modified: 'Vault Exclusive',
         isAudio: true,
         streamOnly: true,
-        previewSeconds: 16,
-        previewFadeStartSeconds: 14.0,
+        previewSeconds: 28,
+        previewFadeStartSeconds: 25.5,
         description:
-          'Exclusive unreleased Sillow Mill studio cut — 16-second guest preview available, full stream unlocked for Pioneer Members.',
+          'Exclusive unreleased Sillow Mill studio cut — 28-second guest preview available, full stream unlocked for Pioneer Members.',
       },
       {
         id: 'unreleased-03',
