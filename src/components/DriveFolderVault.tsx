@@ -47,7 +47,6 @@ import { BINGAA_PDF_URL, BINGAA_PDF_FILENAME, BINGAA_COVER_URL, BINGAA_COVER_FIL
 import stage01Img from '../assets/images/stage_01_storyboard_blueprint.webp';
 import stage03Img from '../assets/images/stage_03_cockpit_previs_wireframe.webp';
 import stage04Img from '../assets/images/stage_04_cybernetic_prompt_datastream.webp';
-import stage05Img from '../assets/images/stage_05_cinematic_color_grading_waveform.webp';
 import vocalAcapellaImg from '../assets/images/vocal_acapella_remix_pack.webp';
 import bingaaComicCover from '../assets/images/bingaa_comic_cover.webp';
 import workflowDossierCover from '../assets/images/workflow_dossier_cover.png';
@@ -159,23 +158,10 @@ const VAULT_FOLDERS: DriveFolder[] = [
       "Download Odi's complete Logic Pro production template, pre-routed mix busses, and signature lead & harmony vocal chain presets.",
     accentClass: 'border-indigo-400/40 hover:border-indigo-300/75',
     iconBgClass: 'bg-indigo-950/80 border-indigo-400/45 text-indigo-300',
-    itemCount: 3,
-    totalSize: '193.2 MB',
-    previewHighlights: ['Logic Pro Template (.logicx)', 'Vocal Chain (.cst)', 'Routing Cheat Sheet'],
+    itemCount: 1,
+    totalSize: '133 MB',
+    previewHighlights: ['Logic Pro Template (.logicx)', 'Pre-Routed Vocal Chains', '133 MB Studio Master'],
     files: [
-      {
-        id: 'logic-master-template',
-        name: 'Sillow_Mill_Logic_Pro_Master_Template.logicx',
-        title: 'Sillow Mill Logic Pro Master Template',
-        extension: 'LOGICX',
-        size: '56.0 MB',
-        typeBadge: 'LOGIC PRO TEMPLATE',
-        badgeColor: 'bg-indigo-500/20 text-indigo-200 border-indigo-400/45',
-        modified: 'Studio Master',
-        previewImg: stage05Img,
-        description:
-          "Odi's complete Logic Pro project template with color-coded stem busses, parallel compression sends, sub-bass routing, and master chain staging.",
-      },
       {
         id: 'sillow-mill-logic-pro-recording-vocal-chain-template',
         name: 'SillowTemplate.logicx.zip',
@@ -191,19 +177,6 @@ const VAULT_FOLDERS: DriveFolder[] = [
         downloadFileName: 'SillowTemplate.logicx.zip',
         description:
           'Complete Logic Pro X recording & vocal chain project template (SillowTemplate.logicx) featuring pre-routed lead vocal strips, stacked harmonies, ad-lib busses, parallel compression sends, and wide cosmic delay/reverb throws.',
-      },
-      {
-        id: 'logic-routing-guide',
-        name: 'Vocal_Chain_And_Bus_Routing_Guide.pdf',
-        title: 'Vocal Chain & Bus Routing PDF Guide',
-        extension: 'PDF',
-        size: '4.2 MB',
-        typeBadge: 'SETUP GUIDE',
-        badgeColor: 'bg-amber-500/20 text-amber-200 border-amber-400/40',
-        modified: 'Studio Master',
-        previewImg: stage05Img,
-        description:
-          'Signal-flow reference sheet detailing EQ curves, vocal compression ratios, and stock-plugin alternatives so every producer can load it seamlessly.',
       },
     ],
   },
@@ -1198,7 +1171,7 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
 
                         <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-white/10">
                           <span className="text-[10px] font-mono text-white/45">
-                            {folder.itemCount} {folder.isMusicLibrary ? (folder.itemCount === 1 ? 'track' : 'tracks') : folder.itemCount === 1 ? (folder.id === VAULT_FOLDER_IDS.PRODUCTION_WORKFLOW ? 'dossier' : 'item') : 'items'} · {folder.totalSize}
+                            {folder.itemCount} {folder.isMusicLibrary ? (folder.itemCount === 1 ? 'track' : 'tracks') : folder.itemCount === 1 ? (folder.id === VAULT_FOLDER_IDS.PRODUCTION_WORKFLOW ? 'dossier' : folder.id === VAULT_FOLDER_IDS.LOGIC_TEMPLATE ? 'file' : 'item') : 'items'} · {folder.totalSize}
                           </span>
                           {hasVaultMembership ? (
                             <span className="text-[10px] font-mono px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 font-bold flex items-center gap-1 whitespace-nowrap">
@@ -1286,7 +1259,7 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
 
                       <div className="pt-4 mt-4 border-t border-white/10 flex items-center justify-between gap-2">
                         <span className="text-[10.5px] font-mono text-white/50">
-                          {folder.itemCount} {folder.isMusicLibrary ? (folder.itemCount === 1 ? 'track' : 'tracks') : folder.itemCount === 1 ? (folder.id === VAULT_FOLDER_IDS.PRODUCTION_WORKFLOW ? 'dossier' : 'item') : 'items'} · {folder.totalSize}
+                          {folder.itemCount} {folder.isMusicLibrary ? (folder.itemCount === 1 ? 'track' : 'tracks') : folder.itemCount === 1 ? (folder.id === VAULT_FOLDER_IDS.PRODUCTION_WORKFLOW ? 'dossier' : folder.id === VAULT_FOLDER_IDS.LOGIC_TEMPLATE ? 'file' : 'item') : 'items'} · {folder.totalSize}
                         </span>
 
                         <span className="text-xs font-mono font-bold text-cyan-300 group-hover:text-white inline-flex items-center gap-1 transition-colors">
@@ -1825,7 +1798,9 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
               <div
                 className={
                   viewMode === 'grid'
-                    ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-stretch'
+                    ? filteredFiles.length === 1
+                      ? 'grid grid-cols-1 max-w-lg gap-4 items-stretch'
+                      : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-stretch'
                     : 'space-y-3'
                 }
               >
