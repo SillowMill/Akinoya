@@ -10321,9 +10321,9 @@ init_resilience();
 import crypto6 from "crypto";
 import fs8 from "fs";
 import path8 from "path";
-var STREAM_TOKEN_TTL_MS = 3e4;
-var PREVIEW_TOKEN_TTL_MS = 35e3;
-var MAX_STREAM_CHUNK_BYTES = 512 * 1024;
+var STREAM_TOKEN_TTL_MS = 6e4;
+var PREVIEW_TOKEN_TTL_MS = 45e3;
+var MAX_STREAM_CHUNK_BYTES = 2 * 1024 * 1024;
 var VAULT_HMAC_SECRET = process.env.VAULT_STREAM_SECRET || process.env.SESSION_SECRET || process.env.ADMIN_KEY || crypto6.createHash("sha256").update(`sillow-mill-vault-stream:${process.cwd()}`).digest("hex");
 var UNRELEASED_TRACKS_INTERNAL = [
   {
@@ -10598,30 +10598,64 @@ function verifyEphemeralStreamToken(params) {
 function verifyEphemeralPreviewToken(params) {
   return verifyScopedStreamToken({ ...params, expectedScope: "preview" });
 }
-function serveProtectedFileRange(req, res, resolvedPath, mimeType) {
+function serveProtectedFileRange(req, res, resolvedPath, mimeType, options = {}) {
   const stat = fs8.statSync(resolvedPath);
   const totalSize = stat.size;
   const rangeHeader = String(req.headers.range || "").trim();
+  const maxChunk = options.maxChunkBytes ?? null;
+  if (!rangeHeader && options.allowFull200WithoutRange) {
+    applyHardenedVaultHeaders(res);
+    res.setHeader("Content-Type", mimeType);
+    res.setHeader("Content-Disposition", "inline");
+    res.setHeader("Accept-Ranges", "bytes");
+    res.setHeader("Content-Length", String(totalSize));
+    res.status(200);
+    const stream2 = fs8.createReadStream(resolvedPath);
+    stream2.on("error", () => {
+      if (!res.headersSent) {
+        res.status(500).end();
+      } else {
+        res.end();
+      }
+    });
+    req.on("close", () => {
+      stream2.destroy();
+    });
+    stream2.pipe(res);
+    return;
+  }
   let start = 0;
-  let end = Math.min(totalSize - 1, MAX_STREAM_CHUNK_BYTES - 1);
+  let end = maxChunk ? Math.min(totalSize - 1, maxChunk - 1) : totalSize - 1;
   if (rangeHeader) {
-    const match = rangeHeader.match(/^bytes=(\d+)-(\d*)$/i);
-    if (!match) {
+    const standardMatch = rangeHeader.match(/^bytes=(\d*)-(\d*)$/i);
+    if (!standardMatch || !standardMatch[1] && !standardMatch[2]) {
       applyHardenedVaultHeaders(res);
       res.setHeader("Content-Range", `bytes */${totalSize}`);
       res.status(416).end();
       return;
     }
-    start = parseInt(match[1], 10);
-    const requestedEnd = match[2] ? parseInt(match[2], 10) : start + MAX_STREAM_CHUNK_BYTES - 1;
-    if (Number.isNaN(start) || start >= totalSize) {
-      applyHardenedVaultHeaders(res);
-      res.setHeader("Content-Range", `bytes */${totalSize}`);
-      res.status(416).end();
-      return;
+    if (!standardMatch[1] && standardMatch[2]) {
+      const suffixLen = parseInt(standardMatch[2], 10);
+      if (Number.isNaN(suffixLen) || suffixLen <= 0) {
+        applyHardenedVaultHeaders(res);
+        res.setHeader("Content-Range", `bytes */${totalSize}`);
+        res.status(416).end();
+        return;
+      }
+      start = Math.max(0, totalSize - suffixLen);
+      end = totalSize - 1;
+    } else {
+      start = parseInt(standardMatch[1], 10);
+      const requestedEnd = standardMatch[2] ? parseInt(standardMatch[2], 10) : maxChunk ? start + maxChunk - 1 : totalSize - 1;
+      if (Number.isNaN(start) || start >= totalSize) {
+        applyHardenedVaultHeaders(res);
+        res.setHeader("Content-Range", `bytes */${totalSize}`);
+        res.status(416).end();
+        return;
+      }
+      end = maxChunk ? Math.min(totalSize - 1, requestedEnd, start + maxChunk - 1) : Math.min(totalSize - 1, requestedEnd);
+      if (end < start) end = start;
     }
-    end = Math.min(totalSize - 1, requestedEnd, start + MAX_STREAM_CHUNK_BYTES - 1);
-    if (end < start) end = start;
   }
   const chunkLength = end - start + 1;
   applyHardenedVaultHeaders(res);
@@ -10651,7 +10685,10 @@ function serveProtectedAudioChunk(req, res, track) {
     res.status(404).json({ success: false, code: "AUDIO_NOT_FOUND", error: "Track master is temporarily unavailable." });
     return;
   }
-  serveProtectedFileRange(req, res, resolvedPath, track.mimeType);
+  serveProtectedFileRange(req, res, resolvedPath, track.mimeType, {
+    allowFull200WithoutRange: false,
+    maxChunkBytes: MAX_STREAM_CHUNK_BYTES
+  });
 }
 function serveProtectedPreviewChunk(req, res, track) {
   if (!track.previewRelativeFilePath) {
@@ -10669,7 +10706,10 @@ function serveProtectedPreviewChunk(req, res, track) {
     res.status(404).json({ success: false, code: "PREVIEW_NOT_FOUND", error: "Preview clip is temporarily unavailable." });
     return;
   }
-  serveProtectedFileRange(req, res, resolvedPath, track.mimeType);
+  serveProtectedFileRange(req, res, resolvedPath, track.mimeType, {
+    allowFull200WithoutRange: true,
+    maxChunkBytes: null
+  });
 }
 
 // src/server/vaultDownloadService.ts

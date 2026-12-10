@@ -41,9 +41,9 @@ interface VaultUnreleasedTrackInternal {
   mimeType: string;
 }
 
-const STREAM_TOKEN_TTL_MS = 30_000; // 30-second ephemeral full-track token
-const PREVIEW_TOKEN_TTL_MS = 35_000; // 35-second ephemeral 28s-preview token
-const MAX_STREAM_CHUNK_BYTES = 512 * 1024; // 512 KB max per byte-range chunk
+const STREAM_TOKEN_TTL_MS = 60_000; // 60-second ephemeral full-track token (supports Safari/iOS multi-range reads)
+const PREVIEW_TOKEN_TTL_MS = 45_000; // 45-second ephemeral preview token
+const MAX_STREAM_CHUNK_BYTES = 2 * 1024 * 1024; // 2 MB per chunk for full tracks (safely below Vercel 4.5 MB response cap)
 
 const VAULT_HMAC_SECRET =
   process.env.VAULT_STREAM_SECRET ||
@@ -408,32 +408,83 @@ export function verifyEphemeralPreviewToken(params: {
   return verifyScopedStreamToken({ ...params, expectedScope: 'preview' });
 }
 
-function serveProtectedFileRange(req: Request, res: Response, resolvedPath: string, mimeType: string): void {
+function serveProtectedFileRange(
+  req: Request,
+  res: Response,
+  resolvedPath: string,
+  mimeType: string,
+  options: { allowFull200WithoutRange?: boolean; maxChunkBytes?: number | null } = {}
+): void {
   const stat = fs.statSync(resolvedPath);
   const totalSize = stat.size;
   const rangeHeader = String(req.headers.range || '').trim();
+  const maxChunk = options.maxChunkBytes ?? null;
+
+  // Full 200 OK response when no Range header is sent (e.g. fetch-to-Blob for server-clipped guest previews)
+  if (!rangeHeader && options.allowFull200WithoutRange) {
+    applyHardenedVaultHeaders(res);
+    res.setHeader('Content-Type', mimeType);
+    res.setHeader('Content-Disposition', 'inline');
+    res.setHeader('Accept-Ranges', 'bytes');
+    res.setHeader('Content-Length', String(totalSize));
+    res.status(200);
+
+    const stream = fs.createReadStream(resolvedPath);
+    stream.on('error', () => {
+      if (!res.headersSent) {
+        res.status(500).end();
+      } else {
+        res.end();
+      }
+    });
+    req.on('close', () => {
+      stream.destroy();
+    });
+    stream.pipe(res);
+    return;
+  }
 
   let start = 0;
-  let end = Math.min(totalSize - 1, MAX_STREAM_CHUNK_BYTES - 1);
+  let end = maxChunk ? Math.min(totalSize - 1, maxChunk - 1) : totalSize - 1;
 
   if (rangeHeader) {
-    const match = rangeHeader.match(/^bytes=(\d+)-(\d*)$/i);
-    if (!match) {
+    const standardMatch = rangeHeader.match(/^bytes=(\d*)-(\d*)$/i);
+    if (!standardMatch || (!standardMatch[1] && !standardMatch[2])) {
       applyHardenedVaultHeaders(res);
       res.setHeader('Content-Range', `bytes */${totalSize}`);
       res.status(416).end();
       return;
     }
-    start = parseInt(match[1], 10);
-    const requestedEnd = match[2] ? parseInt(match[2], 10) : start + MAX_STREAM_CHUNK_BYTES - 1;
-    if (Number.isNaN(start) || start >= totalSize) {
-      applyHardenedVaultHeaders(res);
-      res.setHeader('Content-Range', `bytes */${totalSize}`);
-      res.status(416).end();
-      return;
+
+    if (!standardMatch[1] && standardMatch[2]) {
+      // Suffix range: bytes=-N (last N bytes, used by Safari/iOS to read trailing MP4 moov atoms)
+      const suffixLen = parseInt(standardMatch[2], 10);
+      if (Number.isNaN(suffixLen) || suffixLen <= 0) {
+        applyHardenedVaultHeaders(res);
+        res.setHeader('Content-Range', `bytes */${totalSize}`);
+        res.status(416).end();
+        return;
+      }
+      start = Math.max(0, totalSize - suffixLen);
+      end = totalSize - 1;
+    } else {
+      start = parseInt(standardMatch[1], 10);
+      const requestedEnd = standardMatch[2]
+        ? parseInt(standardMatch[2], 10)
+        : maxChunk
+          ? start + maxChunk - 1
+          : totalSize - 1;
+      if (Number.isNaN(start) || start >= totalSize) {
+        applyHardenedVaultHeaders(res);
+        res.setHeader('Content-Range', `bytes */${totalSize}`);
+        res.status(416).end();
+        return;
+      }
+      end = maxChunk
+        ? Math.min(totalSize - 1, requestedEnd, start + maxChunk - 1)
+        : Math.min(totalSize - 1, requestedEnd);
+      if (end < start) end = start;
     }
-    end = Math.min(totalSize - 1, requestedEnd, start + MAX_STREAM_CHUNK_BYTES - 1);
-    if (end < start) end = start;
   }
 
   const chunkLength = end - start + 1;
@@ -466,7 +517,10 @@ export function serveProtectedAudioChunk(req: Request, res: Response, track: Vau
     res.status(404).json({ success: false, code: 'AUDIO_NOT_FOUND', error: 'Track master is temporarily unavailable.' });
     return;
   }
-  serveProtectedFileRange(req, res, resolvedPath, track.mimeType);
+  serveProtectedFileRange(req, res, resolvedPath, track.mimeType, {
+    allowFull200WithoutRange: false,
+    maxChunkBytes: MAX_STREAM_CHUNK_BYTES,
+  });
 }
 
 export function serveProtectedPreviewChunk(req: Request, res: Response, track: VaultUnreleasedTrackInternal): void {
@@ -485,5 +539,9 @@ export function serveProtectedPreviewChunk(req: Request, res: Response, track: V
     res.status(404).json({ success: false, code: 'PREVIEW_NOT_FOUND', error: 'Preview clip is temporarily unavailable.' });
     return;
   }
-  serveProtectedFileRange(req, res, resolvedPath, track.mimeType);
+  // Serve complete hard-clipped 28s / 16s preview file without 512 KB truncation
+  serveProtectedFileRange(req, res, resolvedPath, track.mimeType, {
+    allowFull200WithoutRange: true,
+    maxChunkBytes: null,
+  });
 }

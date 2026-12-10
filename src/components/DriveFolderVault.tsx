@@ -450,13 +450,14 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
   const [audioCurrentTime, setAudioCurrentTime] = useState<number>(0);
   const [audioDurationSec, setAudioDurationSec] = useState<number>(0);
   const [loadingStreamId, setLoadingStreamId] = useState<string | null>(null);
+  const [audioPlaybackError, setAudioPlaybackError] = useState<string | null>(null);
   const [downloadingAssetId, setDownloadingAssetId] = useState<string | null>(null);
-  const [activeStreamUrl, setActiveStreamUrl] = useState<string | null>(null);
   const [memberUnreleasedMap, setMemberUnreleasedMap] = useState<
     Record<string, { title: string; duration?: string; audioMeta?: string; waveform?: number[]; description?: string }>
   >({});
   const [vaultToast, setVaultToast] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const activeBlobUrlRef = useRef<string | null>(null);
   const guestPreviewEndingRef = useRef<boolean>(false);
 
   const formatAudioTime = useCallback((sec: number): string => {
@@ -488,14 +489,12 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
       audioRef.current.removeAttribute('src');
       audioRef.current.load();
     }
-    setActiveStreamUrl((prev) => {
-      if (prev && prev.startsWith('blob:')) {
-        try {
-          URL.revokeObjectURL(prev);
-        } catch {}
-      }
-      return null;
-    });
+    if (activeBlobUrlRef.current) {
+      try {
+        URL.revokeObjectURL(activeBlobUrlRef.current);
+      } catch {}
+      activeBlobUrlRef.current = null;
+    }
     setPlayingAudioId(null);
     setIsAudioPaused(false);
     setIsGuestPreviewActive(false);
@@ -693,7 +692,9 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
   };
 
   const handleToggleAudio = async (file: DriveFile) => {
-    // Non-members: Track #1 supports 28s server-clipped fade-out preview; Track #2 opens Membership lock modal
+    setAudioPlaybackError(null);
+
+    // Non-members: Track #1 (28s) & Track #2 (16s) fetch-to-Blob server-clipped fade-out previews; Track #3 locked
     if (!hasVaultMembership) {
       if (file.streamOnly && file.previewSeconds) {
         if (playingAudioId === file.id && isGuestPreviewActive) {
@@ -711,28 +712,60 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
           });
           const json = await res.json().catch(() => null);
           if (!res.ok || !json?.success || !json?.streamUrl) {
-            setLockedAudioPromptTrack(file);
+            clearProtectedAudio();
+            if (res.status === 403) {
+              setLockedAudioPromptTrack(file);
+            } else {
+              const msg = json?.error || 'Unable to load preview right now. Please tap Play again.';
+              setAudioPlaybackError(msg);
+              showToast(msg);
+            }
             return;
           }
+
+          const audioRes = await fetch(json.streamUrl, {
+            method: 'GET',
+            credentials: 'same-origin',
+            cache: 'no-store',
+          });
+          if (!audioRes.ok) {
+            clearProtectedAudio();
+            const msg = 'Unable to stream track preview right now. Please tap Play again.';
+            setAudioPlaybackError(msg);
+            showToast(msg);
+            return;
+          }
+
+          const blob = await audioRes.blob();
+          const blobUrl = URL.createObjectURL(blob);
+          const el = audioRef.current;
+          if (!el) {
+            URL.revokeObjectURL(blobUrl);
+            return;
+          }
+
+          activeBlobUrlRef.current = blobUrl;
           guestPreviewEndingRef.current = false;
+          try {
+            el.volume = 1.0;
+          } catch {}
+          el.src = blobUrl;
+          el.currentTime = 0;
+
+          await el.play();
+
           setIsGuestPreviewActive(true);
           setPlayingAudioId(file.id);
           setIsAudioPaused(false);
           setAudioCurrentTime(0);
           setAudioDurationSec(file.previewSeconds);
-          setActiveStreamUrl(json.streamUrl);
           // Never leak real track title to OS lockscreen for non-members
           updateLockscreenMediaSession(`Unreleased Preview #${file.trackNumber || '01'}`);
-          soundManager.playTone(640, 0.06);
-          if (audioRef.current) {
-            try {
-              audioRef.current.volume = 1.0;
-            } catch {}
-            audioRef.current.src = json.streamUrl;
-            audioRef.current.play().catch(() => {});
-          }
         } catch {
-          setLockedAudioPromptTrack(file);
+          clearProtectedAudio();
+          const msg = 'Audio playback was blocked or interrupted — tap Play again to start the preview.';
+          setAudioPlaybackError(msg);
+          showToast(msg);
         } finally {
           setLoadingStreamId(null);
         }
@@ -748,9 +781,15 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
       const el = audioRef.current;
       if (el && el.src) {
         if (el.paused) {
-          el.play().catch(() => {});
-          setIsAudioPaused(false);
-          soundManager.playTone(640, 0.05);
+          try {
+            await el.play();
+            setIsAudioPaused(false);
+          } catch {
+            clearProtectedAudio();
+            const msg = 'Unable to resume playback — tap Play again.';
+            setAudioPlaybackError(msg);
+            showToast(msg);
+          }
         } else {
           el.pause();
           setIsAudioPaused(true);
@@ -779,26 +818,33 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
         });
         const json = await res.json().catch(() => null);
         if (!res.ok || !json?.success || !json?.streamUrl) {
-          showToast(json?.error || 'Sign in with your active Pioneer Member account to stream this track.');
+          clearProtectedAudio();
+          const msg = json?.error || 'Sign in with your active Pioneer Member account to stream this track.';
+          setAudioPlaybackError(msg);
+          showToast(msg);
           return;
         }
+        const el = audioRef.current;
+        if (!el) return;
+        try {
+          el.volume = 1.0;
+        } catch {}
+        el.src = json.streamUrl;
+        el.currentTime = 0;
+
+        await el.play();
+
         setIsGuestPreviewActive(false);
         setPlayingAudioId(file.id);
         setIsAudioPaused(false);
         setAudioCurrentTime(0);
-        setActiveStreamUrl(json.streamUrl);
         const memberTitle = memberUnreleasedMap[file.id]?.title || `Unreleased Track ${file.trackNumber || ''}`.trim();
         updateLockscreenMediaSession(memberTitle);
-        soundManager.playTone(640, 0.06);
-        if (audioRef.current) {
-          try {
-            audioRef.current.volume = 1.0;
-          } catch {}
-          audioRef.current.src = json.streamUrl;
-          audioRef.current.play().catch(() => {});
-        }
       } catch {
-        showToast('Unable to start protected vault stream right now.');
+        clearProtectedAudio();
+        const msg = 'Unable to start protected vault stream right now — tap Play to retry.';
+        setAudioPlaybackError(msg);
+        showToast(msg);
       } finally {
         setLoadingStreamId(null);
       }
@@ -815,11 +861,15 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
         audioRef.current.volume = 1.0;
       } catch {}
       audioRef.current.src = file.audioSrc;
-      audioRef.current.play().catch(() => {});
+      try {
+        await audioRef.current.play();
+        setPlayingAudioId(file.id);
+        setIsAudioPaused(false);
+      } catch {
+        clearProtectedAudio();
+        showToast('Unable to start audio playback right now.');
+      }
     }
-    setPlayingAudioId(file.id);
-    setIsAudioPaused(false);
-    soundManager.playTone(640, 0.06);
   };
 
   const handleDownloadFile = async (file: DriveFile) => {
@@ -978,11 +1028,16 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
             el.setAttribute('playsinline', '');
           }
         }}
-        src={activeStreamUrl || undefined}
         playsInline
         preload="metadata"
         controlsList="nodownload noplaybackrate"
         onContextMenu={(e) => e.preventDefault()}
+        onError={() => {
+          if (playingAudioId) {
+            clearProtectedAudio();
+            setAudioPlaybackError('Audio stream interrupted — tap Play to restart.');
+          }
+        }}
         onLoadedMetadata={(e) => {
           const el = e.currentTarget;
           const previewCap = playingTrack?.previewSeconds || 28;
@@ -1669,6 +1724,24 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                   3 TRACKS · STREAM ONLY
                 </span>
               </div>
+
+              {/* Concise Inline Audio Playback Status Error (Never Stuck at 0:00) */}
+              {audioPlaybackError && (
+                <div
+                  role="status"
+                  className="rounded-xl bg-amber-950/50 border border-amber-400/40 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs font-mono text-amber-200"
+                >
+                  <span>{audioPlaybackError}</span>
+                  <button
+                    type="button"
+                    onClick={() => setAudioPlaybackError(null)}
+                    className="text-amber-300/80 hover:text-white cursor-pointer shrink-0"
+                    aria-label="Dismiss playback notice"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
 
               {/* Hardened "Now Streaming" / 28s Guest Preview Vault Player (Zero Downloads, Mobile Lockscreen Ready) */}
               {playingTrack && (hasVaultMembership || isGuestPreviewActive) && (

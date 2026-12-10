@@ -117,3 +117,9 @@ Elke aanpassing aan **Folder 01 (`01_Production_Workflow`)**, een **Workflow PDF
 - **Gate 1:** Alleen `src/components/PioneerLounge.tsx` aangepast; `DriveFolderVault.tsx`, de 900px equal-height panelen, de vastgezette reply-dock en alle API-/scannerlogica zijn 100% ongemoeid gebleven.
 - **Gate 2:** Geen bot-/automatiseringstaal; alle 4 weergaves van `formatRelativeTime(...)` verwijderd (Live Chat `#lounge`/`#visualizers-2d`/`#feedback`, `#news`-kaarten, Q&A-threadheaders en replies) met behoud van interne `createdAt`-sortering (`Newest first` / `Oldest first`).
 - **Automatische checks:** `npm run verify:engine` PASS · `npx tsc --noEmit` PASS · `npm run build` PASS.
+
+
+### 2026-12-10 — Folder 04 (`04_Unreleased_Music`) v2.13: Audio Playback Fix (28s & 16s Guest Previews + 60s Member Stream)
+- **Gate 1:** Op expliciet verzoek van Odi uitsluitend `src/server/vaultAudioService.ts` en Folder 04 in `src/components/DriveFolderVault.tsx` bijgewerkt; `PioneerLounge.tsx` en Drops 01–04 ongemoeid.
+- **Root Cause & Fix:** (1) 512 KB afkapping op `GET /api/vault/preview/:trackId` verwijderd — zonder `Range` levert de server nu `200 OK` met de volledige server-geclipte preview (`28s` / `16s`), met `Range` het exacte opgevraagde bereik (`206`), en voor volledige member-tracks `60s` HMAC-tokens met 2 MB chunks + suffix-range ondersteuning voor Safari/iOS `moov`-atoms. (2) React `src={activeStreamUrl}` re-render race op `<audio>` verwijderd en guest-previews omgezet naar fetch-to-Blob (`URL.createObjectURL` met nette `revokeObjectURL` cleanup en foutafhandeling zodat Play nooit vastloopt op `0:00`).
+- **Automatische checks:** `npm run verify:engine` PASS · `npx tsc --noEmit` PASS · `npm run build` PASS.
