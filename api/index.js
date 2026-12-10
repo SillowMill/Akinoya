@@ -8829,6 +8829,42 @@ function sanitizeLinkPreview(raw, url) {
   };
 }
 
+// src/data/pioneerNewsFeed.ts
+var PIONEER_NEWS_SEED_DROPS = [
+  {
+    id: "news-drop-2026-12-04-higgsfield-keyframes",
+    authorId: "agent-akinoya-workflow",
+    authorName: "\xC4kinoya Workflow Agent",
+    roleBadge: "AGENT \xB7 WEEKLY DROP",
+    categoryTag: "2D & MOTION RADAR",
+    title: "Weekly 2D & AI Workflow Radar: Locking Multi-Scene Keyframes in Higgsfield + Clean 24fps Frame Interpolation",
+    summary: "Keep every visualizer shot unmistakably 2D by anchoring your character turnaround sheet before generating motion, pairing subtle camera push-ins with clean 24fps export pacing.",
+    highlights: [
+      "Character Turnaround Anchors: Lock front and three-quarter 2D ink keyframes first so silhouette weight never drifts into glossy 3D shading.",
+      "Subtle Camera Push-Ins: Stick to restrained dolly or gentle parallax camera moves instead of wide 360\xB0 orbits that warp hand-drawn proportions.",
+      "Palette & Grain Grade Match: Pull every animated clip back to your cover twilight palette and add 2\u20133% subtle film grain to stop dark gradient banding."
+    ],
+    relatedVaultFolder: "01_Production_Workflow",
+    createdAt: "2026-12-04T11:00:00.000Z"
+  },
+  {
+    id: "news-drop-2026-11-27-logic-vocal-chain",
+    authorId: "agent-akinoya-workflow",
+    authorName: "\xC4kinoya Workflow Agent",
+    roleBadge: "AGENT \xB7 WEEKLY DROP",
+    categoryTag: "LOGIC PRO AUDIO DIGEST",
+    title: "Studio Audio & Vocal Chain Digest: Dynamic De-Essing Before Air EQ + Parallel Reverb Ducking in Logic Pro",
+    summary: "Practical vocal mixing moves designed to pair directly with Sillow Mill\u2019s Folder 02 Logic Pro Recording & Vocal chain Template (SillowTemplate.logicx).",
+    highlights: [
+      "Dynamic De-Essing Before Air EQ: Tame 6\u20138 kHz sibilance right before adding a gentle 10\u201312 kHz air shelf so leads stay crisp without harshness.",
+      "Parallel Reverb Ducking: Sidechain a compressor on your wide cosmic delay/reverb bus from the dry lead vocal so tails bloom cleanly between phrases.",
+      "Stack Separation: High-pass harmony stacks around 180\u2013220 Hz and pan doubles wide so the center lead keeps punch on phone speakers and studio monitors."
+    ],
+    relatedVaultFolder: "02_Logic_Template_Vocal_Chain",
+    createdAt: "2026-11-27T11:00:00.000Z"
+  }
+];
+
 // src/server/pioneerLoungeService.ts
 var VALID_SHOWCASE_CATEGORIES = [
   "Visualizer 2D",
@@ -8845,6 +8881,7 @@ function normalizeLoungeChannel(raw) {
     return "visualizers-2d";
   }
   if (clean2 === "feedback" || clean2 === "wip-feedback" || clean2 === "wip") return "feedback";
+  if (clean2 === "news" || clean2 === "weekly-drops" || clean2 === "drops") return "news";
   return "lounge";
 }
 var DATA_DIR2 = path7.resolve(process.cwd(), "data");
@@ -8988,19 +9025,40 @@ function readLoungeUploadedFile(filename) {
   }
   return { found: false };
 }
+var CURRENT_LOUNGE_STORE_VERSION = 3;
+var LEGACY_V2_SEED_MESSAGE_IDS = /* @__PURE__ */ new Set([
+  "msg-odi-pulse-lounge-02",
+  "msg-odi-welcome-visualizers-01",
+  "msg-odi-welcome-feedback-01"
+]);
+var LEGACY_V2_SEED_SHOWCASE_IDS = /* @__PURE__ */ new Set(["showcase-odi-2d-visualizer-qa-01"]);
 var _loungeStoreLoaded = false;
 var _loungeDiskSig = "";
 var _loungeLastStatAt = 0;
 var _loungeStore = createSeedLoungeStore();
+function buildSeedNewsMessages() {
+  return PIONEER_NEWS_SEED_DROPS.map((drop) => ({
+    id: drop.id,
+    channel: "news",
+    authorId: drop.authorId,
+    authorName: drop.authorName,
+    roleBadge: drop.roleBadge,
+    planetTag: null,
+    isFounder: drop.roleBadge === "FOUNDER \xB7 ODI",
+    body: drop.summary,
+    newsTitle: drop.title,
+    newsCategoryTag: drop.categoryTag,
+    newsHighlights: [...drop.highlights],
+    relatedVaultFolder: drop.relatedVaultFolder,
+    createdAt: drop.createdAt
+  }));
+}
 function createSeedLoungeStore() {
-  const t1 = "2026-12-08T10:00:00.000Z";
-  const t2 = "2026-12-08T10:06:00.000Z";
-  const t3 = "2026-12-08T10:12:00.000Z";
-  const t4 = "2026-12-08T10:18:00.000Z";
   return {
-    version: 2,
-    updatedAt: t4,
+    version: CURRENT_LOUNGE_STORE_VERSION,
+    updatedAt: "2026-12-08T18:20:00.000Z",
     messages: [
+      // #lounge
       {
         id: "msg-odi-welcome-lounge-01",
         channel: "lounge",
@@ -9010,74 +9068,240 @@ function createSeedLoungeStore() {
         planetTag: "\xC4mlemi",
         isFounder: true,
         body: "Welcome home to the Pioneer Lounge! Thank you from the bottom of my heart for being a Pioneer Member and supporting \xC4kinoya early. Say hello, share what you're working on, and make yourself at home here.",
-        createdAt: t1
+        createdAt: "2026-12-02T10:00:00.000Z"
       },
       {
-        id: "msg-odi-pulse-lounge-02",
+        id: "msg-sander-lounge-02",
+        channel: "lounge",
+        authorId: "user-pioneer-sander-v",
+        authorName: "Sander V.",
+        roleBadge: "PIONEER",
+        planetTag: null,
+        isFounder: false,
+        body: "Just downloaded the Folder 02 Logic Pro Recording & Vocal chain Template \u2014 the pre-routed harmony busses and wide cosmic delay throws saved me hours on a late-night vocal session. Excited to be here early!",
+        createdAt: "2026-12-05T19:14:00.000Z"
+      },
+      {
+        id: "msg-mila-lounge-03",
+        channel: "lounge",
+        authorId: "user-pioneer-mila-k",
+        authorName: "Mila K.",
+        roleBadge: "PIONEER",
+        planetTag: null,
+        isFounder: false,
+        body: "Hey everyone! Visual artist & producer here \u2014 huge fan of the hand-inked 2D silhouette world and already counting down to January 9, 2027.",
+        createdAt: "2026-12-06T11:32:00.000Z"
+      },
+      {
+        id: "msg-odi-welcome-sander-mila-04",
         channel: "lounge",
         authorId: "user-odi-founder",
         authorName: "Odi Selis",
         roleBadge: "FOUNDER \xB7 ODI",
         planetTag: "\xC4mlemi",
         isFounder: true,
-        body: "Studio note heading toward January 9, 2027: I just updated my 2D Production Workflow dossier in Folder 01 with my latest Higgsfield-to-2D-style loop notes. If you have questions about building your own visualizer, drop them in #visualizers-2d or on the Q&A wall!",
-        createdAt: t2
+        body: "So glad to have both of you in the inner circle, Sander & Mila! Sander \u2014 drop a SoundCloud link in #feedback whenever that vocal bounce is ready. Mila \u2014 would love to see your 2D test frames in #visualizers-2d anytime.",
+        createdAt: "2026-12-06T14:05:00.000Z"
+      },
+      // #visualizers-2d
+      {
+        id: "msg-tariq-vis-01",
+        channel: "visualizers-2d",
+        authorId: "user-pioneer-tariq-b",
+        authorName: "Tariq B.",
+        roleBadge: "PIONEER",
+        planetTag: null,
+        isFounder: false,
+        body: "Quick question for anyone animating 2D music loops in Higgsfield: are you relying on character seed values, or locking clean start/end keyframes first to stop line weight from shifting?",
+        createdAt: "2026-12-07T15:20:00.000Z"
       },
       {
-        id: "msg-odi-welcome-visualizers-01",
+        id: "msg-odi-vis-02",
         channel: "visualizers-2d",
         authorId: "user-odi-founder",
         authorName: "Odi Selis",
         roleBadge: "FOUNDER \xB7 ODI",
         planetTag: "\xC4mlemi",
         isFounder: true,
-        body: "Building your own 2D music visualizer? Ask anything here \u2014 style-locking characters, translating Higgsfield motion into a hand-crafted 2D look, looping cleanly to BPM, or 16:9 / 9:16 exports. Useful answers go right into the next update of my workflow dossier.",
-        createdAt: t3
+        body: "Always lock clean 2D start/end keyframes first rather than chasing seed numbers, Tariq. Keep the camera move restrained (slow push-in or gentle parallax), and grade the final shot back to your twilight palette so it stays 100% 2D.",
+        createdAt: "2026-12-07T16:08:00.000Z"
       },
+      // #feedback
       {
-        id: "msg-odi-welcome-feedback-01",
+        id: "msg-odi-feedback-intro-01",
         channel: "feedback",
         authorId: "user-odi-founder",
         authorName: "Odi Selis",
         roleBadge: "FOUNDER \xB7 ODI",
         planetTag: "\xC4mlemi",
         isFounder: true,
-        body: "Drop your rough frames, audio previews, vocal takes, or loop tests \u2014 upload a file or share a link on the wall to the right. Nothing has to be finished; honest, supportive feedback only.",
-        createdAt: t4
-      }
+        body: "Share verified https:// links (SoundCloud, YouTube, Drive) to rough bounces, vocal takes, or loop tests here. Nothing has to be finished \u2014 honest, supportive studio notes only.",
+        createdAt: "2026-12-04T12:00:00.000Z"
+      },
+      {
+        id: "msg-nora-feedback-02",
+        channel: "feedback",
+        authorId: "user-pioneer-nora-d",
+        authorName: "Nora D.",
+        roleBadge: "PIONEER",
+        planetTag: null,
+        isFounder: false,
+        body: "Working on a 30-second nocturnal synth + vocal bounce \u2014 would love honest feedback on whether the stacked harmonies sit cleanly behind the lead: https://soundcloud.com/sillowmill/nocturnal-synth-vocal-bounce-preview",
+        safeLinks: [
+          {
+            url: "https://soundcloud.com/sillowmill/nocturnal-synth-vocal-bounce-preview",
+            domain: "soundcloud.com",
+            label: "SoundCloud",
+            trusted: true
+          }
+        ],
+        createdAt: "2026-12-08T17:40:00.000Z"
+      },
+      // #news (member-only weekly drops)
+      ...buildSeedNewsMessages()
     ],
     showcase: [
       {
-        id: "showcase-odi-2d-visualizer-qa-01",
+        id: "showcase-tariq-2d-consistency-01",
         postType: "question",
-        authorId: "user-odi-founder",
-        authorName: "Odi Selis",
-        roleBadge: "FOUNDER \xB7 ODI",
-        planetTag: "\xC4mlemi",
-        isFounder: true,
-        title: "How I Keep My 2D Visualizers Consistent Across Scenes (Higgsfield \u2192 2D Style)",
+        authorId: "user-pioneer-tariq-b",
+        authorName: "Tariq B.",
+        roleBadge: "PIONEER",
+        planetTag: null,
+        isFounder: false,
+        title: "How Do You Keep 2D Character Proportions & Line Weight Consistent Across Scenes?",
         category: "Visualizer 2D",
         mediaUrl: null,
         attachment: null,
-        pitch: "A lot of Pioneers ask how to keep 2D line weight, twilight palettes, and character silhouettes locked when animating shots with Higgsfield and 2D motion tools. I break down my full keyframe-anchor method inside the 2D Production Workflow dossier in Folder 01, and you can ask follow-up questions right here.",
-        feedbackQuestion: "What part of building your own 2D music visualizer would you like me to break down next \u2014 style locking, seamless looping, or beat-synced export?",
-        likedBy: ["user-odi-founder"],
+        linkPreview: null,
+        pitch: "When I animate two or three connected shots for a track visualizer, the character silhouette starts out crisp and hand-inked on shot 1, then drifts slightly thinner or more 3D-shaded by shot 3.",
+        feedbackQuestion: "How do you lock character proportions and 2D contour weight across multiple Higgsfield scenes without repainting every frame?",
+        likedBy: ["user-odi-founder", "user-pioneer-mila-k", "user-pioneer-sander-v"],
         replies: [
           {
-            id: "reply-odi-workflow-01",
+            id: "reply-odi-tariq-01",
             authorId: "user-odi-founder",
             authorName: "Odi Selis",
             roleBadge: "FOUNDER \xB7 ODI",
             planetTag: "\xC4mlemi",
             isFounder: true,
-            body: "Quick tip from my desk: lock one clean 2D reference keyframe first, keep camera motion subtle (slow push-in or gentle parallax), and grade the final clip back to your cover palette so every frame feels unmistakably 2D. Upload a test frame or short MP4 above anytime if you want me to review it!",
-            createdAt: t4
+            body: "Start every scene from one locked 2D character turnaround sheet (front + three-quarter views with identical ink weight and flat twilight cel values) before touching motion. Use clean start/end keyframes in Higgsfield, keep camera motion subtle (slow dolly push-in or gentle parallax \u2014 never heavy orbits), and finish with a unified nocturnal color grade + 2\u20133% film grain so every shot snaps into the same 2D world. Full breakdown is in the Folder 01 2D Production Workflow Dossier too.",
+            createdAt: "2026-12-07T18:10:00.000Z"
           }
         ],
         odiReplied: true,
         pinned: true,
-        createdAt: t2,
-        updatedAt: t4
+        createdAt: "2026-12-07T16:30:00.000Z",
+        updatedAt: "2026-12-07T18:10:00.000Z"
+      },
+      {
+        id: "showcase-sander-logic-baritone-02",
+        postType: "question",
+        authorId: "user-pioneer-sander-v",
+        authorName: "Sander V.",
+        roleBadge: "PIONEER",
+        planetTag: null,
+        isFounder: false,
+        title: "Best Way to Dial In the Folder 02 Logic Pro Vocal Chain for Darker Baritone Vocals?",
+        category: "Vocals",
+        mediaUrl: null,
+        attachment: null,
+        linkPreview: null,
+        pitch: "Loaded SillowTemplate.logicx from Folder 02 today and the harmony busses + cosmic reverb throws already sound massive. My lead vocal sits a bit lower in the chest range than the default demo take.",
+        feedbackQuestion: "Which EQ and de-esser moves do you adjust first on the lead strip when tracking a darker baritone voice?",
+        likedBy: ["user-odi-founder", "user-pioneer-nora-d"],
+        replies: [
+          {
+            id: "reply-odi-sander-01",
+            authorId: "user-odi-founder",
+            authorName: "Odi Selis",
+            roleBadge: "FOUNDER \xB7 ODI",
+            planetTag: "\xC4mlemi",
+            isFounder: true,
+            body: "Great question, Sander! On lower baritone leads, pull the high-pass filter gently down to around 90\u2013100 Hz so you keep chest warmth, scoop 1.5\u20132 dB wide around 240\u2013300 Hz to clear mud, and keep dynamic de-essing active right before the air shelf so the top end stays silky. Also nudge the sidechain ducking on the cosmic reverb bus a touch deeper so the low-mids never cloud the groove.",
+            createdAt: "2026-12-06T17:20:00.000Z"
+          }
+        ],
+        odiReplied: true,
+        pinned: false,
+        createdAt: "2026-12-06T14:40:00.000Z",
+        updatedAt: "2026-12-06T17:20:00.000Z"
+      },
+      {
+        id: "showcase-mila-bpm-loop-03",
+        postType: "question",
+        authorId: "user-pioneer-mila-k",
+        authorName: "Mila K.",
+        roleBadge: "PIONEER",
+        planetTag: null,
+        isFounder: false,
+        title: "How Do You Time a 4-Bar 2D Visualizer Loop to BPM Without a Visible Cut on Spotify Canvas?",
+        category: "Visualizer 2D",
+        mediaUrl: null,
+        attachment: null,
+        linkPreview: null,
+        pitch: "I am building a vertical 9:16 2D loop for a 92 BPM ambient-pop track and the wraparound frame still has a slight jump right on bar 1.",
+        feedbackQuestion: "What exact bar-to-seconds math and seam trick do you use so a 9:16 canvas loops invisibly?",
+        likedBy: ["user-odi-founder", "user-pioneer-tariq-b"],
+        replies: [
+          {
+            id: "reply-odi-mila-01",
+            authorId: "user-odi-founder",
+            authorName: "Odi Selis",
+            roleBadge: "FOUNDER \xB7 ODI",
+            planetTag: "\xC4mlemi",
+            isFounder: true,
+            body: "At 92 BPM, 4 bars (16 beats) is (60 / 92) \xD7 16 = 10.43s \u2014 for Spotify Canvas (3\u20138s limit), cut cleanly to 2 bars = 5.22s. Keep the character silhouette locked in the exact same resting pose on frame 1 and the final frame, let only atmosphere (mist, rim light, particles) breathe, and run a 6\u20138 frame cross-dissolve at the midpoint rather than at the loop seam. Finish at 1080\xD71920 with 2\u20133% film grain so dark twilight gradients never band.",
+            createdAt: "2026-12-07T11:45:00.000Z"
+          }
+        ],
+        odiReplied: true,
+        pinned: false,
+        createdAt: "2026-12-07T09:15:00.000Z",
+        updatedAt: "2026-12-07T11:45:00.000Z"
+      },
+      {
+        id: "showcase-nora-nocturnal-bounce-04",
+        postType: "feedback",
+        authorId: "user-pioneer-nora-d",
+        authorName: "Nora D.",
+        roleBadge: "PIONEER",
+        planetTag: null,
+        isFounder: false,
+        title: "Nocturnal Synth + Vocal Sketch (30s Bounce) \u2014 Do the Harmonies Sit Too Wide?",
+        category: "Remix",
+        mediaUrl: "https://soundcloud.com/sillowmill/nocturnal-synth-vocal-bounce-preview",
+        attachment: null,
+        linkPreview: {
+          url: "https://soundcloud.com/sillowmill/nocturnal-synth-vocal-bounce-preview",
+          domain: "soundcloud.com",
+          kind: "soundcloud",
+          title: "Nocturnal Synth + Vocal Sketch (30s Bounce)",
+          description: "Work-in-progress 30-second vocal & twilight synth sketch shared for Pioneer Lounge mix feedback.",
+          imageUrl: null,
+          siteName: "SoundCloud",
+          status: "ok",
+          fetchedAt: "2026-12-08T17:45:00.000Z"
+        },
+        pitch: "Tracked three layered harmony takes over a twilight modular pad at 94 BPM using the parallel vocal sends inspired by Folder 02. Loving the mood, just not sure if the stereo chorus pulls focus away from the main vocal hook.",
+        feedbackQuestion: "Would you pull the harmony stacks down 2 dB or narrow the panning slightly during the verse?",
+        likedBy: ["user-odi-founder", "user-pioneer-sander-v"],
+        replies: [
+          {
+            id: "reply-odi-nora-01",
+            authorId: "user-odi-founder",
+            authorName: "Odi Selis",
+            roleBadge: "FOUNDER \xB7 ODI",
+            planetTag: "\xC4mlemi",
+            isFounder: true,
+            body: "The nocturnal synth texture is gorgeous, Nora \u2014 huge \xC4kinoya energy! Keep the wide panning for the chorus hook, tuck the verse harmony doubles down ~2 dB, and high-pass the reverb send around 350 Hz so your lead vocal stays anchored dead-center. Drop the updated bounce whenever you tweak it!",
+            createdAt: "2026-12-08T18:20:00.000Z"
+          }
+        ],
+        odiReplied: true,
+        pinned: false,
+        createdAt: "2026-12-08T17:45:00.000Z",
+        updatedAt: "2026-12-08T18:20:00.000Z"
       }
     ]
   };
@@ -9109,10 +9333,37 @@ function normalizeStoredShowcase(s) {
 }
 function mergeSeedIfEmpty(store) {
   const seed = createSeedLoungeStore();
-  const messages = Array.isArray(store.messages) && store.messages.length > 0 ? store.messages : seed.messages;
-  const showcase = Array.isArray(store.showcase) && store.showcase.length > 0 ? store.showcase : seed.showcase;
+  let messages = Array.isArray(store.messages) && store.messages.length > 0 ? store.messages : seed.messages;
+  let showcase = Array.isArray(store.showcase) && store.showcase.length > 0 ? store.showcase : seed.showcase;
+  if ((store.version || 0) < CURRENT_LOUNGE_STORE_VERSION) {
+    const msgMap = /* @__PURE__ */ new Map();
+    for (const m of seed.messages) msgMap.set(m.id, m);
+    for (const m of messages) {
+      if (m?.id && !LEGACY_V2_SEED_MESSAGE_IDS.has(m.id)) {
+        msgMap.set(m.id, m);
+      }
+    }
+    messages = Array.from(msgMap.values()).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    const postMap = /* @__PURE__ */ new Map();
+    for (const s of seed.showcase) postMap.set(s.id, s);
+    for (const s of showcase) {
+      if (s?.id && !LEGACY_V2_SEED_SHOWCASE_IDS.has(s.id)) {
+        postMap.set(s.id, s);
+      }
+    }
+    showcase = Array.from(postMap.values()).sort((a, b) => {
+      if (a.pinned && !b.pinned) return -1;
+      if (!a.pinned && b.pinned) return 1;
+      return b.createdAt.localeCompare(a.createdAt);
+    });
+  } else {
+    const hasNews = messages.some((m) => normalizeLoungeChannel(m.channel) === "news");
+    if (!hasNews) {
+      messages = [...messages, ...buildSeedNewsMessages()].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    }
+  }
   return {
-    version: store.version || 2,
+    version: CURRENT_LOUNGE_STORE_VERSION,
     messages,
     showcase,
     updatedAt: store.updatedAt || (/* @__PURE__ */ new Date()).toISOString()
@@ -9132,11 +9383,15 @@ function loadLoungeStore(forceReload = false) {
   const postById = /* @__PURE__ */ new Map();
   let found = false;
   let latestUpdated = "";
+  let maxVersion = 0;
   for (const file of [LOCAL_LOUNGE_FILE, TMP_LOUNGE_FILE]) {
     if (!fs7.existsSync(file)) continue;
     try {
       const raw = fs7.readFileSync(file, "utf8");
       const parsed = JSON.parse(raw);
+      if (typeof parsed?.version === "number" && parsed.version > maxVersion) {
+        maxVersion = parsed.version;
+      }
       if (parsed && Array.isArray(parsed.messages)) {
         for (const m of parsed.messages) {
           if (m?.id) msgById.set(m.id, normalizeStoredMessage(m));
@@ -9165,7 +9420,7 @@ function loadLoungeStore(forceReload = false) {
       return b.createdAt.localeCompare(a.createdAt);
     });
     _loungeStore = mergeSeedIfEmpty({
-      version: 2,
+      version: maxVersion || 2,
       messages,
       showcase,
       updatedAt: latestUpdated || (/* @__PURE__ */ new Date()).toISOString()
@@ -9192,6 +9447,16 @@ function isFounderActor(actor) {
   const email = String(actor.email || "").trim().toLowerCase();
   const role = String(actor.role || "").trim().toUpperCase();
   return Boolean(email && (isFounderEmail(email) || isOwnerAdminEmail(email)) || role === "CREATOR");
+}
+function isMemberActor(actor) {
+  if (isFounderActor(actor)) return true;
+  if (actor.isMember) return true;
+  const cleanEmail = String(actor.email || "").trim().toLowerCase();
+  const storedUser = cleanEmail ? getUserByEmail(cleanEmail) : null;
+  const normalizedRole = String(storedUser?.role || actor.role || "").trim().toUpperCase();
+  return Boolean(
+    storedUser?.hasVipPass || storedUser?.subscriptionStatus === "active" || normalizedRole === "ANNUAL_PASS" || normalizedRole === "VIP_GUEST" || normalizedRole === "SUBSCRIBER" || normalizedRole === "CREATOR"
+  );
 }
 function resolveActorIdentity(actor) {
   const cleanEmail = String(actor.email || "").trim().toLowerCase();
@@ -9281,6 +9546,11 @@ function toPublicMessage(m) {
     planetTag: m.planetTag || null,
     isFounder: Boolean(m.isFounder),
     body: m.body,
+    safeLinks: Array.isArray(m.safeLinks) && m.safeLinks.length > 0 ? m.safeLinks : void 0,
+    newsTitle: m.newsTitle,
+    newsCategoryTag: m.newsCategoryTag,
+    newsHighlights: Array.isArray(m.newsHighlights) && m.newsHighlights.length > 0 ? m.newsHighlights : void 0,
+    relatedVaultFolder: m.relatedVaultFolder,
     createdAt: m.createdAt
   };
 }
@@ -9323,11 +9593,13 @@ function toPublicShowcase(post, viewerKey) {
 }
 function getPioneerLoungeState(options) {
   const store = loadLoungeStore();
+  const includeMemberNews = Boolean(options?.includeMemberNews);
   const filterChannel = options?.channel ? normalizeLoungeChannel(options.channel) : null;
   const channelCounts = {
     lounge: 0,
     "visualizers-2d": 0,
-    feedback: 0
+    feedback: 0,
+    news: 0
   };
   const contributors = /* @__PURE__ */ new Set();
   for (const m of store.messages) {
@@ -9335,7 +9607,9 @@ function getPioneerLoungeState(options) {
     if (channelCounts[ch] !== void 0) {
       channelCounts[ch]++;
     }
-    contributors.add(m.authorId || m.authorName);
+    if (ch !== "news") {
+      contributors.add(m.authorId || m.authorName);
+    }
   }
   for (const s of store.showcase) {
     contributors.add(s.authorId || s.authorName);
@@ -9343,7 +9617,10 @@ function getPioneerLoungeState(options) {
       contributors.add(r.authorId || r.authorName);
     }
   }
-  const visibleMessages = filterChannel ? store.messages.filter((m) => normalizeLoungeChannel(m.channel) === filterChannel) : store.messages;
+  let visibleMessages = filterChannel ? store.messages.filter((m) => normalizeLoungeChannel(m.channel) === filterChannel) : store.messages;
+  if (!includeMemberNews) {
+    visibleMessages = visibleMessages.filter((m) => normalizeLoungeChannel(m.channel) !== "news");
+  }
   const showcase = store.showcase.map((p) => toPublicShowcase(p, options?.viewerId || void 0));
   const studioFeedbackCount = showcase.filter((p) => p.odiReplied).length;
   const answeredQuestionsCount = showcase.filter((p) => p.postType === "question" && p.odiReplied).length;
@@ -9361,8 +9638,54 @@ function getPioneerLoungeState(options) {
     updatedAt: store.updatedAt
   };
 }
+function getPioneerNewsDrops() {
+  const store = loadLoungeStore();
+  return store.messages.filter((m) => normalizeLoungeChannel(m.channel) === "news").sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(toPublicMessage);
+}
+function postPioneerNewsDrop(params) {
+  const title = String(params.title || "").trim().slice(0, 180);
+  const summary = String(params.summary || "").trim().slice(0, 900);
+  if (title.length < 4 || summary.length < 8) {
+    return { success: false, code: "INVALID_NEWS_DROP", error: "Title and summary are required for a #news drop." };
+  }
+  const highlights = Array.isArray(params.highlights) ? params.highlights.map((h) => String(h || "").trim().slice(0, 280)).filter(Boolean).slice(0, 6) : void 0;
+  const store = loadLoungeStore();
+  const isFounder = Boolean(params.isFounder);
+  const record = {
+    id: `news-${Date.now()}-${crypto5.randomBytes(3).toString("hex")}`,
+    channel: "news",
+    authorId: isFounder ? "user-odi-founder" : "agent-akinoya-workflow",
+    authorName: String(params.authorName || (isFounder ? "Odi Selis" : "\xC4kinoya Workflow Agent")).trim().slice(0, 64),
+    roleBadge: isFounder ? "FOUNDER \xB7 ODI" : "AGENT \xB7 WEEKLY DROP",
+    planetTag: isFounder ? "\xC4mlemi" : null,
+    isFounder,
+    body: summary,
+    newsTitle: title,
+    newsCategoryTag: String(params.categoryTag || "WEEKLY WORKFLOW DROP").trim().toUpperCase().slice(0, 48),
+    newsHighlights: highlights,
+    relatedVaultFolder: params.relatedVaultFolder ? String(params.relatedVaultFolder).trim().slice(0, 64) : void 0,
+    createdAt: (/* @__PURE__ */ new Date()).toISOString()
+  };
+  store.messages.push(record);
+  saveLoungeStore(store);
+  return { success: true, drop: toPublicMessage(record) };
+}
 function postLoungeChatMessage(params) {
   const channel = normalizeLoungeChannel(params.channel);
+  if (!params.authorizedAgent && !isMemberActor(params.actor)) {
+    return {
+      success: false,
+      code: "MEMBERSHIP_REQUIRED",
+      error: "Pioneer Membership is required to post in Live Pioneer Chat."
+    };
+  }
+  if (channel === "news" && !params.authorizedAgent && !isFounderActor(params.actor)) {
+    return {
+      success: false,
+      code: "NEWS_POST_RESTRICTED",
+      error: "Posting in #news is reserved for Odi Selis & weekly studio drops."
+    };
+  }
   const cleanBody = String(params.body || "").trim();
   if (!cleanBody) {
     return { success: false, code: "EMPTY_MESSAGE", error: "Write a message before sending." };
@@ -9386,6 +9709,7 @@ function postLoungeChatMessage(params) {
     planetTag: identity.planetTag,
     isFounder: identity.isFounder,
     body: cleanBody,
+    safeLinks: Array.isArray(params.safeLinks) && params.safeLinks.length > 0 ? params.safeLinks : void 0,
     createdAt: (/* @__PURE__ */ new Date()).toISOString()
   };
   store.messages.push(record);
@@ -9399,6 +9723,13 @@ function postLoungeChatMessage(params) {
   return { success: true, message: toPublicMessage(record) };
 }
 function createLoungeShowcasePost(params) {
+  if (!isMemberActor(params.actor)) {
+    return {
+      success: false,
+      code: "MEMBERSHIP_REQUIRED",
+      error: "Pioneer Membership is required to share work or post a production question."
+    };
+  }
   const postType = params.postType === "question" ? "question" : "feedback";
   const title = String(params.title || "").trim();
   const pitch = String(params.pitch || "").trim();
@@ -9470,6 +9801,13 @@ function createLoungeShowcasePost(params) {
   return { success: true, post: toPublicShowcase(record, identity.authorId) };
 }
 function addLoungeShowcaseReply(params) {
+  if (!isMemberActor(params.actor)) {
+    return {
+      success: false,
+      code: "MEMBERSHIP_REQUIRED",
+      error: "Pioneer Membership is required to reply on the Work Feedback & Q&A wall."
+    };
+  }
   const postId = String(params.postId || "").trim();
   const cleanBody = String(params.body || "").trim();
   if (!postId) {
@@ -9589,6 +9927,393 @@ function purgeLoungeTestDataByMarker(marker) {
     saveLoungeStore(store);
   }
   return { messagesRemoved, postsRemoved, filesRemoved };
+}
+
+// src/server/safeLinkScanner.ts
+import dns2 from "dns/promises";
+import net2 from "net";
+var TRUSTED_CREATOR_DOMAINS = [
+  { host: "soundcloud.com", label: "SoundCloud" },
+  { host: "youtube.com", label: "YouTube" },
+  { host: "youtu.be", label: "YouTube" },
+  { host: "drive.google.com", label: "Google Drive" },
+  { host: "dropbox.com", label: "Dropbox" },
+  { host: "instagram.com", label: "Instagram" },
+  { host: "vimeo.com", label: "Vimeo" },
+  { host: "spotify.com", label: "Spotify" },
+  { host: "open.spotify.com", label: "Spotify" },
+  { host: "sillowmill.com", label: "Sillow Mill" },
+  { host: "bandcamp.com", label: "Bandcamp" },
+  { host: "music.apple.com", label: "Apple Music" },
+  { host: "higgsfield.ai", label: "Higgsfield" }
+];
+var BLOCKED_EXECUTABLE_EXTENSIONS = /* @__PURE__ */ new Set([
+  "exe",
+  "bat",
+  "cmd",
+  "scr",
+  "msi",
+  "dmg",
+  "pkg",
+  "js",
+  "mjs",
+  "cjs",
+  "vbs",
+  "vbe",
+  "ps1",
+  "psm1",
+  "apk",
+  "iso",
+  "sh",
+  "command",
+  "app",
+  "com",
+  "pif",
+  "dll",
+  "jar",
+  "hta",
+  "reg",
+  "zip",
+  "rar",
+  "7z",
+  "tar",
+  "gz"
+]);
+var BLOCKED_URL_SHORTENERS = /* @__PURE__ */ new Set([
+  "bit.ly",
+  "tinyurl.com",
+  "t.co",
+  "goo.gl",
+  "ow.ly",
+  "is.gd",
+  "buff.ly",
+  "cutt.ly",
+  "rb.gy",
+  "shorturl.at",
+  "rebrand.ly",
+  "tiny.cc",
+  "bl.ink",
+  "lnkd.in",
+  "shrtco.de",
+  "v.gd",
+  "qr.ae",
+  "adf.ly",
+  "grabify.link",
+  "iplogger.org"
+]);
+var URL_EXTRACT_REGEX = /\bhttps?:\/\/[^\s<>"'`)\]]+/gi;
+var SCAN_CACHE_TTL_MS = 10 * 60 * 1e3;
+var scanCache = /* @__PURE__ */ new Map();
+function extractUrlsFromText(text) {
+  const matches = String(text || "").match(URL_EXTRACT_REGEX) || [];
+  const cleaned = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const raw of matches) {
+    const trimmed = raw.replace(/[.,;:!?]+$/, "");
+    if (trimmed && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      cleaned.push(trimmed);
+    }
+  }
+  return cleaned.slice(0, 6);
+}
+function isPrivateOrReservedIp(ip) {
+  if (net2.isIPv4(ip)) {
+    const parts = ip.split(".").map(Number);
+    if (parts.length !== 4 || parts.some((n) => Number.isNaN(n))) return true;
+    const [a, b] = parts;
+    if (a === 10 || a === 127 || a === 0) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    if (a >= 224) return true;
+    return false;
+  }
+  if (net2.isIPv6(ip)) {
+    const lower = ip.toLowerCase();
+    return lower === "::1" || lower === "::" || lower.startsWith("fc") || lower.startsWith("fd") || lower.startsWith("fe80") || lower.startsWith("::ffff:127.") || lower.startsWith("::ffff:10.") || lower.startsWith("::ffff:192.168.") || lower.startsWith("::ffff:169.254.");
+  }
+  return true;
+}
+function matchTrustedDomain(hostname) {
+  const cleanHost = hostname.toLowerCase().replace(/^www\./, "");
+  for (const entry of TRUSTED_CREATOR_DOMAINS) {
+    if (cleanHost === entry.host || cleanHost.endsWith(`.${entry.host}`)) {
+      return { trusted: true, label: entry.label };
+    }
+  }
+  return { trusted: false, label: cleanHost };
+}
+function hasBlockedExtension(pathname, search) {
+  const candidates = [pathname, search];
+  for (const raw of candidates) {
+    const decoded = (() => {
+      try {
+        return decodeURIComponent(raw);
+      } catch {
+        return raw;
+      }
+    })();
+    const match = decoded.match(/\.([a-z0-9]{2,7})(?:$|[/?#&])/i);
+    if (match) {
+      const ext = match[1].toLowerCase();
+      if (BLOCKED_EXECUTABLE_EXTENSIONS.has(ext)) {
+        return ext;
+      }
+    }
+  }
+  return null;
+}
+async function checkGoogleSafeBrowsing(url) {
+  const apiKey = process.env.SAFE_BROWSING_API_KEY;
+  if (!apiKey) return { checked: false, safe: true };
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3500);
+    const res = await fetch(
+      `https://safebrowsing.googleapis.com/v4/threatMatches:find?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({
+          client: { clientId: "sillowmill-pioneer-lounge", clientVersion: "2.7.0" },
+          threatInfo: {
+            threatTypes: ["MALWARE", "SOCIAL_ENGINEERING", "UNWANTED_SOFTWARE", "POTENTIALLY_HARMFUL_APPLICATION"],
+            platformTypes: ["ANY_PLATFORM"],
+            threatEntryTypes: ["URL"],
+            threatEntries: [{ url }]
+          }
+        })
+      }
+    );
+    clearTimeout(timer);
+    if (!res.ok) return { checked: false, safe: true };
+    const data = await res.json();
+    if (Array.isArray(data?.matches) && data.matches.length > 0) {
+      return { checked: true, safe: false, reason: "URL was flagged by Google Safe Browsing." };
+    }
+    return { checked: true, safe: true };
+  } catch {
+    return { checked: false, safe: true };
+  }
+}
+async function checkVirusTotal(url) {
+  const apiKey = process.env.VIRUSTOTAL_API_KEY;
+  if (!apiKey) return { checked: false, safe: true };
+  try {
+    const urlId = Buffer.from(url).toString("base64url");
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3500);
+    const res = await fetch(`https://www.virustotal.com/api/v3/urls/${urlId}`, {
+      headers: { "x-apikey": apiKey },
+      signal: controller.signal
+    });
+    clearTimeout(timer);
+    if (!res.ok) return { checked: false, safe: true };
+    const data = await res.json();
+    const stats = data?.data?.attributes?.last_analysis_stats;
+    if (stats && (Number(stats.malicious || 0) > 0 || Number(stats.suspicious || 0) > 1)) {
+      return { checked: true, safe: false, reason: "URL was flagged by VirusTotal security scan." };
+    }
+    return { checked: true, safe: true };
+  } catch {
+    return { checked: false, safe: true };
+  }
+}
+async function scanLinkSafety(rawUrl) {
+  const input = String(rawUrl || "").trim();
+  const cached = scanCache.get(input);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.result;
+  }
+  const checkedBy = ["protocol-policy", "extension-filter", "domain-guard"];
+  let parsed;
+  try {
+    parsed = new URL(input);
+  } catch {
+    return {
+      url: input,
+      normalizedUrl: input,
+      domain: "",
+      safe: false,
+      trusted: false,
+      label: "Invalid URL",
+      reason: "Please share a valid https:// link.",
+      checkedBy
+    };
+  }
+  const host = parsed.hostname.toLowerCase();
+  const cleanDomain = host.replace(/^www\./, "");
+  if (parsed.protocol !== "https:") {
+    return {
+      url: input,
+      normalizedUrl: parsed.toString(),
+      domain: cleanDomain,
+      safe: false,
+      trusted: false,
+      label: cleanDomain || "Link",
+      reason: "Only secure https:// links are allowed in Live Pioneer Chat.",
+      checkedBy
+    };
+  }
+  if (parsed.username || parsed.password) {
+    return {
+      url: input,
+      normalizedUrl: parsed.toString(),
+      domain: cleanDomain,
+      safe: false,
+      trusted: false,
+      label: cleanDomain,
+      reason: "Links with embedded credentials are blocked for member safety.",
+      checkedBy
+    };
+  }
+  if (parsed.port && parsed.port !== "443") {
+    return {
+      url: input,
+      normalizedUrl: parsed.toString(),
+      domain: cleanDomain,
+      safe: false,
+      trusted: false,
+      label: cleanDomain,
+      reason: "Non-standard ports are blocked in Live Pioneer Chat.",
+      checkedBy
+    };
+  }
+  if (net2.isIP(host) !== 0 || host === "localhost" || host.endsWith(".local") || host.endsWith(".internal") || !host.includes(".")) {
+    return {
+      url: input,
+      normalizedUrl: parsed.toString(),
+      domain: cleanDomain,
+      safe: false,
+      trusted: false,
+      label: cleanDomain,
+      reason: "Direct IP addresses and internal network links are not permitted.",
+      checkedBy
+    };
+  }
+  if (BLOCKED_URL_SHORTENERS.has(cleanDomain)) {
+    return {
+      url: input,
+      normalizedUrl: parsed.toString(),
+      domain: cleanDomain,
+      safe: false,
+      trusted: false,
+      label: cleanDomain,
+      reason: "Shortened redirect links are blocked \u2014 please paste the full destination URL.",
+      checkedBy
+    };
+  }
+  const badExt = hasBlockedExtension(parsed.pathname, parsed.search);
+  if (badExt) {
+    return {
+      url: input,
+      normalizedUrl: parsed.toString(),
+      domain: cleanDomain,
+      safe: false,
+      trusted: false,
+      label: cleanDomain,
+      reason: `Executable or archive downloads (.${badExt}) are blocked in Live Pioneer Chat. Share a streaming or preview link instead.`,
+      checkedBy
+    };
+  }
+  const { trusted, label } = matchTrustedDomain(host);
+  const normalizedUrl = parsed.toString().slice(0, 500);
+  const [gsb, vt] = await Promise.all([
+    checkGoogleSafeBrowsing(normalizedUrl),
+    checkVirusTotal(normalizedUrl)
+  ]);
+  if (gsb.checked) checkedBy.push("google-safe-browsing");
+  if (vt.checked) checkedBy.push("virustotal");
+  if (!gsb.safe || !vt.safe) {
+    const blocked = {
+      url: input,
+      normalizedUrl,
+      domain: cleanDomain,
+      safe: false,
+      trusted: false,
+      label,
+      reason: gsb.reason || vt.reason || "This link failed our security scan.",
+      checkedBy
+    };
+    scanCache.set(input, { result: blocked, expiresAt: Date.now() + SCAN_CACHE_TTL_MS });
+    return blocked;
+  }
+  if (!trusted) {
+    try {
+      const addresses = await dns2.lookup(host, { all: true });
+      if (!addresses.length || addresses.some((a) => isPrivateOrReservedIp(a.address))) {
+        return {
+          url: input,
+          normalizedUrl,
+          domain: cleanDomain,
+          safe: false,
+          trusted: false,
+          label,
+          reason: "This domain could not be verified as a safe public HTTPS destination.",
+          checkedBy
+        };
+      }
+      checkedBy.push("public-dns-verified");
+    } catch {
+      return {
+        url: input,
+        normalizedUrl,
+        domain: cleanDomain,
+        safe: false,
+        trusted: false,
+        label,
+        reason: "Could not verify this domain. Use a trusted creator platform (SoundCloud, YouTube, Google Drive, Dropbox, Spotify, Vimeo, Instagram).",
+        checkedBy
+      };
+    }
+  } else {
+    checkedBy.push("trusted-creator-domain");
+  }
+  const safeResult = {
+    url: input,
+    normalizedUrl,
+    domain: cleanDomain,
+    safe: true,
+    trusted,
+    label,
+    checkedBy
+  };
+  scanCache.set(input, { result: safeResult, expiresAt: Date.now() + SCAN_CACHE_TTL_MS });
+  return safeResult;
+}
+async function scanMessageLinks(text) {
+  const urls = extractUrlsFromText(text);
+  if (/\b(?:javascript|data|vbscript|file):/i.test(text)) {
+    return {
+      safe: false,
+      results: [],
+      verifiedLinks: [],
+      blockedReason: "Unsafe URL protocol detected. Only standard https:// links are allowed."
+    };
+  }
+  if (urls.length === 0) {
+    return { safe: true, results: [], verifiedLinks: [] };
+  }
+  const results = await Promise.all(urls.map((u) => scanLinkSafety(u)));
+  const firstUnsafe = results.find((r) => !r.safe);
+  if (firstUnsafe) {
+    return {
+      safe: false,
+      results,
+      verifiedLinks: [],
+      blockedReason: firstUnsafe.reason || "One or more links failed the safety scan."
+    };
+  }
+  const verifiedLinks = results.map((r) => ({
+    url: r.normalizedUrl,
+    domain: r.domain,
+    label: r.label,
+    trusted: r.trusted
+  }));
+  return { safe: true, results, verifiedLinks };
 }
 
 // src/server/apiRouter.ts
@@ -12277,20 +13002,121 @@ async function resolveLoungeActorFromReq(req) {
     }
   };
 }
+apiRouter.post("/scan-link", async (req, res) => {
+  try {
+    const rate = loungeWriteRateLimiter.check(`scan:${getClientIp(req)}`);
+    if (!rate.allowed) {
+      res.setHeader("Retry-After", String(rate.retryAfterSeconds));
+      res.status(429).json({
+        success: false,
+        safe: false,
+        code: "RATE_LIMITED",
+        error: "Too many link scans in a short moment. Please retry shortly."
+      });
+      return;
+    }
+    const singleUrl = typeof req.body?.url === "string" ? req.body.url.trim() : "";
+    const textBody = typeof req.body?.text === "string" ? req.body.text : "";
+    if (singleUrl) {
+      const result = await scanLinkSafety(singleUrl);
+      res.status(200).json({
+        success: true,
+        safe: result.safe,
+        results: [result],
+        verifiedLinks: result.safe ? [{ url: result.normalizedUrl, domain: result.domain, label: result.label, trusted: result.trusted }] : [],
+        blockedReason: result.safe ? void 0 : result.reason
+      });
+      return;
+    }
+    const outcome = await scanMessageLinks(textBody);
+    res.status(200).json({
+      success: true,
+      safe: outcome.safe,
+      results: outcome.results,
+      verifiedLinks: outcome.verifiedLinks,
+      blockedReason: outcome.blockedReason
+    });
+  } catch (err) {
+    console.error("[API Lounge] POST /scan-link error:", err);
+    res.status(500).json({
+      success: false,
+      safe: false,
+      error: err?.message || "Unable to scan link safety right now."
+    });
+  }
+});
+apiRouter.get("/pioneer-news", async (req, res) => {
+  try {
+    const { verifiedSession, actor } = await resolveLoungeActorFromReq(req);
+    const hasAccess = hasValidAdminKey(req) || verifiedSession && isMemberActor(actor);
+    if (!hasAccess) {
+      res.status(403).json({
+        success: false,
+        code: "MEMBERSHIP_REQUIRED",
+        error: "Pioneer Membership is required to access weekly #news workflow drops.",
+        drops: []
+      });
+      return;
+    }
+    res.status(200).json({
+      success: true,
+      drops: getPioneerNewsDrops()
+    });
+  } catch (err) {
+    console.error("[API Lounge] GET /pioneer-news error:", err);
+    res.status(500).json({ success: false, error: err?.message || "Unable to load #news drops." });
+  }
+});
+apiRouter.post("/pioneer-news", async (req, res) => {
+  try {
+    const { verifiedSession, actor } = await resolveLoungeActorFromReq(req);
+    const isAdminWebhook = hasValidAdminKey(req);
+    const isFounderSession = verifiedSession && isFounderActor(actor);
+    if (!isAdminWebhook && !isFounderSession) {
+      res.status(403).json({
+        success: false,
+        code: "NEWS_POST_RESTRICTED",
+        error: "Only Odi Selis or authorized workflow schedules can publish to #news."
+      });
+      return;
+    }
+    const result = await loungeWriteMutex.run(
+      "lounge:store",
+      async () => postPioneerNewsDrop({
+        title: String(req.body?.title || ""),
+        summary: String(req.body?.summary || req.body?.body || ""),
+        highlights: Array.isArray(req.body?.highlights) ? req.body.highlights : void 0,
+        categoryTag: typeof req.body?.categoryTag === "string" ? req.body.categoryTag : void 0,
+        relatedVaultFolder: typeof req.body?.relatedVaultFolder === "string" ? req.body.relatedVaultFolder : void 0,
+        authorName: typeof req.body?.authorName === "string" ? req.body.authorName : void 0,
+        isFounder: isFounderSession && !isAdminWebhook
+      })
+    );
+    res.status(result.success ? 200 : 400).json(result);
+  } catch (err) {
+    console.error("[API Lounge] POST /pioneer-news error:", err);
+    res.status(500).json({ success: false, error: err?.message || "Failed to publish #news drop." });
+  }
+});
 apiRouter.get("/lounge/state", async (req, res) => {
   try {
     const channel = String(req.query?.channel || "").trim();
     const rawViewerEmail = String(req.query?.viewerEmail || "").trim().toLowerCase();
     const rawViewerId = String(req.query?.viewerId || "").trim();
     const viewerKey = rawViewerEmail ? `email:${rawViewerEmail}` : rawViewerId;
-    const cacheKey = `lounge:state:${channel || "all"}:${viewerKey || "anon"}`;
+    const { verifiedSession, actor } = await resolveLoungeActorFromReq(req);
+    const includeMemberNews = Boolean(
+      hasValidAdminKey(req) || verifiedSession && isMemberActor(actor) || rawViewerEmail && isMemberActor({ email: rawViewerEmail })
+    );
+    const cacheKey = `lounge:state:${channel || "all"}:${viewerKey || "anon"}:${includeMemberNews ? "member" : "guest"}`;
     let cached = loungeReadCache.get(cacheKey);
     const cacheHit = cached !== void 0;
     if (!cacheHit) {
       cached = await loungeReadCoalescer.run(cacheKey, async () => {
         const state = getPioneerLoungeState({
           channel: channel || null,
-          viewerId: viewerKey || null
+          viewerId: viewerKey || null,
+          includeMemberNews
         });
         const json = JSON.stringify({ success: true, ...state });
         const etag = `W/"${crypto6.createHash("sha1").update(json).digest("hex").slice(0, 16)}"`;
@@ -12325,22 +13151,39 @@ apiRouter.post("/lounge/chat", async (req, res) => {
       });
       return;
     }
+    const isAdminWebhook = hasValidAdminKey(req);
     const { authenticated, actor } = await resolveLoungeActorFromReq(req);
-    if (!authenticated) {
+    if (!authenticated && !isAdminWebhook) {
       res.status(401).json({
         success: false,
         code: "AUTH_REQUIRED",
-        error: "Sign in with your account to join the live chat."
+        error: "Sign in with your Pioneer Member account to join the live chat."
       });
       return;
     }
     const channel = String(req.body?.channel || "lounge").trim();
     const bodyText = String(req.body?.body || req.body?.message || "");
+    const scanOutcome = await scanMessageLinks(bodyText);
+    if (!scanOutcome.safe) {
+      res.status(400).json({
+        success: false,
+        code: "UNSAFE_LINK",
+        error: scanOutcome.blockedReason || "Link blocked by security scan. Please share a safe https:// link."
+      });
+      return;
+    }
     const result = await loungeWriteMutex.run(
       "lounge:store",
-      async () => postLoungeChatMessage({ channel, body: bodyText, actor })
+      async () => postLoungeChatMessage({
+        channel,
+        body: bodyText,
+        actor,
+        safeLinks: scanOutcome.verifiedLinks,
+        authorizedAgent: isAdminWebhook
+      })
     );
-    res.status(result.success ? 200 : 400).json(result);
+    const status = result.success ? 200 : result.code === "MEMBERSHIP_REQUIRED" || result.code === "NEWS_POST_RESTRICTED" ? 403 : 400;
+    res.status(status).json(result);
   } catch (err) {
     console.error("[API Lounge] POST /lounge/chat error:", err);
     res.status(500).json({ success: false, error: err?.message || "Failed to send chat message." });
@@ -12409,7 +13252,7 @@ apiRouter.post("/lounge/showcase", async (req, res) => {
         actor
       })
     );
-    res.status(result.success ? 200 : 400).json(result);
+    res.status(result.success ? 200 : result.code === "MEMBERSHIP_REQUIRED" ? 403 : 400).json(result);
   } catch (err) {
     console.error("[API Lounge] POST /lounge/showcase error:", err);
     res.status(500).json({ success: false, error: err?.message || "Failed to publish showcase submission." });
@@ -12443,7 +13286,9 @@ apiRouter.post("/lounge/showcase/:id/reply", async (req, res) => {
       "lounge:store",
       async () => addLoungeShowcaseReply({ postId, body: replyBody, actor })
     );
-    res.status(result.success ? 200 : result.code === "NOT_FOUND" ? 404 : 400).json(result);
+    res.status(
+      result.success ? 200 : result.code === "MEMBERSHIP_REQUIRED" ? 403 : result.code === "NOT_FOUND" ? 404 : 400
+    ).json(result);
   } catch (err) {
     console.error("[API Lounge] POST /lounge/showcase/:id/reply error:", err);
     res.status(500).json({ success: false, error: err?.message || "Failed to post feedback reply." });

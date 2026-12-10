@@ -22,7 +22,7 @@ export const ODI_STUDIO_PULSE = {
   updatedLabel: 'Pinned Studio Note',
 };
 
-export type LoungeChatChannelId = 'lounge' | 'visualizers-2d' | 'feedback';
+export type LoungeChatChannelId = 'lounge' | 'visualizers-2d' | 'feedback' | 'news';
 export type LoungePostType = 'feedback' | 'question';
 
 export interface LoungeChatChannelMeta {
@@ -31,6 +31,8 @@ export interface LoungeChatChannelMeta {
   shortLabel: string;
   description: string;
   placeholder: string;
+  memberOnly?: boolean;
+  readOnlyForMembers?: boolean;
 }
 
 export const LOUNGE_CHAT_CHANNELS: LoungeChatChannelMeta[] = [
@@ -39,21 +41,30 @@ export const LOUNGE_CHAT_CHANNELS: LoungeChatChannelMeta[] = [
     label: 'lounge',
     shortLabel: 'lounge',
     description: 'Say hello, hang out & talk Äkinoya with Odi & Pioneers',
-    placeholder: 'Say hello to Odi & fellow Pioneers in #lounge...',
+    placeholder: 'Say hello or paste a safe https:// link in #lounge...',
   },
   {
     id: 'visualizers-2d',
     label: 'visualizers-2d',
     shortLabel: 'visualizers-2d',
     description: '2D visualizers, Higgsfield motion, loops & style locking',
-    placeholder: 'Ask about 2D visualizers, loops, or export settings in #visualizers-2d...',
+    placeholder: 'Ask about 2D visualizers or share a safe https:// reference link...',
   },
   {
     id: 'feedback',
     label: 'feedback',
     shortLabel: 'feedback',
-    description: 'WIP tracks, stems, test frames & studio notes',
-    placeholder: 'Share a quick WIP note or studio thought in #feedback...',
+    description: 'Share verified links to WIP tracks, vocal bounces & loop tests',
+    placeholder: 'Share a verified https:// link (SoundCloud, YouTube, Drive) for feedback...',
+  },
+  {
+    id: 'news',
+    label: 'news',
+    shortLabel: 'news',
+    description: 'Weekly Tools & Workflow Drops — Pioneer Members Only',
+    placeholder: 'Publish a weekly studio & workflow drop to #news...',
+    memberOnly: true,
+    readOnlyForMembers: true,
   },
 ];
 

@@ -71,3 +71,10 @@ Elke aanpassing aan **Folder 01 (`01_Production_Workflow`)**, een **Workflow PDF
 - **Gate 2:** Geen bot-/automatiseringstaal; alle labels (`All`, `Production Q&A`, `Work Feedback`, `Topic: All`, `Status: All`, `Needs Reply`, `Odi Replied`, `With Link / Media`, `Newest first`, `Oldest first`, `Reset`) zijn strak en natuurlijk geformuleerd.
 - **UI-opschoning:** 4 gestapelde filterrijen + geneste doos vervangen door 2 strakke rijen (3 primaire tabs met zero-count hygiëne + één horizontale zoek- en dropdown-toolbar met conditionele `Reset`).
 - **Automatische checks:** `npm run verify:engine` PASS · `npx tsc --noEmit` PASS · `npm run build` PASS.
+
+
+### 2026-12-10 — Pioneer Lounge v2.7 Traction, Chat Blur Gate, Safe-Link Scanner & #news Feed
+- **Gate 1:** Alleen Pioneer Lounge-bestanden (`src/components/PioneerLounge.tsx`, `src/data/pioneerVault.ts`, `src/data/pioneerNewsFeed.ts`, `src/server/safeLinkScanner.ts`, `src/server/pioneerLoungeService.ts`, `src/server/apiRouter.ts`, `data/pioneer_lounge_store.json`) aangepast; `DriveFolderVault.tsx` en alle Vault-mappen (01–05) zijn 100% ongemoeid gebleven.
+- **Gate 2:** Geen verboden bot/AI-agent/chatbot-taal; alle community-posts en Odi-antwoorden klinken authentiek vanuit Odi Selis en Pioneer Members (geen self-replies meer).
+- **Beveiliging & Toegang:** Niet-leden zien Live Pioneer Chat geblurd achter de Äkinoya unlock-kaart met `#news` vergrendeld (en server-side gestript uit `/api/lounge/state`), terwijl de Q&A Wall publiek read-only doorzoekbaar/filterbaar is met behoud van de 2-rijen filterbalk uit `9f1a8a5`. Links in chat worden zowel client- als server-side gescand via `/api/scan-link` (alleen `https://`, blokkeert executabels/archieven/shorteners/privé-IP's + optionele Safe Browsing / VirusTotal-integratie).
+- **Automatische checks:** `npm run verify:engine` PASS · `npx tsc --noEmit` PASS · `npm run build` PASS.

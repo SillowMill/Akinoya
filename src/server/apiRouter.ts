@@ -119,6 +119,8 @@ import {
 } from './resilience';
 import {
   getPioneerLoungeState,
+  getPioneerNewsDrops,
+  postPioneerNewsDrop,
   postLoungeChatMessage,
   createLoungeShowcasePost,
   addLoungeShowcaseReply,
@@ -127,10 +129,13 @@ import {
   sanitizeOptionalHttpUrl,
   readLoungeUploadedFile,
   purgeLoungeTestDataByMarker,
+  isFounderActor,
+  isMemberActor,
   MAX_LOUNGE_UPLOAD_BYTES,
   type LoungeActor,
 } from './pioneerLoungeService';
 import { fetchLinkPreview } from './linkPreview';
+import { scanLinkSafety, scanMessageLinks } from './safeLinkScanner';
 
 const EXTERNAL_SYNC_TIMEOUT_MS = 6500;
 const mediaProxyRateLimiter = new SlidingWindowRateLimiter({
@@ -3322,13 +3327,131 @@ async function resolveLoungeActorFromReq(req: Request): Promise<{
   };
 }
 
+// ─── Pioneer Lounge Safe-Link Security Scanner (/api/scan-link) ───────────────
+apiRouter.post('/scan-link', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const rate = loungeWriteRateLimiter.check(`scan:${getClientIp(req)}`);
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSeconds));
+      res.status(429).json({
+        success: false,
+        safe: false,
+        code: 'RATE_LIMITED',
+        error: 'Too many link scans in a short moment. Please retry shortly.',
+      });
+      return;
+    }
+
+    const singleUrl = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
+    const textBody = typeof req.body?.text === 'string' ? req.body.text : '';
+
+    if (singleUrl) {
+      const result = await scanLinkSafety(singleUrl);
+      res.status(200).json({
+        success: true,
+        safe: result.safe,
+        results: [result],
+        verifiedLinks: result.safe
+          ? [{ url: result.normalizedUrl, domain: result.domain, label: result.label, trusted: result.trusted }]
+          : [],
+        blockedReason: result.safe ? undefined : result.reason,
+      });
+      return;
+    }
+
+    const outcome = await scanMessageLinks(textBody);
+    res.status(200).json({
+      success: true,
+      safe: outcome.safe,
+      results: outcome.results,
+      verifiedLinks: outcome.verifiedLinks,
+      blockedReason: outcome.blockedReason,
+    });
+  } catch (err: any) {
+    console.error('[API Lounge] POST /scan-link error:', err);
+    res.status(500).json({
+      success: false,
+      safe: false,
+      error: err?.message || 'Unable to scan link safety right now.',
+    });
+  }
+});
+
+// ─── Pioneer Members-Only Weekly #news Feed (/api/pioneer-news) ───────────────
+apiRouter.get('/pioneer-news', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { verifiedSession, actor } = await resolveLoungeActorFromReq(req);
+    const hasAccess = hasValidAdminKey(req) || (verifiedSession && isMemberActor(actor));
+    if (!hasAccess) {
+      res.status(403).json({
+        success: false,
+        code: 'MEMBERSHIP_REQUIRED',
+        error: 'Pioneer Membership is required to access weekly #news workflow drops.',
+        drops: [],
+      });
+      return;
+    }
+    res.status(200).json({
+      success: true,
+      drops: getPioneerNewsDrops(),
+    });
+  } catch (err: any) {
+    console.error('[API Lounge] GET /pioneer-news error:', err);
+    res.status(500).json({ success: false, error: err?.message || 'Unable to load #news drops.' });
+  }
+});
+
+apiRouter.post('/pioneer-news', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { verifiedSession, actor } = await resolveLoungeActorFromReq(req);
+    const isAdminWebhook = hasValidAdminKey(req);
+    const isFounderSession = verifiedSession && isFounderActor(actor);
+
+    if (!isAdminWebhook && !isFounderSession) {
+      res.status(403).json({
+        success: false,
+        code: 'NEWS_POST_RESTRICTED',
+        error: 'Only Odi Selis or authorized workflow schedules can publish to #news.',
+      });
+      return;
+    }
+
+    const result = await loungeWriteMutex.run('lounge:store', async () =>
+      postPioneerNewsDrop({
+        title: String(req.body?.title || ''),
+        summary: String(req.body?.summary || req.body?.body || ''),
+        highlights: Array.isArray(req.body?.highlights) ? req.body.highlights : undefined,
+        categoryTag: typeof req.body?.categoryTag === 'string' ? req.body.categoryTag : undefined,
+        relatedVaultFolder:
+          typeof req.body?.relatedVaultFolder === 'string' ? req.body.relatedVaultFolder : undefined,
+        authorName: typeof req.body?.authorName === 'string' ? req.body.authorName : undefined,
+        isFounder: isFounderSession && !isAdminWebhook,
+      })
+    );
+
+    res.status(result.success ? 200 : 400).json(result);
+  } catch (err: any) {
+    console.error('[API Lounge] POST /pioneer-news error:', err);
+    res.status(500).json({ success: false, error: err?.message || 'Failed to publish #news drop.' });
+  }
+});
+
 apiRouter.get('/lounge/state', async (req: Request, res: Response): Promise<void> => {
   try {
     const channel = String(req.query?.channel || '').trim();
     const rawViewerEmail = String(req.query?.viewerEmail || '').trim().toLowerCase();
     const rawViewerId = String(req.query?.viewerId || '').trim();
     const viewerKey = rawViewerEmail ? `email:${rawViewerEmail}` : rawViewerId;
-    const cacheKey = `lounge:state:${channel || 'all'}:${viewerKey || 'anon'}`;
+
+    // Resolve whether the caller is an active Pioneer Member before exposing #news payloads
+    const { verifiedSession, actor } = await resolveLoungeActorFromReq(req);
+    const includeMemberNews = Boolean(
+      hasValidAdminKey(req) ||
+        (verifiedSession && isMemberActor(actor)) ||
+        (rawViewerEmail && isMemberActor({ email: rawViewerEmail }))
+    );
+
+    const cacheKey = `lounge:state:${channel || 'all'}:${viewerKey || 'anon'}:${includeMemberNews ? 'member' : 'guest'}`;
 
     let cached = loungeReadCache.get(cacheKey) as { json: string; etag: string } | undefined;
     const cacheHit = cached !== undefined;
@@ -3338,6 +3461,7 @@ apiRouter.get('/lounge/state', async (req: Request, res: Response): Promise<void
         const state = getPioneerLoungeState({
           channel: channel || null,
           viewerId: viewerKey || null,
+          includeMemberNews,
         });
         const json = JSON.stringify({ success: true, ...state });
         const etag = `W/"${crypto.createHash('sha1').update(json).digest('hex').slice(0, 16)}"`;
@@ -3377,12 +3501,13 @@ apiRouter.post('/lounge/chat', async (req: Request, res: Response): Promise<void
       return;
     }
 
+    const isAdminWebhook = hasValidAdminKey(req);
     const { authenticated, actor } = await resolveLoungeActorFromReq(req);
-    if (!authenticated) {
+    if (!authenticated && !isAdminWebhook) {
       res.status(401).json({
         success: false,
         code: 'AUTH_REQUIRED',
-        error: 'Sign in with your account to join the live chat.',
+        error: 'Sign in with your Pioneer Member account to join the live chat.',
       });
       return;
     }
@@ -3390,11 +3515,33 @@ apiRouter.post('/lounge/chat', async (req: Request, res: Response): Promise<void
     const channel = String(req.body?.channel || 'lounge').trim();
     const bodyText = String(req.body?.body || req.body?.message || '');
 
+    // Automatic server-side safe-link scan before storing any chat message
+    const scanOutcome = await scanMessageLinks(bodyText);
+    if (!scanOutcome.safe) {
+      res.status(400).json({
+        success: false,
+        code: 'UNSAFE_LINK',
+        error: scanOutcome.blockedReason || 'Link blocked by security scan. Please share a safe https:// link.',
+      });
+      return;
+    }
+
     const result = await loungeWriteMutex.run('lounge:store', async () =>
-      postLoungeChatMessage({ channel, body: bodyText, actor })
+      postLoungeChatMessage({
+        channel,
+        body: bodyText,
+        actor,
+        safeLinks: scanOutcome.verifiedLinks,
+        authorizedAgent: isAdminWebhook,
+      })
     );
 
-    res.status(result.success ? 200 : 400).json(result);
+    const status = result.success
+      ? 200
+      : result.code === 'MEMBERSHIP_REQUIRED' || result.code === 'NEWS_POST_RESTRICTED'
+      ? 403
+      : 400;
+    res.status(status).json(result);
   } catch (err: any) {
     console.error('[API Lounge] POST /lounge/chat error:', err);
     res.status(500).json({ success: false, error: err?.message || 'Failed to send chat message.' });
@@ -3472,7 +3619,7 @@ apiRouter.post('/lounge/showcase', async (req: Request, res: Response): Promise<
       })
     );
 
-    res.status(result.success ? 200 : 400).json(result);
+    res.status(result.success ? 200 : result.code === 'MEMBERSHIP_REQUIRED' ? 403 : 400).json(result);
   } catch (err: any) {
     console.error('[API Lounge] POST /lounge/showcase error:', err);
     res.status(500).json({ success: false, error: err?.message || 'Failed to publish showcase submission.' });
@@ -3510,7 +3657,17 @@ apiRouter.post('/lounge/showcase/:id/reply', async (req: Request, res: Response)
       addLoungeShowcaseReply({ postId, body: replyBody, actor })
     );
 
-    res.status(result.success ? 200 : result.code === 'NOT_FOUND' ? 404 : 400).json(result);
+    res
+      .status(
+        result.success
+          ? 200
+          : result.code === 'MEMBERSHIP_REQUIRED'
+          ? 403
+          : result.code === 'NOT_FOUND'
+          ? 404
+          : 400
+      )
+      .json(result);
   } catch (err: any) {
     console.error('[API Lounge] POST /lounge/showcase/:id/reply error:', err);
     res.status(500).json({ success: false, error: err?.message || 'Failed to post feedback reply.' });

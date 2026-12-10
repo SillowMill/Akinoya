@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowRight,
+  Bookmark,
   BookOpen,
   CalendarClock,
   ChevronDown,
@@ -20,11 +22,13 @@ import {
   HelpCircle,
   Link2,
   Loader2,
+  Lock,
   LogIn,
   MessageCircle,
   MessagesSquare,
   MicVocal,
   Music2,
+  Newspaper,
   Palette,
   Paperclip,
   Pin,
@@ -33,6 +37,7 @@ import {
   ScrollText,
   Search,
   Send,
+  ShieldCheck,
   Sparkles,
   Upload,
   Vote,
@@ -72,7 +77,19 @@ interface PioneerLoungeProps {
   onNavigateToPlanets?: () => void;
 }
 
-type LoungeRoleBadge = 'FOUNDER · ODI' | 'PIONEER MEMBER' | 'ARTIST' | 'PIONEER';
+type LoungeRoleBadge =
+  | 'FOUNDER · ODI'
+  | 'AGENT · WEEKLY DROP'
+  | 'PIONEER MEMBER'
+  | 'ARTIST'
+  | 'PIONEER';
+
+interface VerifiedSafeLink {
+  url: string;
+  domain: string;
+  label: string;
+  trusted: boolean;
+}
 
 interface LoungeAttachment {
   id: string;
@@ -104,6 +121,11 @@ interface LoungeChatMessage {
   planetTag?: string | null;
   isFounder: boolean;
   body: string;
+  safeLinks?: VerifiedSafeLink[];
+  newsTitle?: string;
+  newsCategoryTag?: string;
+  newsHighlights?: string[];
+  relatedVaultFolder?: string;
   createdAt: string;
 }
 
@@ -256,6 +278,8 @@ function getRoleBadgeStyle(badge: LoungeRoleBadge): string {
   switch (badge) {
     case 'FOUNDER · ODI':
       return 'bg-amber-400/20 border-amber-300/60 text-amber-200';
+    case 'AGENT · WEEKLY DROP':
+      return 'bg-indigo-500/20 border-indigo-400/50 text-indigo-200';
     case 'PIONEER MEMBER':
       return 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200';
     case 'ARTIST':
@@ -263,6 +287,19 @@ function getRoleBadgeStyle(badge: LoungeRoleBadge): string {
     default:
       return 'bg-cyan-500/12 border-cyan-400/30 text-cyan-200';
   }
+}
+
+const CLIENT_URL_PATTERN = /\bhttps?:\/\/[^\s<>"'`)\]]+/gi;
+const CLIENT_BLOCKED_EXT_RX =
+  /\.(?:exe|bat|cmd|scr|msi|dmg|pkg|js|mjs|cjs|vbs|vbe|ps1|psm1|apk|iso|sh|command|app|com|pif|dll|jar|hta|reg|zip|rar|7z|tar|gz)(?:$|[/?#&])/i;
+
+function stripUrlsFromChatText(body: string, safeLinks?: VerifiedSafeLink[]): string {
+  if (!safeLinks || safeLinks.length === 0) return body;
+  let cleaned = body;
+  for (const link of safeLinks) {
+    cleaned = cleaned.replace(link.url, '').trim();
+  }
+  return cleaned.replace(/\s{2,}/g, ' ').replace(/[:\-–]\s*$/, '').trim();
 }
 
 function getInitials(name: string): string {
@@ -332,10 +369,14 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
   userPlanetName,
   userDisplayName,
   onOpenAuthModal,
+  onOpenUpgradeModal,
   onNavigateToVault,
   onNavigateToGovernance,
   onNavigateToPlanets,
 }) => {
+  const isFounderUser = Boolean(userRole && String(userRole).toUpperCase() === 'CREATOR');
+  const hasMemberAccess = Boolean(isMember || isFounderUser);
+
   // Live Lounge State (synced from /api/lounge/state)
   const [activeChannel, setActiveChannel] = useState<LoungeChatChannelId>('lounge');
   const [messages, setMessages] = useState<LoungeChatMessage[]>([]);
@@ -344,6 +385,7 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
     lounge: 0,
     'visualizers-2d': 0,
     feedback: 0,
+    news: 0,
   });
   const [stats, setStats] = useState<LoungeStats>({
     totalMessages: 0,
@@ -354,10 +396,29 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
   const [isInitialLoading, setIsInitialLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  // Chat composer state
+  // Chat composer & safe-link scanner state
   const [chatInput, setChatInput] = useState('');
+  const [chatScanning, setChatScanning] = useState(false);
   const [chatSending, setChatSending] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
+  const [bookmarkedNewsIds, setBookmarkedNewsIds] = useState<Record<string, boolean>>(() => {
+    if (typeof window === 'undefined') return {};
+    try {
+      const raw = localStorage.getItem('akinoya_lounge_news_bookmarks');
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [reactedNewsIds, setReactedNewsIds] = useState<Record<string, boolean>>(() => {
+    if (typeof window === 'undefined') return {};
+    try {
+      const raw = localStorage.getItem('akinoya_lounge_news_reactions');
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
 
   // Showcase & Production Q&A Wall state
   const [wallTypeFilter, setWallTypeFilter] = useState<WallTypeFilter>('all');
@@ -421,6 +482,10 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
         if (userEmail) qs.set('viewerEmail', userEmail);
 
         const headers: Record<string, string> = {};
+        const token = await getBearerToken();
+        if (token) {
+          headers.Authorization = `Bearer ${token}`;
+        }
         if (!opts?.force && etagRef.current) {
           headers['If-None-Match'] = etagRef.current;
         }
@@ -480,10 +545,43 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
     [activeChannel]
   );
 
-  const visibleMessages = useMemo(
-    () => messages.filter((m) => m.channel === activeChannel),
-    [messages, activeChannel]
-  );
+  // Ensure non-members can never remain on the member-only #news channel
+  useEffect(() => {
+    if (!hasMemberAccess && activeChannel === 'news') {
+      setActiveChannel('lounge');
+    }
+  }, [hasMemberAccess, activeChannel]);
+
+  const toggleNewsBookmark = (dropId: string) => {
+    soundManager.playTone(680, 0.04);
+    setBookmarkedNewsIds((prev) => {
+      const next = { ...prev, [dropId]: !prev[dropId] };
+      try {
+        localStorage.setItem('akinoya_lounge_news_bookmarks', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  const toggleNewsReaction = (dropId: string) => {
+    soundManager.playTone(740, 0.04);
+    setReactedNewsIds((prev) => {
+      const next = { ...prev, [dropId]: !prev[dropId] };
+      try {
+        localStorage.setItem('akinoya_lounge_news_reactions', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  const visibleMessages = useMemo(() => {
+    if (activeChannel === 'news' && !hasMemberAccess) return [];
+    const list = messages.filter((m) => m.channel === activeChannel);
+    if (activeChannel === 'news') {
+      return [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    }
+    return list;
+  }, [messages, activeChannel, hasMemberAccess]);
 
   const filteredShowcase = useMemo(() => {
     const q = wallSearch.trim().toLowerCase();
@@ -529,10 +627,10 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
     requestAnimationFrame(() => {
       const el = chatScrollRef.current;
       if (el) {
-        el.scrollTop = el.scrollHeight;
+        el.scrollTop = activeChannel === 'news' ? 0 : el.scrollHeight;
       }
     });
-  }, []);
+  }, [activeChannel]);
 
   useEffect(() => {
     scrollChatToBottom();
@@ -549,6 +647,14 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
 
   const openComposer = (mode: LoungePostType) => {
     soundManager.playTone(660, 0.05);
+    if (!hasMemberAccess) {
+      onOpenUpgradeModal(
+        mode === 'question'
+          ? 'Join Äkinoya as a Pioneer Member to ask Odi production questions and get personal studio replies.'
+          : 'Join Äkinoya as a Pioneer Member to share work, upload drafts, and receive personal studio feedback.'
+      );
+      return;
+    }
     setComposerMode(mode);
     if (mode === 'question') {
       setWorkCategory('Visualizer 2D');
@@ -620,12 +726,58 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
   const handleSendChat = async (e: React.FormEvent) => {
     e.preventDefault();
     setChatError(null);
-    if (!isAuthenticated) {
-      onOpenAuthModal();
+    if (!hasMemberAccess) {
+      onOpenUpgradeModal('Become a Pioneer Member to chat live with Odi and fellow Pioneers.');
+      return;
+    }
+    if (activeChannel === 'news' && !isFounderUser) {
+      setChatError('Posting in #news is reserved for Odi Selis & weekly studio drops.');
       return;
     }
     const text = chatInput.trim();
-    if (!text || chatSending) return;
+    if (!text || chatSending || chatScanning) return;
+
+    // Client-side instant guard against non-HTTPS or executable links + server-side /api/scan-link check
+    const detectedUrls = text.match(CLIENT_URL_PATTERN) || [];
+    if (/\b(?:javascript|data|vbscript|file):/i.test(text)) {
+      setChatError('Unsafe URL protocol blocked. Only verified https:// links are allowed in chat.');
+      return;
+    }
+    for (const rawUrl of detectedUrls) {
+      if (rawUrl.toLowerCase().startsWith('http://')) {
+        setChatError('Only secure https:// links are permitted in Live Pioneer Chat.');
+        return;
+      }
+      if (CLIENT_BLOCKED_EXT_RX.test(rawUrl)) {
+        setChatError('Direct executable or archive downloads are blocked in Live Pioneer Chat. Share a streaming or preview link instead.');
+        return;
+      }
+    }
+
+    if (detectedUrls.length > 0) {
+      setChatScanning(true);
+      try {
+        const scanRes = await fetch('/api/scan-link', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text }),
+        });
+        const scanJson = await scanRes.json().catch(() => null);
+        if (!scanRes.ok || !scanJson?.safe) {
+          setChatError(
+            scanJson?.blockedReason ||
+              scanJson?.error ||
+              'Link flagged by security scan — please share a verified https:// creator link.'
+          );
+          return;
+        }
+      } catch {
+        setChatError('Unable to verify link safety right now. Please try again in a moment.');
+        return;
+      } finally {
+        setChatScanning(false);
+      }
+    }
 
     setChatSending(true);
     try {
@@ -1095,14 +1247,16 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
               </button>
             </div>
 
-            {/* Channel Tabs: #lounge, #visualizers-2d, #feedback */}
+            {/* Channel Tabs: #lounge, #visualizers-2d, #feedback, #news (Pioneer Members Only) */}
             <div
               className="flex flex-wrap gap-1.5"
               role="tablist"
               aria-label="Pioneer Lounge live chat channels"
             >
               {LOUNGE_CHAT_CHANNELS.map((ch) => {
-                const isActive = activeChannel === ch.id;
+                const isNews = ch.id === 'news';
+                const isLockedNews = Boolean(ch.memberOnly && !hasMemberAccess);
+                const isActive = activeChannel === ch.id && !isLockedNews;
                 const count = channelCounts[ch.id] || 0;
                 return (
                   <button
@@ -1110,147 +1264,408 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
                     type="button"
                     role="tab"
                     aria-selected={isActive}
+                    aria-disabled={isLockedNews}
+                    data-chat-channel={ch.id}
+                    data-channel-locked={isLockedNews ? 'true' : 'false'}
                     onClick={() => {
                       soundManager.playTone(580, 0.04);
+                      if (isLockedNews) {
+                        onOpenUpgradeModal(
+                          'Weekly #news workflow drops are exclusive to active Pioneer Members. Join Äkinoya to unlock #news and Live Pioneer Chat.'
+                        );
+                        return;
+                      }
                       setActiveChannel(ch.id);
                       setChatError(null);
                     }}
                     className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-mono font-bold transition-colors cursor-pointer min-h-[36px] ${
-                      isActive
-                        ? 'bg-cyan-500/18 border-cyan-400/55 text-cyan-100'
+                      isLockedNews
+                        ? 'bg-indigo-950/35 border-indigo-400/25 text-indigo-200/60 hover:text-indigo-100 hover:border-indigo-400/45'
+                        : isActive
+                        ? isNews
+                          ? 'bg-indigo-500/25 border-indigo-400/60 text-indigo-100'
+                          : 'bg-cyan-500/18 border-cyan-400/55 text-cyan-100'
                         : 'bg-white/[0.03] border-white/10 text-white/60 hover:text-white hover:border-white/20'
                     }`}
                   >
-                    <Hash className="w-3 h-3 opacity-70 shrink-0" />
+                    {isLockedNews ? (
+                      <Lock className="w-3 h-3 text-amber-300/85 shrink-0" />
+                    ) : isNews ? (
+                      <Newspaper className="w-3 h-3 text-indigo-300 shrink-0" />
+                    ) : (
+                      <Hash className="w-3 h-3 opacity-70 shrink-0" />
+                    )}
                     <span>{ch.label}</span>
-                    <span
-                      className={`text-[9.5px] px-1.5 py-0.2 rounded-full ${
-                        isActive ? 'bg-cyan-400/25 text-cyan-100' : 'bg-white/10 text-white/50'
-                      }`}
-                    >
-                      {count}
-                    </span>
+                    {!isLockedNews && count > 0 && (
+                      <span
+                        className={`text-[9.5px] px-1.5 py-0.2 rounded-full ${
+                          isActive
+                            ? isNews
+                              ? 'bg-indigo-400/30 text-indigo-100'
+                              : 'bg-cyan-400/25 text-cyan-100'
+                            : 'bg-white/10 text-white/50'
+                        }`}
+                      >
+                        {count}
+                      </span>
+                    )}
+                    {isLockedNews && (
+                      <span className="text-[8.5px] uppercase tracking-wider px-1.5 py-0.2 rounded-full bg-amber-400/15 border border-amber-300/30 text-amber-200">
+                        VIP
+                      </span>
+                    )}
                   </button>
                 );
               })}
             </div>
           </div>
 
-          {/* Chat Feed */}
-          <div
-            ref={chatScrollRef}
-            className="flex-1 min-h-[320px] max-h-[440px] xl:h-[540px] xl:max-h-[540px] overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-3.5 bg-[#050811]"
-          >
-            {isInitialLoading && visibleMessages.length === 0 ? (
-              <div className="h-full flex items-center justify-center py-12 text-xs font-mono text-white/45">
-                Connecting to Pioneer Lounge chat...
-              </div>
-            ) : visibleMessages.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-white/10 p-6 text-center space-y-1.5">
-                <p className="text-xs font-mono text-white/65">
-                  No messages in #{activeChannelMeta.label} yet.
-                </p>
-                <p className="text-[11.5px] text-white/45 font-sans">
-                  Break the ice and say hello to Odi &amp; fellow Pioneers!
-                </p>
-              </div>
-            ) : (
-              visibleMessages.map((msg) => (
-                <article
-                  key={msg.id}
-                  className={`rounded-2xl p-3.5 border transition-colors ${
-                    msg.isFounder
-                      ? 'bg-gradient-to-br from-amber-950/30 via-[#0b0e18] to-[#080b14] border-amber-400/30'
-                      : 'bg-white/[0.025] border-white/10'
-                  }`}
-                >
-                  <div className="flex items-start gap-3">
-                    <span
-                      className={`w-8 h-8 rounded-lg flex items-center justify-center font-display font-extrabold text-[11px] shrink-0 mt-0.5 ${
+          {/* Chat Feed (Blurred & Locked for Non-Members behind Glassmorphic Unlock Card) */}
+          <div className="relative flex-1 min-h-[360px] max-h-[460px] xl:h-[540px] xl:max-h-[540px] bg-[#050811] overflow-hidden">
+            <div
+              ref={chatScrollRef}
+              aria-hidden={!hasMemberAccess}
+              data-chat-feed
+              className={`h-full p-4 sm:p-5 space-y-3.5 ${
+                hasMemberAccess
+                  ? 'overflow-y-auto overscroll-contain'
+                  : 'overflow-hidden blur-[6px] select-none pointer-events-none'
+              }`}
+            >
+              {isInitialLoading && visibleMessages.length === 0 ? (
+                <div className="h-full flex items-center justify-center py-12 text-xs font-mono text-white/45">
+                  Connecting to Pioneer Lounge chat...
+                </div>
+              ) : visibleMessages.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-white/10 p-6 text-center space-y-1.5">
+                  <p className="text-xs font-mono text-white/65">
+                    No messages in #{activeChannelMeta.label} yet.
+                  </p>
+                  <p className="text-[11.5px] text-white/45 font-sans">
+                    Break the ice and say hello to Odi &amp; fellow Pioneers!
+                  </p>
+                </div>
+              ) : (
+                visibleMessages.map((msg) => {
+                  // Structured Weekly Drop Card for #news
+                  if (msg.channel === 'news' && msg.newsTitle) {
+                    const isBookmarked = Boolean(bookmarkedNewsIds[msg.id]);
+                    const isReacted = Boolean(reactedNewsIds[msg.id]);
+                    return (
+                      <article
+                        key={msg.id}
+                        data-news-drop={msg.id}
+                        className="rounded-2xl p-4 border bg-gradient-to-br from-indigo-950/45 via-[#0a0f1f] to-[#070b15] border-indigo-400/35 space-y-3 shadow-[0_0_24px_rgba(99,102,241,0.08)]"
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="w-8 h-8 rounded-lg bg-indigo-500/20 border border-indigo-400/45 text-indigo-200 flex items-center justify-center shrink-0">
+                            <Sparkles className="w-4 h-4" />
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-xs sm:text-[13px] font-display font-bold text-white">
+                                {msg.authorName}
+                              </span>
+                              <span
+                                className={`text-[9px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${getRoleBadgeStyle(
+                                  msg.roleBadge
+                                )}`}
+                              >
+                                {msg.roleBadge}
+                              </span>
+                              {msg.newsCategoryTag && (
+                                <span className="text-[9px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-cyan-500/12 border border-cyan-400/30 text-cyan-200">
+                                  {msg.newsCategoryTag}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          <span className="text-[10px] font-mono text-white/45 shrink-0">
+                            {formatRelativeTime(msg.createdAt)}
+                          </span>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <h3 className="text-sm font-display font-extrabold text-white leading-snug">
+                            {msg.newsTitle}
+                          </h3>
+                          <p className="text-xs text-slate-300 font-sans leading-relaxed">
+                            {msg.body}
+                          </p>
+                        </div>
+
+                        {msg.newsHighlights && msg.newsHighlights.length > 0 && (
+                          <ul className="space-y-1.5 rounded-xl bg-black/35 border border-white/10 p-3">
+                            {msg.newsHighlights.map((item, idx) => (
+                              <li
+                                key={idx}
+                                className="flex items-start gap-2 text-[11.5px] text-slate-200/90 font-sans leading-relaxed"
+                              >
+                                <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 mt-1.5 shrink-0" />
+                                <span>{item}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-white/10">
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => toggleNewsReaction(msg.id)}
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-mono font-bold transition-colors cursor-pointer ${
+                                isReacted
+                                  ? 'bg-rose-500/20 border-rose-400/50 text-rose-200'
+                                  : 'bg-white/[0.03] hover:bg-white/[0.08] border-white/10 text-white/65 hover:text-white'
+                              }`}
+                            >
+                              <Heart className={`w-3 h-3 ${isReacted ? 'fill-rose-400 text-rose-400' : ''}`} />
+                              <span>{isReacted ? 'Useful' : 'React'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => toggleNewsBookmark(msg.id)}
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-mono font-bold transition-colors cursor-pointer ${
+                                isBookmarked
+                                  ? 'bg-amber-400/20 border-amber-300/50 text-amber-200'
+                                  : 'bg-white/[0.03] hover:bg-white/[0.08] border-white/10 text-white/65 hover:text-white'
+                              }`}
+                            >
+                              <Bookmark className={`w-3 h-3 ${isBookmarked ? 'fill-amber-300 text-amber-300' : ''}`} />
+                              <span>{isBookmarked ? 'Saved' : 'Bookmark'}</span>
+                            </button>
+                          </div>
+
+                          {msg.relatedVaultFolder && (
+                            <button
+                              type="button"
+                              onClick={() => onNavigateToVault(msg.relatedVaultFolder)}
+                              className="inline-flex items-center gap-1 text-[10.5px] font-mono font-bold text-cyan-300 hover:text-cyan-200 cursor-pointer"
+                            >
+                              <span>Open Vault Folder</span>
+                              <ArrowRight className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                      </article>
+                    );
+                  }
+
+                  const displayBody = stripUrlsFromChatText(msg.body, msg.safeLinks);
+                  return (
+                    <article
+                      key={msg.id}
+                      className={`rounded-2xl p-3.5 border transition-colors ${
                         msg.isFounder
-                          ? 'bg-gradient-to-br from-amber-300 to-amber-500 text-black'
-                          : 'bg-cyan-500/15 border border-cyan-400/30 text-cyan-200'
+                          ? 'bg-gradient-to-br from-amber-950/30 via-[#0b0e18] to-[#080b14] border-amber-400/30'
+                          : 'bg-white/[0.025] border-white/10'
                       }`}
                     >
-                      {getInitials(msg.authorName)}
-                    </span>
-                    <div className="min-w-0 flex-1 space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <span className="text-xs sm:text-[13px] font-display font-bold text-white truncate max-w-[180px]">
-                          {msg.authorName}
-                        </span>
+                      <div className="flex items-start gap-3">
                         <span
-                          className={`text-[9px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${getRoleBadgeStyle(
-                            msg.roleBadge
-                          )}`}
+                          className={`w-8 h-8 rounded-lg flex items-center justify-center font-display font-extrabold text-[11px] shrink-0 mt-0.5 ${
+                            msg.isFounder
+                              ? 'bg-gradient-to-br from-amber-300 to-amber-500 text-black'
+                              : 'bg-cyan-500/15 border border-cyan-400/30 text-cyan-200'
+                          }`}
                         >
-                          {msg.roleBadge}
+                          {getInitials(msg.authorName)}
                         </span>
-                        {msg.planetTag && (
-                          <span className="text-[9.5px] font-mono px-2 py-0.5 rounded-full bg-white/[0.05] border border-white/10 text-white/65">
-                            🪐 {msg.planetTag}
-                          </span>
-                        )}
-                        <span className="text-[10px] font-mono text-white/40 ml-auto">
-                          {formatRelativeTime(msg.createdAt)}
-                        </span>
+                        <div className="min-w-0 flex-1 space-y-2">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <span className="text-xs sm:text-[13px] font-display font-bold text-white truncate max-w-[180px]">
+                              {msg.authorName}
+                            </span>
+                            <span
+                              className={`text-[9px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${getRoleBadgeStyle(
+                                msg.roleBadge
+                              )}`}
+                            >
+                              {msg.roleBadge}
+                            </span>
+                            {msg.planetTag && (
+                              <span className="text-[9.5px] font-mono px-2 py-0.5 rounded-full bg-white/[0.05] border border-white/10 text-white/65">
+                                🪐 {msg.planetTag}
+                              </span>
+                            )}
+                            <span className="text-[10px] font-mono text-white/40 ml-auto">
+                              {formatRelativeTime(msg.createdAt)}
+                            </span>
+                          </div>
+                          {displayBody && (
+                            <p className="text-xs sm:text-[13px] text-white/82 font-sans leading-relaxed whitespace-pre-wrap break-words">
+                              {displayBody}
+                            </p>
+                          )}
+                          {msg.safeLinks && msg.safeLinks.length > 0 && (
+                            <div className="flex flex-wrap gap-2 pt-0.5">
+                              {msg.safeLinks.map((link) => (
+                                <a
+                                  key={link.url}
+                                  href={link.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer nofollow"
+                                  data-safe-link-chip
+                                  className="group/chip inline-flex items-center gap-2 max-w-full rounded-xl bg-emerald-950/35 hover:bg-emerald-950/55 border border-emerald-400/35 hover:border-emerald-300/60 px-3 py-2 transition-colors"
+                                >
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[9px] font-mono font-extrabold uppercase tracking-wider shrink-0">
+                                    <ShieldCheck className="w-3 h-3 shrink-0" />
+                                    <span>VERIFIED SAFE LINK</span>
+                                  </span>
+                                  <span className="text-xs font-mono text-white/85 group-hover/chip:text-cyan-200 truncate">
+                                    {link.label} · {link.domain}
+                                  </span>
+                                  <ExternalLink className="w-3 h-3 text-white/45 group-hover/chip:text-cyan-300 shrink-0" />
+                                </a>
+                              ))}
+                            </div>
+                          )}
+                        </div>
                       </div>
-                      <p className="text-xs sm:text-[13px] text-white/82 font-sans leading-relaxed whitespace-pre-wrap break-words">
-                        {msg.body}
-                      </p>
-                    </div>
+                    </article>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Centered Äkinoya Glassmorphic Unlock Card for Non-Members */}
+            {!hasMemberAccess && (
+              <div
+                data-chat-blur-gate
+                className="absolute inset-0 z-20 flex items-center justify-center p-4 sm:p-5 bg-[#050811]/55 backdrop-blur-sm"
+              >
+                <div className="w-full max-w-sm rounded-2xl bg-[#0a1020]/90 border border-cyan-400/35 p-5 sm:p-6 text-center space-y-4 shadow-[0_0_45px_rgba(0,242,254,0.16)] backdrop-blur-xl">
+                  <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-400/20 via-cyan-400/15 to-purple-500/20 border border-amber-300/45 flex items-center justify-center mx-auto text-amber-300">
+                    <Lock className="w-5 h-5" />
                   </div>
-                </article>
-              ))
+                  <div className="space-y-1.5">
+                    <div className="text-[10px] font-mono font-bold uppercase tracking-[0.18em] text-amber-300">
+                      Pioneer Members Only
+                    </div>
+                    <h3 className="text-base font-display font-extrabold text-white leading-snug">
+                      Unlock Live Pioneer Chat &amp; Weekly #news Drops
+                    </h3>
+                    <p className="text-xs text-slate-300 font-sans leading-relaxed">
+                      Join Äkinoya to unlock Live Pioneer Chat &amp; weekly #news workflow drops, direct feedback with Odi, and verified safe link sharing.
+                    </p>
+                  </div>
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      data-chat-become-pioneer
+                      onClick={() =>
+                        onOpenUpgradeModal(
+                          'Become a Pioneer Member to unlock Live Pioneer Chat and weekly #news workflow drops.'
+                        )
+                      }
+                      className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-300 hover:brightness-105 text-black text-xs font-mono font-black tracking-wide transition-all cursor-pointer shadow-[0_0_20px_rgba(245,158,11,0.28)]"
+                    >
+                      <Crown className="w-3.5 h-3.5 fill-black shrink-0" />
+                      <span>Become a Pioneer</span>
+                    </button>
+                    {!isAuthenticated && (
+                      <button
+                        type="button"
+                        data-chat-signin
+                        onClick={onOpenAuthModal}
+                        className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-white text-xs font-mono font-bold transition-colors cursor-pointer"
+                      >
+                        <LogIn className="w-3.5 h-3.5 shrink-0" />
+                        <span>Sign In</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
             )}
           </div>
 
-          {/* Chat Composer */}
+          {/* Chat Composer (Disabled/Hidden for Non-Members; Link-Only + Auto Safe-Link Scan for Members) */}
           <div className="p-3.5 sm:p-4 bg-[#0a1020] border-t border-white/10">
-            {isAuthenticated ? (
+            {!hasMemberAccess ? (
+              <div
+                data-chat-composer-locked
+                className="rounded-xl bg-white/[0.025] border border-white/10 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs"
+              >
+                <span className="inline-flex items-center gap-2 text-slate-400 font-sans min-w-0">
+                  <Lock className="w-3.5 h-3.5 text-amber-300/80 shrink-0" />
+                  <span className="truncate">
+                    Pioneer Membership required to read &amp; post in Live Pioneer Chat
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onOpenUpgradeModal(
+                      'Join Äkinoya to unlock Live Pioneer Chat and weekly #news workflow drops.'
+                    )
+                  }
+                  className="text-amber-300 hover:text-amber-200 font-mono font-bold shrink-0 cursor-pointer"
+                >
+                  Unlock →
+                </button>
+              </div>
+            ) : activeChannel === 'news' && !isFounderUser ? (
+              <div className="rounded-xl bg-indigo-950/35 border border-indigo-400/25 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="inline-flex items-center gap-2 text-indigo-100/85 font-sans">
+                  <Sparkles className="w-3.5 h-3.5 text-indigo-300 shrink-0" />
+                  <span>
+                    Curated weekly drops from Äkinoya Workflow Agent &amp; Odi Selis — bookmark drops above or discuss them in #visualizers-2d.
+                  </span>
+                </span>
+              </div>
+            ) : (
               <form onSubmit={handleSendChat} className="space-y-2">
+                <div className="flex items-center justify-between gap-2 px-1 text-[10.5px] font-mono text-slate-400">
+                  <span className="inline-flex items-center gap-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <span>Links only · Auto HTTPS security scan active (no file uploads in chat)</span>
+                  </span>
+                </div>
                 <div className="flex items-center gap-2">
                   <input
                     ref={chatInputRef}
                     type="text"
                     value={chatInput}
-                    onChange={(e) => setChatInput(e.target.value)}
+                    onChange={(e) => {
+                      setChatInput(e.target.value);
+                      if (chatError) setChatError(null);
+                    }}
                     maxLength={800}
                     placeholder={activeChannelMeta.placeholder}
+                    data-chat-input
                     className="flex-1 min-w-0 min-h-[44px] px-3.5 rounded-xl bg-black/60 border border-white/15 focus:border-cyan-400/60 outline-none text-xs sm:text-sm text-white placeholder:text-white/35"
                   />
                   <button
                     type="submit"
-                    disabled={chatSending || !chatInput.trim()}
+                    disabled={chatSending || chatScanning || !chatInput.trim()}
+                    data-chat-send
                     className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-xl bg-cyan-400 hover:bg-cyan-300 disabled:bg-white/10 disabled:text-white/35 text-black text-xs font-mono font-extrabold transition-colors cursor-pointer disabled:cursor-not-allowed shrink-0"
                   >
-                    <Send className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">{chatSending ? 'Sending...' : 'Send'}</span>
+                    {chatScanning ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>Scanning link...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Send className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">{chatSending ? 'Sending...' : 'Send'}</span>
+                      </>
+                    )}
                   </button>
                 </div>
                 {chatError && (
-                  <p className="text-[11px] font-mono text-amber-300 px-1">{chatError}</p>
+                  <div
+                    role="alert"
+                    data-chat-scan-warning
+                    className="rounded-xl bg-amber-950/60 border border-amber-400/45 px-3 py-2 flex items-start gap-2 text-[11.5px] font-sans text-amber-200"
+                  >
+                    <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
+                    <span>{chatError}</span>
+                  </div>
                 )}
               </form>
-            ) : (
-              <div className="rounded-xl bg-white/[0.03] border border-white/10 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="space-y-0.5 min-w-0">
-                  <div className="text-xs font-mono font-bold text-white">
-                    Sign in with your account to join the live chat
-                  </div>
-                  <p className="text-[11px] text-white/55 font-sans">
-                    Read-only preview active — log in to chat with Odi &amp; Pioneers in #{activeChannelMeta.label}.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={onOpenAuthModal}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-black text-xs font-mono font-extrabold transition-colors cursor-pointer shrink-0"
-                >
-                  <LogIn className="w-3.5 h-3.5" />
-                  <span>Sign In</span>
-                </button>
-              </div>
             )}
           </div>
         </section>
@@ -2018,7 +2433,7 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
                           </div>
                         )}
 
-                        {isAuthenticated ? (
+                        {hasMemberAccess ? (
                           <form
                             onSubmit={(e) => handlePostReply(e, post.id)}
                             className="space-y-1.5"
@@ -2057,17 +2472,41 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
                             )}
                           </form>
                         ) : (
-                          <div className="flex items-center justify-between gap-2 rounded-xl bg-black/40 border border-white/10 px-3 py-2.5 text-xs">
-                            <span className="text-white/60 font-sans">
-                              Sign in with your account to reply or appreciate this post.
+                          <div
+                            data-wall-reply-locked
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-black/40 border border-white/10 px-3 py-2.5 text-xs"
+                          >
+                            <span className="inline-flex items-center gap-1.5 text-white/65 font-sans">
+                              <Lock className="w-3.5 h-3.5 text-amber-300/85 shrink-0" />
+                              <span>
+                                Read-only preview — Pioneer Members can reply and upload work.
+                              </span>
                             </span>
-                            <button
-                              type="button"
-                              onClick={onOpenAuthModal}
-                              className="text-cyan-300 hover:text-cyan-200 font-mono font-bold shrink-0 cursor-pointer"
-                            >
-                              Sign In →
-                            </button>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onOpenUpgradeModal(
+                                    'Become a Pioneer Member to reply on threads and share your work with Odi.'
+                                  )
+                                }
+                                className="text-amber-300 hover:text-amber-200 font-mono font-bold cursor-pointer"
+                              >
+                                Become a Pioneer
+                              </button>
+                              {!isAuthenticated && (
+                                <>
+                                  <span className="text-white/25">·</span>
+                                  <button
+                                    type="button"
+                                    onClick={onOpenAuthModal}
+                                    className="text-cyan-300 hover:text-cyan-200 font-mono font-bold cursor-pointer"
+                                  >
+                                    Sign In
+                                  </button>
+                                </>
+                              )}
+                            </div>
                           </div>
                         )}
                       </div>

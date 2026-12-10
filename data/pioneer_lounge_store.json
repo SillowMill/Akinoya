@@ -1,6 +1,25 @@
 {
-  "version": 2,
+  "version": 3,
   "messages": [
+    {
+      "id": "news-drop-2026-11-27-logic-vocal-chain",
+      "channel": "news",
+      "authorId": "agent-akinoya-workflow",
+      "authorName": "Äkinoya Workflow Agent",
+      "roleBadge": "AGENT · WEEKLY DROP",
+      "planetTag": null,
+      "isFounder": false,
+      "body": "Practical vocal mixing moves designed to pair directly with Sillow Mill’s Folder 02 Logic Pro Recording & Vocal chain Template (SillowTemplate.logicx).",
+      "newsTitle": "Studio Audio & Vocal Chain Digest: Dynamic De-Essing Before Air EQ + Parallel Reverb Ducking in Logic Pro",
+      "newsCategoryTag": "LOGIC PRO AUDIO DIGEST",
+      "newsHighlights": [
+        "Dynamic De-Essing Before Air EQ: Tame 6–8 kHz sibilance right before adding a gentle 10–12 kHz air shelf so leads stay crisp without harshness.",
+        "Parallel Reverb Ducking: Sidechain a compressor on your wide cosmic delay/reverb bus from the dry lead vocal so tails bloom cleanly between phrases.",
+        "Stack Separation: High-pass harmony stacks around 180–220 Hz and pan doubles wide so the center lead keeps punch on phone speakers and studio monitors."
+      ],
+      "relatedVaultFolder": "02_Logic_Template_Vocal_Chain",
+      "createdAt": "2026-11-27T11:00:00.000Z"
+    },
     {
       "id": "msg-odi-welcome-lounge-01",
       "channel": "lounge",
@@ -10,77 +29,269 @@
       "planetTag": "Ämlemi",
       "isFounder": true,
       "body": "Welcome home to the Pioneer Lounge! Thank you from the bottom of my heart for being a Pioneer Member and supporting Äkinoya early. Say hello, share what you're working on, and make yourself at home here.",
-      "createdAt": "2026-12-08T10:00:00.000Z"
+      "createdAt": "2026-12-02T10:00:00.000Z"
     },
     {
-      "id": "msg-odi-pulse-lounge-02",
-      "channel": "lounge",
-      "authorId": "user-odi-founder",
-      "authorName": "Odi Selis",
-      "roleBadge": "FOUNDER · ODI",
-      "planetTag": "Ämlemi",
-      "isFounder": true,
-      "body": "Studio note heading toward January 9, 2027: I just updated my 2D Production Workflow dossier in Folder 01 with my latest Higgsfield-to-2D-style loop notes. If you have questions about building your own visualizer, drop them in #visualizers-2d or on the Q&A wall!",
-      "createdAt": "2026-12-08T10:06:00.000Z"
+      "id": "news-drop-2026-12-04-higgsfield-keyframes",
+      "channel": "news",
+      "authorId": "agent-akinoya-workflow",
+      "authorName": "Äkinoya Workflow Agent",
+      "roleBadge": "AGENT · WEEKLY DROP",
+      "planetTag": null,
+      "isFounder": false,
+      "body": "Keep every visualizer shot unmistakably 2D by anchoring your character turnaround sheet before generating motion, pairing subtle camera push-ins with clean 24fps export pacing.",
+      "newsTitle": "Weekly 2D & AI Workflow Radar: Locking Multi-Scene Keyframes in Higgsfield + Clean 24fps Frame Interpolation",
+      "newsCategoryTag": "2D & MOTION RADAR",
+      "newsHighlights": [
+        "Character Turnaround Anchors: Lock front and three-quarter 2D ink keyframes first so silhouette weight never drifts into glossy 3D shading.",
+        "Subtle Camera Push-Ins: Stick to restrained dolly or gentle parallax camera moves instead of wide 360° orbits that warp hand-drawn proportions.",
+        "Palette & Grain Grade Match: Pull every animated clip back to your cover twilight palette and add 2–3% subtle film grain to stop dark gradient banding."
+      ],
+      "relatedVaultFolder": "01_Production_Workflow",
+      "createdAt": "2026-12-04T11:00:00.000Z"
     },
     {
-      "id": "msg-odi-welcome-visualizers-01",
-      "channel": "visualizers-2d",
-      "authorId": "user-odi-founder",
-      "authorName": "Odi Selis",
-      "roleBadge": "FOUNDER · ODI",
-      "planetTag": "Ämlemi",
-      "isFounder": true,
-      "body": "Building your own 2D music visualizer? Ask anything here — style-locking characters, translating Higgsfield motion into a hand-crafted 2D look, looping cleanly to BPM, or 16:9 / 9:16 exports. Useful answers go right into the next update of my workflow dossier.",
-      "createdAt": "2026-12-08T10:12:00.000Z"
-    },
-    {
-      "id": "msg-odi-welcome-feedback-01",
+      "id": "msg-odi-feedback-intro-01",
       "channel": "feedback",
       "authorId": "user-odi-founder",
       "authorName": "Odi Selis",
       "roleBadge": "FOUNDER · ODI",
       "planetTag": "Ämlemi",
       "isFounder": true,
-      "body": "Drop your rough frames, audio previews, vocal takes, or loop tests — upload a file or share a link on the wall to the right. Nothing has to be finished; honest, supportive feedback only.",
-      "createdAt": "2026-12-08T10:18:00.000Z"
-    }
-  ],
-  "showcase": [
+      "body": "Share verified https:// links (SoundCloud, YouTube, Drive) to rough bounces, vocal takes, or loop tests here. Nothing has to be finished — honest, supportive studio notes only.",
+      "createdAt": "2026-12-04T12:00:00.000Z"
+    },
     {
-      "id": "showcase-odi-2d-visualizer-qa-01",
-      "postType": "question",
+      "id": "msg-sander-lounge-02",
+      "channel": "lounge",
+      "authorId": "user-pioneer-sander-v",
+      "authorName": "Sander V.",
+      "roleBadge": "PIONEER",
+      "planetTag": null,
+      "isFounder": false,
+      "body": "Just downloaded the Folder 02 Logic Pro Recording & Vocal chain Template — the pre-routed harmony busses and wide cosmic delay throws saved me hours on a late-night vocal session. Excited to be here early!",
+      "createdAt": "2026-12-05T19:14:00.000Z"
+    },
+    {
+      "id": "msg-mila-lounge-03",
+      "channel": "lounge",
+      "authorId": "user-pioneer-mila-k",
+      "authorName": "Mila K.",
+      "roleBadge": "PIONEER",
+      "planetTag": null,
+      "isFounder": false,
+      "body": "Hey everyone! Visual artist & producer here — huge fan of the hand-inked 2D silhouette world and already counting down to January 9, 2027.",
+      "createdAt": "2026-12-06T11:32:00.000Z"
+    },
+    {
+      "id": "msg-odi-welcome-sander-mila-04",
+      "channel": "lounge",
       "authorId": "user-odi-founder",
       "authorName": "Odi Selis",
       "roleBadge": "FOUNDER · ODI",
       "planetTag": "Ämlemi",
       "isFounder": true,
-      "title": "How I Keep My 2D Visualizers Consistent Across Scenes (Higgsfield → 2D Style)",
+      "body": "So glad to have both of you in the inner circle, Sander & Mila! Sander — drop a SoundCloud link in #feedback whenever that vocal bounce is ready. Mila — would love to see your 2D test frames in #visualizers-2d anytime.",
+      "createdAt": "2026-12-06T14:05:00.000Z"
+    },
+    {
+      "id": "msg-tariq-vis-01",
+      "channel": "visualizers-2d",
+      "authorId": "user-pioneer-tariq-b",
+      "authorName": "Tariq B.",
+      "roleBadge": "PIONEER",
+      "planetTag": null,
+      "isFounder": false,
+      "body": "Quick question for anyone animating 2D music loops in Higgsfield: are you relying on character seed values, or locking clean start/end keyframes first to stop line weight from shifting?",
+      "createdAt": "2026-12-07T15:20:00.000Z"
+    },
+    {
+      "id": "msg-odi-vis-02",
+      "channel": "visualizers-2d",
+      "authorId": "user-odi-founder",
+      "authorName": "Odi Selis",
+      "roleBadge": "FOUNDER · ODI",
+      "planetTag": "Ämlemi",
+      "isFounder": true,
+      "body": "Always lock clean 2D start/end keyframes first rather than chasing seed numbers, Tariq. Keep the camera move restrained (slow push-in or gentle parallax), and grade the final shot back to your twilight palette so it stays 100% 2D.",
+      "createdAt": "2026-12-07T16:08:00.000Z"
+    },
+    {
+      "id": "msg-nora-feedback-02",
+      "channel": "feedback",
+      "authorId": "user-pioneer-nora-d",
+      "authorName": "Nora D.",
+      "roleBadge": "PIONEER",
+      "planetTag": null,
+      "isFounder": false,
+      "body": "Working on a 30-second nocturnal synth + vocal bounce — would love honest feedback on whether the stacked harmonies sit cleanly behind the lead: https://soundcloud.com/sillowmill/nocturnal-synth-vocal-bounce-preview",
+      "safeLinks": [
+        {
+          "url": "https://soundcloud.com/sillowmill/nocturnal-synth-vocal-bounce-preview",
+          "domain": "soundcloud.com",
+          "label": "SoundCloud",
+          "trusted": true
+        }
+      ],
+      "createdAt": "2026-12-08T17:40:00.000Z"
+    }
+  ],
+  "showcase": [
+    {
+      "id": "showcase-tariq-2d-consistency-01",
+      "postType": "question",
+      "authorId": "user-pioneer-tariq-b",
+      "authorName": "Tariq B.",
+      "roleBadge": "PIONEER",
+      "planetTag": null,
+      "isFounder": false,
+      "title": "How Do You Keep 2D Character Proportions & Line Weight Consistent Across Scenes?",
       "category": "Visualizer 2D",
       "mediaUrl": null,
       "attachment": null,
-      "pitch": "A lot of Pioneers ask how to keep 2D line weight, twilight palettes, and character silhouettes locked when animating shots with Higgsfield and 2D motion tools. I break down my full keyframe-anchor method inside the 2D Production Workflow dossier in Folder 01, and you can ask follow-up questions right here.",
-      "feedbackQuestion": "What part of building your own 2D music visualizer would you like me to break down next — style locking, seamless looping, or beat-synced export?",
+      "linkPreview": null,
+      "pitch": "When I animate two or three connected shots for a track visualizer, the character silhouette starts out crisp and hand-inked on shot 1, then drifts slightly thinner or more 3D-shaded by shot 3.",
+      "feedbackQuestion": "How do you lock character proportions and 2D contour weight across multiple Higgsfield scenes without repainting every frame?",
       "likedBy": [
-        "user-odi-founder"
+        "user-odi-founder",
+        "user-pioneer-mila-k",
+        "user-pioneer-sander-v"
       ],
       "replies": [
         {
-          "id": "reply-odi-workflow-01",
+          "id": "reply-odi-tariq-01",
           "authorId": "user-odi-founder",
           "authorName": "Odi Selis",
           "roleBadge": "FOUNDER · ODI",
           "planetTag": "Ämlemi",
           "isFounder": true,
-          "body": "Quick tip from my desk: lock one clean 2D reference keyframe first, keep camera motion subtle (slow push-in or gentle parallax), and grade the final clip back to your cover palette so every frame feels unmistakably 2D. Upload a test frame or short MP4 above anytime if you want me to review it!",
-          "createdAt": "2026-12-08T10:18:00.000Z"
+          "body": "Start every scene from one locked 2D character turnaround sheet (front + three-quarter views with identical ink weight and flat twilight cel values) before touching motion. Use clean start/end keyframes in Higgsfield, keep camera motion subtle (slow dolly push-in or gentle parallax — never heavy orbits), and finish with a unified nocturnal color grade + 2–3% film grain so every shot snaps into the same 2D world. Full breakdown is in the Folder 01 2D Production Workflow Dossier too.",
+          "createdAt": "2026-12-07T18:10:00.000Z"
         }
       ],
       "odiReplied": true,
       "pinned": true,
-      "createdAt": "2026-12-08T10:06:00.000Z",
-      "updatedAt": "2026-12-08T10:18:00.000Z"
+      "createdAt": "2026-12-07T16:30:00.000Z",
+      "updatedAt": "2026-12-07T18:10:00.000Z"
+    },
+    {
+      "id": "showcase-nora-nocturnal-bounce-04",
+      "postType": "feedback",
+      "authorId": "user-pioneer-nora-d",
+      "authorName": "Nora D.",
+      "roleBadge": "PIONEER",
+      "planetTag": null,
+      "isFounder": false,
+      "title": "Nocturnal Synth + Vocal Sketch (30s Bounce) — Do the Harmonies Sit Too Wide?",
+      "category": "Remix",
+      "mediaUrl": "https://soundcloud.com/sillowmill/nocturnal-synth-vocal-bounce-preview",
+      "attachment": null,
+      "linkPreview": {
+        "url": "https://soundcloud.com/sillowmill/nocturnal-synth-vocal-bounce-preview",
+        "domain": "soundcloud.com",
+        "kind": "soundcloud",
+        "title": "Nocturnal Synth + Vocal Sketch (30s Bounce)",
+        "description": "Work-in-progress 30-second vocal & twilight synth sketch shared for Pioneer Lounge mix feedback.",
+        "imageUrl": null,
+        "siteName": "SoundCloud",
+        "status": "ok",
+        "fetchedAt": "2026-12-08T17:45:00.000Z"
+      },
+      "pitch": "Tracked three layered harmony takes over a twilight modular pad at 94 BPM using the parallel vocal sends inspired by Folder 02. Loving the mood, just not sure if the stereo chorus pulls focus away from the main vocal hook.",
+      "feedbackQuestion": "Would you pull the harmony stacks down 2 dB or narrow the panning slightly during the verse?",
+      "likedBy": [
+        "user-odi-founder",
+        "user-pioneer-sander-v"
+      ],
+      "replies": [
+        {
+          "id": "reply-odi-nora-01",
+          "authorId": "user-odi-founder",
+          "authorName": "Odi Selis",
+          "roleBadge": "FOUNDER · ODI",
+          "planetTag": "Ämlemi",
+          "isFounder": true,
+          "body": "The nocturnal synth texture is gorgeous, Nora — huge Äkinoya energy! Keep the wide panning for the chorus hook, tuck the verse harmony doubles down ~2 dB, and high-pass the reverb send around 350 Hz so your lead vocal stays anchored dead-center. Drop the updated bounce whenever you tweak it!",
+          "createdAt": "2026-12-08T18:20:00.000Z"
+        }
+      ],
+      "odiReplied": true,
+      "pinned": false,
+      "createdAt": "2026-12-08T17:45:00.000Z",
+      "updatedAt": "2026-12-08T18:20:00.000Z"
+    },
+    {
+      "id": "showcase-mila-bpm-loop-03",
+      "postType": "question",
+      "authorId": "user-pioneer-mila-k",
+      "authorName": "Mila K.",
+      "roleBadge": "PIONEER",
+      "planetTag": null,
+      "isFounder": false,
+      "title": "How Do You Time a 4-Bar 2D Visualizer Loop to BPM Without a Visible Cut on Spotify Canvas?",
+      "category": "Visualizer 2D",
+      "mediaUrl": null,
+      "attachment": null,
+      "linkPreview": null,
+      "pitch": "I am building a vertical 9:16 2D loop for a 92 BPM ambient-pop track and the wraparound frame still has a slight jump right on bar 1.",
+      "feedbackQuestion": "What exact bar-to-seconds math and seam trick do you use so a 9:16 canvas loops invisibly?",
+      "likedBy": [
+        "user-odi-founder",
+        "user-pioneer-tariq-b"
+      ],
+      "replies": [
+        {
+          "id": "reply-odi-mila-01",
+          "authorId": "user-odi-founder",
+          "authorName": "Odi Selis",
+          "roleBadge": "FOUNDER · ODI",
+          "planetTag": "Ämlemi",
+          "isFounder": true,
+          "body": "At 92 BPM, 4 bars (16 beats) is (60 / 92) × 16 = 10.43s — for Spotify Canvas (3–8s limit), cut cleanly to 2 bars = 5.22s. Keep the character silhouette locked in the exact same resting pose on frame 1 and the final frame, let only atmosphere (mist, rim light, particles) breathe, and run a 6–8 frame cross-dissolve at the midpoint rather than at the loop seam. Finish at 1080×1920 with 2–3% film grain so dark twilight gradients never band.",
+          "createdAt": "2026-12-07T11:45:00.000Z"
+        }
+      ],
+      "odiReplied": true,
+      "pinned": false,
+      "createdAt": "2026-12-07T09:15:00.000Z",
+      "updatedAt": "2026-12-07T11:45:00.000Z"
+    },
+    {
+      "id": "showcase-sander-logic-baritone-02",
+      "postType": "question",
+      "authorId": "user-pioneer-sander-v",
+      "authorName": "Sander V.",
+      "roleBadge": "PIONEER",
+      "planetTag": null,
+      "isFounder": false,
+      "title": "Best Way to Dial In the Folder 02 Logic Pro Vocal Chain for Darker Baritone Vocals?",
+      "category": "Vocals",
+      "mediaUrl": null,
+      "attachment": null,
+      "linkPreview": null,
+      "pitch": "Loaded SillowTemplate.logicx from Folder 02 today and the harmony busses + cosmic reverb throws already sound massive. My lead vocal sits a bit lower in the chest range than the default demo take.",
+      "feedbackQuestion": "Which EQ and de-esser moves do you adjust first on the lead strip when tracking a darker baritone voice?",
+      "likedBy": [
+        "user-odi-founder",
+        "user-pioneer-nora-d"
+      ],
+      "replies": [
+        {
+          "id": "reply-odi-sander-01",
+          "authorId": "user-odi-founder",
+          "authorName": "Odi Selis",
+          "roleBadge": "FOUNDER · ODI",
+          "planetTag": "Ämlemi",
+          "isFounder": true,
+          "body": "Great question, Sander! On lower baritone leads, pull the high-pass filter gently down to around 90–100 Hz so you keep chest warmth, scoop 1.5–2 dB wide around 240–300 Hz to clear mud, and keep dynamic de-essing active right before the air shelf so the top end stays silky. Also nudge the sidechain ducking on the cosmic reverb bus a touch deeper so the low-mids never cloud the groove.",
+          "createdAt": "2026-12-06T17:20:00.000Z"
+        }
+      ],
+      "odiReplied": true,
+      "pinned": false,
+      "createdAt": "2026-12-06T14:40:00.000Z",
+      "updatedAt": "2026-12-06T17:20:00.000Z"
     }
   ],
-  "updatedAt": "2026-12-09T14:06:48.731Z"
+  "updatedAt": "2026-12-08T18:20:00.000Z"
 }
