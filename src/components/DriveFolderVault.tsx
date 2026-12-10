@@ -56,7 +56,53 @@ import akinoyaPassCard from '../assets/images/akinoya_pass_card_1790852652003.we
 export interface DriveFolderVaultProps {
   isMember?: boolean;
   onOpenAuthModal?: () => void;
-  initialFolderId?: string;
+  initialFolderId?: string | null;
+  onFolderChange?: (folderId: VaultFolderId | null) => void;
+}
+
+const VAULT_FOLDER_SLUGS: Record<VaultFolderId, string> = {
+  [VAULT_FOLDER_IDS.PRODUCTION_WORKFLOW]: '2d-workflow',
+  [VAULT_FOLDER_IDS.LOGIC_TEMPLATE]: 'logic-template',
+  [VAULT_FOLDER_IDS.ACAPPELLA_STEMS]: 'acapella-stems',
+  [VAULT_FOLDER_IDS.UNRELEASED_MUSIC]: 'unreleased-music',
+  [VAULT_FOLDER_IDS.DIGITAL_COMIC]: 'digital-comic',
+};
+
+export function getVaultFolderSlug(folderId: VaultFolderId): string {
+  return VAULT_FOLDER_SLUGS[folderId] || folderId;
+}
+
+export function resolveVaultFolderId(raw?: string | null): VaultFolderId | null {
+  if (!raw) return null;
+  const trimmed = String(raw).trim();
+  if (!trimmed || trimmed === 'root') return null;
+
+  const exactValues = Object.values(VAULT_FOLDER_IDS) as VaultFolderId[];
+  if (exactValues.includes(trimmed as VaultFolderId)) {
+    return trimmed as VaultFolderId;
+  }
+
+  const q = trimmed.toLowerCase();
+  for (const [id, slug] of Object.entries(VAULT_FOLDER_SLUGS)) {
+    if (slug === q) return id as VaultFolderId;
+  }
+
+  if (q.includes('workflow') || q.includes('stage-01') || q.includes('stage-02') || q.includes('stage-03') || q.includes('stage-04') || q === 'folder-01') {
+    return VAULT_FOLDER_IDS.PRODUCTION_WORKFLOW;
+  }
+  if (q.includes('logic') || q.includes('vocal-chain') || q.includes('stage-05')) {
+    return VAULT_FOLDER_IDS.LOGIC_TEMPLATE;
+  }
+  if (q.includes('acapella') || q.includes('vocal') || q.includes('stem') || q === 'folder-02') {
+    return VAULT_FOLDER_IDS.ACAPPELLA_STEMS;
+  }
+  if (q.includes('unreleased') || q.includes('music')) {
+    return VAULT_FOLDER_IDS.UNRELEASED_MUSIC;
+  }
+  if (q.includes('comic') || q.includes('bingaa') || q === 'folder-03') {
+    return VAULT_FOLDER_IDS.DIGITAL_COMIC;
+  }
+  return null;
 }
 
 export interface DriveFile {
@@ -438,8 +484,17 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
   isMember = false,
   onOpenAuthModal,
   initialFolderId,
+  onFolderChange,
 }) => {
-  const [currentFolderId, setCurrentFolderId] = useState<'root' | VaultFolderId>('root');
+  const [selectedFolderId, setSelectedFolderId] = useState<VaultFolderId | null>(() => {
+    const fromProp = resolveVaultFolderId(initialFolderId);
+    if (fromProp) return fromProp;
+    if (typeof window !== 'undefined') {
+      const folderParam = new URLSearchParams(window.location.search).get('folder');
+      return resolveVaultFolderId(folderParam);
+    }
+    return null;
+  });
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedFileForPreview, setSelectedFileForPreview] = useState<DriveFile | null>(null);
@@ -569,7 +624,7 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
 
   // Fetch real Folder 04 track metadata strictly for authenticated active members
   useEffect(() => {
-    if (!hasVaultMembership || currentFolderId !== VAULT_FOLDER_IDS.UNRELEASED_MUSIC) {
+    if (!hasVaultMembership || selectedFolderId !== VAULT_FOLDER_IDS.UNRELEASED_MUSIC) {
       if (!hasVaultMembership) setMemberUnreleasedMap({});
       return;
     }
@@ -602,7 +657,7 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [hasVaultMembership, currentFolderId, getVaultBearerToken]);
+  }, [hasVaultMembership, selectedFolderId, getVaultBearerToken]);
 
   // Escape-to-close & scroll lock for Member-Only Audio Lock Modal
   useEffect(() => {
@@ -620,34 +675,38 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
     };
   }, [lockedAudioPromptTrack]);
 
-  // Resolve initialFolderId (supports both new 5-folder IDs and legacy stage/folder aliases)
+  // Sync with explicit parent initialFolderId updates (never defaults to Folder 01)
   useEffect(() => {
-    if (!initialFolderId || initialFolderId === 'root') {
-      setCurrentFolderId('root');
-      return;
-    }
-    const q = initialFolderId.toLowerCase();
-    const direct = VAULT_FOLDERS.find((f) => f.id === initialFolderId);
-    if (direct) {
-      setCurrentFolderId(direct.id);
-      return;
-    }
-    if (q.includes('workflow') || q.includes('stage-01') || q.includes('stage-02') || q.includes('stage-03') || q.includes('stage-04') || q === 'folder-01') {
-      setCurrentFolderId(VAULT_FOLDER_IDS.PRODUCTION_WORKFLOW);
-    } else if (q.includes('logic') || q.includes('vocal-chain') || q.includes('stage-05')) {
-      setCurrentFolderId(VAULT_FOLDER_IDS.LOGIC_TEMPLATE);
-    } else if (q.includes('acapella') || q.includes('vocal') || q.includes('stem') || q === 'folder-02') {
-      setCurrentFolderId(VAULT_FOLDER_IDS.ACAPPELLA_STEMS);
-    } else if (q.includes('unreleased') || q.includes('music')) {
-      setCurrentFolderId(VAULT_FOLDER_IDS.UNRELEASED_MUSIC);
-    } else if (q.includes('comic') || q.includes('bingaa') || q === 'folder-03') {
-      setCurrentFolderId(VAULT_FOLDER_IDS.DIGITAL_COMIC);
-    }
+    const resolved = resolveVaultFolderId(initialFolderId);
+    setSelectedFolderId(resolved);
   }, [initialFolderId]);
 
   const currentFolder = useMemo(
-    () => (currentFolderId === 'root' ? null : VAULT_FOLDERS.find((f) => f.id === currentFolderId) || null),
-    [currentFolderId]
+    () => (selectedFolderId ? VAULT_FOLDERS.find((f) => f.id === selectedFolderId) || null : null),
+    [selectedFolderId]
+  );
+
+  const syncFolderPersistence = useCallback(
+    (folderId: VaultFolderId | null) => {
+      if (typeof window !== 'undefined') {
+        try {
+          const url = new URL(window.location.href);
+          if (folderId) {
+            url.searchParams.set('folder', getVaultFolderSlug(folderId));
+            sessionStorage.setItem('akinoya_hub_vault_folder', folderId);
+          } else {
+            url.searchParams.delete('folder');
+            sessionStorage.removeItem('akinoya_hub_vault_folder');
+          }
+          if (!url.hash || url.hash === '#') {
+            url.hash = 'downloads';
+          }
+          window.history.replaceState(null, '', url.toString());
+        } catch {}
+      }
+      onFolderChange?.(folderId);
+    },
+    [onFolderChange]
   );
 
   const showToast = useCallback((msg: string) => {
@@ -681,14 +740,16 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
 
   const handleOpenFolder = (folder: DriveFolder) => {
     soundManager.playTone(540, 0.05);
-    setCurrentFolderId(folder.id);
+    setSelectedFolderId(folder.id);
     setSearchQuery('');
+    syncFolderPersistence(folder.id);
   };
 
   const handleReturnToRoot = () => {
     soundManager.playTone(480, 0.04);
-    setCurrentFolderId('root');
+    setSelectedFolderId(null);
     setSearchQuery('');
+    syncFolderPersistence(null);
   };
 
   const handleToggleAudio = async (file: DriveFile) => {

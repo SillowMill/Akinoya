@@ -129,3 +129,9 @@ Elke aanpassing aan **Folder 01 (`01_Production_Workflow`)**, een **Workflow PDF
 - **Gate 1:** Alleen `src/server/vaultAudioService.ts` en de Folder 04 trackslots in `src/components/DriveFolderVault.tsx` bijgewerkt; `PioneerLounge.tsx`, Drops 01–04 en alle v2.13 playback-/anti-scrape-regels ongemoeid.
 - **Volgorde:** Track #1 (`unreleased-01`) = **`Thought That I`** (`01:41 · 88 BPM`, 16s preview, `14.0s → 16.0s` fade-out); Track #2 (`unreleased-02`) = **`One More Time`** (`02:29 · 87 BPM`, 28s preview, `25.5s → 28.0s` fade-out); Track #3 (`unreleased-03`) = **`Right Now`** (`02:09 · Unreleased Master`, 100% Members-Only `403`).
 - **Automatische checks:** `npm run verify:engine` PASS · `npx tsc --noEmit` PASS · `npm run build` PASS.
+
+
+### 2026-12-10 — Drive Asset Vault v2.15: Standaard 5-Folder Overzicht & Expliciete Folder-Persistentie bij Refresh
+- **Gate 1:** Alleen navigatie-/folderstate in `src/components/DriveFolderVault.tsx` en `src/components/CommunityHub.tsx` aangepast; alle v2.9–v2.14 beveiliging, Folder 04 playback, Drops 01–04 en `PioneerLounge.tsx` zijn 100% ongemoeid gebleven.
+- **Root Cause & Fix:** Verwijderd dat `CommunityHub` bij herladen van `/community#downloads` een verouderde `akinoya_hub_vault_folder` uit `sessionStorage` of fallback naar Folder 01 opende. Standaard state is nu altijd `null` (`EXCLUSIVE MEMBER FOLDERS (5)`). Pas bij een expliciete klik op een folder wordt `?folder=<slug>` in de URL (met behoud van `#downloads`) en `sessionStorage` gesynchroniseerd; klikken op `← Back to All 5 Folders`, de `Drive Asset Vault`-breadcrumb, `ALL 5 FOLDERS` of wisselen van tab wist `?folder=` en keert schoon terug naar het 5-mappenoverzicht.
+- **Automatische checks:** `npm run verify:engine` PASS · `npx tsc --noEmit` PASS · `npm run build` PASS.

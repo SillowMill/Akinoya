@@ -370,20 +370,18 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
     return 'welcome';
   });
 
-  const [targetVaultFolderId, setTargetVaultFolderId] = useState<string>(() => {
+  // Default to null (All 5 Folders overview). Only open a specific folder if explicitly present in URL `?folder=`.
+  const [targetVaultFolderId, setTargetVaultFolderId] = useState<string | null>(() => {
     if (typeof window !== 'undefined') {
       const urlParams = new URLSearchParams(window.location.search);
       const folderParam = urlParams.get('folder');
-      if (folderParam) return folderParam;
-      const hash = window.location.hash.toLowerCase().replace('#', '');
-      const tabParam = (urlParams.get('tab') || urlParams.get('section') || '').toLowerCase();
-      if (hash === 'workflows' || hash === 'labs' || hash.startsWith('stage-') || tabParam === 'workflows' || tabParam === 'labs') {
-        return VAULT_FOLDER_IDS.PRODUCTION_WORKFLOW;
+      if (folderParam && folderParam !== 'root') {
+        return folderParam;
       }
-      const saved = sessionStorage.getItem('akinoya_hub_vault_folder');
-      return saved || 'root';
+      // Clear any stale folder entry so `/community#downloads` never auto-jumps into Folder 01
+      sessionStorage.removeItem('akinoya_hub_vault_folder');
     }
-    return 'root';
+    return null;
   });
 
   const isInitialMountRef = useRef(true);
@@ -483,14 +481,18 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
     setTappingHubTab(normalized);
     setTimeout(() => setTappingHubTab((prev) => (prev === normalized ? null : prev)), 155);
     soundManager.playTone(580, 0.05);
+    // Switching tabs or clicking Drive Asset Vault resets back to the 5-folder overview
+    setTargetVaultFolderId(null);
     if (typeof window !== 'undefined') {
       if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) {
         document.activeElement.blur();
       }
       sessionStorage.setItem('akinoya_hub_active_section', normalized);
+      sessionStorage.removeItem('akinoya_hub_vault_folder');
       sessionStorage.setItem('akinoya_hub_scroll_y', '0');
       try {
         const url = new URL(window.location.href);
+        url.searchParams.delete('folder');
         if (normalized === 'discussion') {
           url.pathname = '/community/pioneer-lounge';
           url.hash = '';
@@ -512,20 +514,37 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
     }
   };
 
-  const handleNavigateToVault = (folderId: string = 'root') => {
-    setTargetVaultFolderId(folderId);
+  const handleNavigateToVault = (folderId: string | null = null) => {
+    const cleanFolderId = !folderId || folderId === 'root' ? null : folderId;
+    setTargetVaultFolderId(cleanFolderId);
     soundManager.playTone(580, 0.05);
     if (typeof window !== 'undefined') {
       if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) {
         document.activeElement.blur();
       }
       sessionStorage.setItem('akinoya_hub_active_section', 'downloads');
-      sessionStorage.setItem('akinoya_hub_vault_folder', folderId);
+      if (cleanFolderId) {
+        sessionStorage.setItem('akinoya_hub_vault_folder', cleanFolderId);
+      } else {
+        sessionStorage.removeItem('akinoya_hub_vault_folder');
+      }
       sessionStorage.setItem('akinoya_hub_scroll_y', '0');
       try {
         const url = new URL(window.location.href);
         if (url.pathname.toLowerCase().startsWith('/community/')) {
           url.pathname = '/community';
+        }
+        if (cleanFolderId) {
+          const slugMap: Record<string, string> = {
+            [VAULT_FOLDER_IDS.PRODUCTION_WORKFLOW]: '2d-workflow',
+            [VAULT_FOLDER_IDS.LOGIC_TEMPLATE]: 'logic-template',
+            [VAULT_FOLDER_IDS.ACAPPELLA_STEMS]: 'acapella-stems',
+            [VAULT_FOLDER_IDS.UNRELEASED_MUSIC]: 'unreleased-music',
+            [VAULT_FOLDER_IDS.DIGITAL_COMIC]: 'digital-comic',
+          };
+          url.searchParams.set('folder', slugMap[cleanFolderId] || cleanFolderId);
+        } else {
+          url.searchParams.delete('folder');
         }
         url.hash = 'downloads';
         window.history.replaceState(null, '', url.toString());
@@ -547,15 +566,19 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
     try {
       const url = new URL(window.location.href);
       if (activeSection === 'discussion') {
-        if (url.pathname.toLowerCase() !== '/community/pioneer-lounge' || url.hash) {
+        url.searchParams.delete('folder');
+        if (url.pathname.toLowerCase() !== '/community/pioneer-lounge' || url.hash || window.location.search.includes('folder=')) {
           url.pathname = '/community/pioneer-lounge';
           url.hash = '';
           window.history.replaceState(null, '', url.toString());
         }
       } else {
+        if (activeSection !== 'downloads' && activeSection !== 'drive-vault') {
+          url.searchParams.delete('folder');
+        }
         const currentHash = url.hash.toLowerCase().replace('#', '');
         const isSubPath = url.pathname.toLowerCase().startsWith('/community/');
-        if (currentHash !== activeSection || isSubPath) {
+        if (currentHash !== activeSection || isSubPath || url.toString() !== window.location.href) {
           if (isSubPath) url.pathname = '/community';
           url.hash = activeSection;
           window.history.replaceState(null, '', url.toString());
@@ -566,7 +589,11 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    sessionStorage.setItem('akinoya_hub_vault_folder', targetVaultFolderId);
+    if (targetVaultFolderId) {
+      sessionStorage.setItem('akinoya_hub_vault_folder', targetVaultFolderId);
+    } else {
+      sessionStorage.removeItem('akinoya_hub_vault_folder');
+    }
   }, [targetVaultFolderId]);
 
   // URL path, query parameter & hash detection on external navigation and popstate
@@ -580,10 +607,10 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
       const hash = window.location.hash.toLowerCase().replace('#', '');
       const pathSegment = getPathSectionSegment();
 
-      if (folderParam) {
+      if (folderParam && folderParam !== 'root') {
         setTargetVaultFolderId(folderParam);
-      } else if (hash === 'workflows' || hash === 'labs' || hash.startsWith('stage-')) {
-        setTargetVaultFolderId(VAULT_FOLDER_IDS.PRODUCTION_WORKFLOW);
+      } else {
+        setTargetVaultFolderId(null);
       }
 
       const resolved =
@@ -1479,6 +1506,7 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
                       <DriveFolderVault
                         isMember={userHasAnnual}
                         initialFolderId={targetVaultFolderId}
+                        onFolderChange={(folderId) => setTargetVaultFolderId(folderId)}
                         onOpenAuthModal={() => openAuthModal('signin')}
                       />
                     </React.Suspense>
