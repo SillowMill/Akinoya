@@ -8,6 +8,7 @@ build
 .vite
 /Bing*.pdf
 /BWS.wav
+/LogicTemplate
 *.log
 .DS_Store
 Thumbs.db

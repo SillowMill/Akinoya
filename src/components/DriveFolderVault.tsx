@@ -71,6 +71,7 @@ export interface DriveFile {
   downloadUrl?: string;
   downloadFileName?: string;
   previewImg?: string;
+  previewAlt?: string;
   isAudio?: boolean;
   audioSrc?: string;
   description: string;
@@ -159,7 +160,7 @@ const VAULT_FOLDERS: DriveFolder[] = [
     accentClass: 'border-indigo-400/40 hover:border-indigo-300/75',
     iconBgClass: 'bg-indigo-950/80 border-indigo-400/45 text-indigo-300',
     itemCount: 3,
-    totalSize: '68.4 MB',
+    totalSize: '193.2 MB',
     previewHighlights: ['Logic Pro Template (.logicx)', 'Vocal Chain (.cst)', 'Routing Cheat Sheet'],
     files: [
       {
@@ -176,17 +177,20 @@ const VAULT_FOLDERS: DriveFolder[] = [
           "Odi's complete Logic Pro project template with color-coded stem busses, parallel compression sends, sub-bass routing, and master chain staging.",
       },
       {
-        id: 'logic-vocal-chain',
-        name: 'Odi_Signature_Vocal_Chain.cst',
-        title: "Odi's Signature Vocal Chain Preset",
-        extension: 'CST',
-        size: '8.2 MB',
-        typeBadge: 'VOCAL CHAIN',
-        badgeColor: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/40',
+        id: 'sillow-mill-logic-pro-recording-vocal-chain-template',
+        name: 'SillowTemplate.logicx.zip',
+        title: "Sillow Mill's Logic Pro Recording & Vocal chain Template",
+        extension: 'LOGICX',
+        size: '133 MB',
+        typeBadge: 'LOGIC PRO TEMPLATE',
+        badgeColor: 'bg-indigo-500/20 text-indigo-200 border-indigo-400/45',
         modified: 'Studio Master',
-        previewImg: vocalAcapellaImg,
+        previewImg: '/logic-vocal-chain-preview.png',
+        previewAlt: "Sillow Mill's Logic Pro Recording & Vocal chain Template DAW screenshot",
+        downloadUrl: '/SillowTemplate.logicx.zip',
+        downloadFileName: 'SillowTemplate.logicx.zip',
         description:
-          'Drop-in Logic Pro channel strip settings for crisp lead vocals, stacked harmonies, ad-libs, and wide cosmic delay/reverb throws.',
+          'Complete Logic Pro X recording & vocal chain project template (SillowTemplate.logicx) featuring pre-routed lead vocal strips, stacked harmonies, ad-lib busses, parallel compression sends, and wide cosmic delay/reverb throws.',
       },
       {
         id: 'logic-routing-guide',
@@ -1842,7 +1846,7 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                             >
                               <img
                                 src={file.previewImg}
-                                alt={file.title}
+                                alt={file.previewAlt || file.title}
                                 loading="lazy"
                                 decoding="async"
                                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 pointer-events-none"
@@ -1916,14 +1920,29 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
 
                           <div className="ml-auto">
                             {hasVaultMembership ? (
-                              <button
-                                type="button"
-                                onClick={() => handleDownloadFile(file)}
-                                className="min-h-[44px] px-3.5 py-2 rounded-xl font-mono text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 bg-cyan-400 hover:bg-cyan-300 text-black whitespace-nowrap touch-manipulation"
-                              >
-                                <Download className="w-3.5 h-3.5 shrink-0" />
-                                <span>Download</span>
-                              </button>
+                              file.downloadUrl && !file.unlockIsoDate ? (
+                                <a
+                                  href={file.downloadUrl}
+                                  download={file.downloadFileName || file.name}
+                                  onClick={() => {
+                                    soundManager.playTone(700, 0.07);
+                                    showToast(`Downloading ${file.title}…`);
+                                  }}
+                                  className="min-h-[44px] px-3.5 py-2 rounded-xl font-mono text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 bg-cyan-400 hover:bg-cyan-300 text-black whitespace-nowrap touch-manipulation"
+                                >
+                                  <Download className="w-3.5 h-3.5 shrink-0" />
+                                  <span>Download</span>
+                                </a>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDownloadFile(file)}
+                                  className="min-h-[44px] px-3.5 py-2 rounded-xl font-mono text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 bg-cyan-400 hover:bg-cyan-300 text-black whitespace-nowrap touch-manipulation"
+                                >
+                                  <Download className="w-3.5 h-3.5 shrink-0" />
+                                  <span>Download</span>
+                                </button>
+                              )
                             ) : (
                               <button
                                 type="button"
@@ -1989,14 +2008,29 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                         )}
 
                         {hasVaultMembership ? (
-                          <button
-                            type="button"
-                            onClick={() => handleDownloadFile(file)}
-                            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-black font-mono font-bold text-xs cursor-pointer flex items-center gap-1.5 touch-manipulation"
-                          >
-                            <Download className="w-3.5 h-3.5" />
-                            <span>Download</span>
-                          </button>
+                          file.downloadUrl && !file.unlockIsoDate ? (
+                            <a
+                              href={file.downloadUrl}
+                              download={file.downloadFileName || file.name}
+                              onClick={() => {
+                                soundManager.playTone(700, 0.07);
+                                showToast(`Downloading ${file.title}…`);
+                              }}
+                              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-black font-mono font-bold text-xs cursor-pointer flex items-center gap-1.5 touch-manipulation"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              <span>Download</span>
+                            </a>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleDownloadFile(file)}
+                              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-black font-mono font-bold text-xs cursor-pointer flex items-center gap-1.5 touch-manipulation"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              <span>Download</span>
+                            </button>
+                          )
                         ) : (
                           <button
                             type="button"
@@ -2075,7 +2109,7 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                 >
                   <img
                     src={selectedFileForPreview.previewImg}
-                    alt={selectedFileForPreview.title}
+                    alt={selectedFileForPreview.previewAlt || selectedFileForPreview.title}
                     className={`w-full h-full ${
                       selectedFileForPreview.previewImg === bingaaComicCover ? 'object-contain' : 'object-cover'
                     }`}
@@ -2093,14 +2127,29 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                 </span>
 
                 {hasVaultMembership ? (
-                  <button
-                    type="button"
-                    onClick={() => handleDownloadFile(selectedFileForPreview)}
-                    className="min-h-[44px] px-4 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-black font-mono font-bold text-xs tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>DOWNLOAD FILE</span>
-                  </button>
+                  selectedFileForPreview.downloadUrl && !selectedFileForPreview.unlockIsoDate ? (
+                    <a
+                      href={selectedFileForPreview.downloadUrl}
+                      download={selectedFileForPreview.downloadFileName || selectedFileForPreview.name}
+                      onClick={() => {
+                        soundManager.playTone(700, 0.07);
+                        showToast(`Downloading ${selectedFileForPreview.title}…`);
+                      }}
+                      className="min-h-[44px] px-4 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-black font-mono font-bold text-xs tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>DOWNLOAD FILE</span>
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadFile(selectedFileForPreview)}
+                      className="min-h-[44px] px-4 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-black font-mono font-bold text-xs tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>DOWNLOAD FILE</span>
+                    </button>
+                  )
                 ) : (
                   <button
                     type="button"
