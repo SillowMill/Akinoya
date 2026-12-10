@@ -10328,26 +10328,41 @@ var UNRELEASED_TRACKS_INTERNAL = [
   {
     id: "unreleased-01",
     trackNumber: "01",
-    title: "\xC4kinoya Vault Session 01 (Unreleased Cut)",
+    title: "Right Now",
     typeBadge: "STREAM ONLY",
-    audioMeta: "122 BPM \xB7 F#m",
+    duration: "02:09",
+    audioMeta: "02:09 \xB7 Unreleased Master",
     waveform: [26, 48, 72, 58, 86, 64, 94, 78, 52, 88, 96, 70, 62, 84, 54, 68, 42, 30],
-    description: "Unreleased studio cut recorded directly in the Sillow Mill home studio \u2014 stream-only inside the protected vault player.",
-    filePath: path8.resolve(process.cwd(), "public/audio/bws.wav"),
-    mimeType: "audio/wav"
+    description: "Unreleased Sillow Mill studio master \u2014 stream-only inside the protected vault player for active Pioneer Members.",
+    relativeFilePath: "private_vault/unreleased_01_right_now.m4a",
+    mimeType: "audio/mp4"
   },
   {
     id: "unreleased-02",
     trackNumber: "02",
-    title: "Obsidian Spire (Late Night Studio Demo)",
+    title: "One More Time",
     typeBadge: "STREAM ONLY",
-    audioMeta: "116 BPM \xB7 Cm",
+    duration: "02:29",
+    audioMeta: "02:29 \xB7 87 BPM",
     waveform: [22, 36, 54, 78, 66, 44, 60, 88, 92, 74, 56, 48, 82, 76, 62, 46, 34, 24],
-    description: "Atmospheric late-night modular synth demo exploring the nocturnal palette of \xC4kinoya \u2014 stream-only for active Pioneer Members.",
-    filePath: path8.resolve(process.cwd(), "public/audio/bws.wav"),
-    mimeType: "audio/wav"
+    description: "Unreleased Sillow Mill studio master (87 BPM) \u2014 stream-only inside the protected vault player for active Pioneer Members.",
+    relativeFilePath: "private_vault/unreleased_02_one_more_time.m4a",
+    mimeType: "audio/mp4"
   }
 ];
+function resolveProtectedTrackFilePath(track) {
+  const roots = [process.cwd(), path8.resolve(process.cwd(), "..")];
+  for (const root of roots) {
+    const candidate = path8.resolve(root, track.relativeFilePath);
+    try {
+      if (fs8.existsSync(candidate) && fs8.statSync(candidate).isFile()) {
+        return candidate;
+      }
+    } catch {
+    }
+  }
+  return null;
+}
 var BLOCKED_SCRAPER_UA_PATTERNS = [
   /gptbot/i,
   /chatgpt-user/i,
@@ -10462,6 +10477,7 @@ function getVaultUnreleasedCatalog(isMember) {
     trackNumber: track.trackNumber,
     title: track.title,
     typeBadge: track.typeBadge,
+    duration: track.duration,
     audioMeta: track.audioMeta,
     waveform: [...track.waveform],
     description: track.description,
@@ -10523,12 +10539,13 @@ function verifyEphemeralStreamToken(params) {
   return { valid: true, sessionId: payload.sid };
 }
 function serveProtectedAudioChunk(req, res, track) {
-  if (!fs8.existsSync(track.filePath)) {
+  const resolvedPath = resolveProtectedTrackFilePath(track);
+  if (!resolvedPath) {
     applyHardenedVaultHeaders(res);
     res.status(404).json({ success: false, code: "AUDIO_NOT_FOUND", error: "Track master is temporarily unavailable." });
     return;
   }
-  const stat = fs8.statSync(track.filePath);
+  const stat = fs8.statSync(resolvedPath);
   const totalSize = stat.size;
   const rangeHeader = String(req.headers.range || "").trim();
   let start = 0;
@@ -10560,13 +10577,16 @@ function serveProtectedAudioChunk(req, res, track) {
   res.setHeader("Content-Range", `bytes ${start}-${end}/${totalSize}`);
   res.setHeader("Content-Length", String(chunkLength));
   res.status(206);
-  const stream = fs8.createReadStream(track.filePath, { start, end });
+  const stream = fs8.createReadStream(resolvedPath, { start, end });
   stream.on("error", () => {
     if (!res.headersSent) {
       res.status(500).end();
     } else {
       res.end();
     }
+  });
+  req.on("close", () => {
+    stream.destroy();
   });
   stream.pipe(res);
 }

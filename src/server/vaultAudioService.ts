@@ -14,6 +14,7 @@ export interface VaultUnreleasedTrackPublic {
   trackNumber: string;
   title: string;
   typeBadge: string;
+  duration?: string;
   audioMeta?: string;
   waveform?: number[];
   description: string;
@@ -26,11 +27,12 @@ interface VaultUnreleasedTrackInternal {
   trackNumber: string;
   title: string;
   typeBadge: string;
+  duration: string;
   audioMeta: string;
   waveform: number[];
   description: string;
-  /** Internal server-side file path only — NEVER sent to client */
-  filePath: string;
+  /** Internal server-side relative file path only — NEVER sent to client */
+  relativeFilePath: string;
   mimeType: string;
 }
 
@@ -48,28 +50,45 @@ const UNRELEASED_TRACKS_INTERNAL: ReadonlyArray<VaultUnreleasedTrackInternal> = 
   {
     id: 'unreleased-01',
     trackNumber: '01',
-    title: 'Äkinoya Vault Session 01 (Unreleased Cut)',
+    title: 'Right Now',
     typeBadge: 'STREAM ONLY',
-    audioMeta: '122 BPM · F#m',
+    duration: '02:09',
+    audioMeta: '02:09 · Unreleased Master',
     waveform: [26, 48, 72, 58, 86, 64, 94, 78, 52, 88, 96, 70, 62, 84, 54, 68, 42, 30],
     description:
-      'Unreleased studio cut recorded directly in the Sillow Mill home studio — stream-only inside the protected vault player.',
-    filePath: path.resolve(process.cwd(), 'public/audio/bws.wav'),
-    mimeType: 'audio/wav',
+      'Unreleased Sillow Mill studio master — stream-only inside the protected vault player for active Pioneer Members.',
+    relativeFilePath: 'private_vault/unreleased_01_right_now.m4a',
+    mimeType: 'audio/mp4',
   },
   {
     id: 'unreleased-02',
     trackNumber: '02',
-    title: 'Obsidian Spire (Late Night Studio Demo)',
+    title: 'One More Time',
     typeBadge: 'STREAM ONLY',
-    audioMeta: '116 BPM · Cm',
+    duration: '02:29',
+    audioMeta: '02:29 · 87 BPM',
     waveform: [22, 36, 54, 78, 66, 44, 60, 88, 92, 74, 56, 48, 82, 76, 62, 46, 34, 24],
     description:
-      'Atmospheric late-night modular synth demo exploring the nocturnal palette of Äkinoya — stream-only for active Pioneer Members.',
-    filePath: path.resolve(process.cwd(), 'public/audio/bws.wav'),
-    mimeType: 'audio/wav',
+      'Unreleased Sillow Mill studio master (87 BPM) — stream-only inside the protected vault player for active Pioneer Members.',
+    relativeFilePath: 'private_vault/unreleased_02_one_more_time.m4a',
+    mimeType: 'audio/mp4',
   },
 ];
+
+function resolveProtectedTrackFilePath(track: VaultUnreleasedTrackInternal): string | null {
+  const roots = [process.cwd(), path.resolve(process.cwd(), '..')];
+  for (const root of roots) {
+    const candidate = path.resolve(root, track.relativeFilePath);
+    try {
+      if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+        return candidate;
+      }
+    } catch {
+      // Try next candidate
+    }
+  }
+  return null;
+}
 
 // Known automated scrapers, CLI downloaders, headless automation & AI crawlers
 const BLOCKED_SCRAPER_UA_PATTERNS: ReadonlyArray<RegExp> = [
@@ -211,6 +230,7 @@ export function getVaultUnreleasedCatalog(isMember: boolean): VaultUnreleasedTra
     trackNumber: track.trackNumber,
     title: track.title,
     typeBadge: track.typeBadge,
+    duration: track.duration,
     audioMeta: track.audioMeta,
     waveform: [...track.waveform],
     description: track.description,
@@ -296,13 +316,14 @@ export function verifyEphemeralStreamToken(params: {
 }
 
 export function serveProtectedAudioChunk(req: Request, res: Response, track: VaultUnreleasedTrackInternal): void {
-  if (!fs.existsSync(track.filePath)) {
+  const resolvedPath = resolveProtectedTrackFilePath(track);
+  if (!resolvedPath) {
     applyHardenedVaultHeaders(res);
     res.status(404).json({ success: false, code: 'AUDIO_NOT_FOUND', error: 'Track master is temporarily unavailable.' });
     return;
   }
 
-  const stat = fs.statSync(track.filePath);
+  const stat = fs.statSync(resolvedPath);
   const totalSize = stat.size;
   const rangeHeader = String(req.headers.range || '').trim();
 
@@ -338,13 +359,16 @@ export function serveProtectedAudioChunk(req: Request, res: Response, track: Vau
   res.setHeader('Content-Length', String(chunkLength));
   res.status(206);
 
-  const stream = fs.createReadStream(track.filePath, { start, end });
+  const stream = fs.createReadStream(resolvedPath, { start, end });
   stream.on('error', () => {
     if (!res.headersSent) {
       res.status(500).end();
     } else {
       res.end();
     }
+  });
+  req.on('close', () => {
+    stream.destroy();
   });
   stream.pipe(res);
 }
