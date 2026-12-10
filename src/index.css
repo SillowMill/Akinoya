@@ -473,19 +473,26 @@ textarea,
 }
 
 /* Subtle / clean scrollbar for sidebar & inner scroll content */
+.lounge-internal-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
+}
+
 .sidebar-container::-webkit-scrollbar,
 .sidebar-nav-links::-webkit-scrollbar,
 .sidebar::-webkit-scrollbar,
 .hub-sidebar::-webkit-scrollbar,
-.hub-sidebar-scroll::-webkit-scrollbar {
-  width: 4px;
+.hub-sidebar-scroll::-webkit-scrollbar,
+.lounge-internal-scroll::-webkit-scrollbar {
+  width: 5px;
 }
 
 .sidebar-container::-webkit-scrollbar-track,
 .sidebar-nav-links::-webkit-scrollbar-track,
 .sidebar::-webkit-scrollbar-track,
 .hub-sidebar::-webkit-scrollbar-track,
-.hub-sidebar-scroll::-webkit-scrollbar-track {
+.hub-sidebar-scroll::-webkit-scrollbar-track,
+.lounge-internal-scroll::-webkit-scrollbar-track {
   background: transparent;
 }
 
@@ -493,7 +500,8 @@ textarea,
 .sidebar-nav-links::-webkit-scrollbar-thumb,
 .sidebar::-webkit-scrollbar-thumb,
 .hub-sidebar::-webkit-scrollbar-thumb,
-.hub-sidebar-scroll::-webkit-scrollbar-thumb {
+.hub-sidebar-scroll::-webkit-scrollbar-thumb,
+.lounge-internal-scroll::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.12);
   border-radius: 9999px;
 }
@@ -502,7 +510,8 @@ textarea,
 .sidebar-nav-links::-webkit-scrollbar-thumb:hover,
 .sidebar::-webkit-scrollbar-thumb:hover,
 .hub-sidebar::-webkit-scrollbar-thumb:hover,
-.hub-sidebar-scroll::-webkit-scrollbar-thumb:hover {
+.hub-sidebar-scroll::-webkit-scrollbar-thumb:hover,
+.lounge-internal-scroll::-webkit-scrollbar-thumb:hover {
   background: rgba(0, 242, 254, 0.4);
 }
 

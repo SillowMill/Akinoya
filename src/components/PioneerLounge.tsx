@@ -31,7 +31,6 @@ import {
   Newspaper,
   Palette,
   Paperclip,
-  Pin,
   Plus,
   RefreshCw,
   ScrollText,
@@ -52,7 +51,6 @@ import {
   LOUNGE_MAX_UPLOAD_BYTES,
   LOUNGE_MAX_UPLOAD_MB,
   LOUNGE_UPLOAD_ACCEPT,
-  ODI_STUDIO_PULSE,
   SHOWCASE_CATEGORIES,
   isDropLive,
   type LoungeChatChannelId,
@@ -387,12 +385,6 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
     feedback: 0,
     news: 0,
   });
-  const [stats, setStats] = useState<LoungeStats>({
-    totalMessages: 0,
-    totalShowcasePosts: 0,
-    studioFeedbackCount: 0,
-    uniqueContributors: 1,
-  });
   const [isInitialLoading, setIsInitialLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -505,7 +497,6 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
           if (Array.isArray(data.messages)) setMessages(data.messages);
           if (Array.isArray(data.showcase)) setShowcasePosts(data.showcase);
           if (data.channelCounts) setChannelCounts(data.channelCounts);
-          if (data.stats) setStats(data.stats);
         }
       } catch {
         // Silent retry on next polling cycle
@@ -802,7 +793,6 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
           ...prev,
           [activeChannel]: (prev[activeChannel] || 0) + 1,
         }));
-        setStats((prev) => ({ ...prev, totalMessages: prev.totalMessages + 1 }));
       }
       setChatInput('');
       etagRef.current = null;
@@ -855,7 +845,6 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
           return [...pinned, json.post, ...rest];
         });
         setExpandedPostIds((prev) => ({ ...prev, [json.post.id]: true }));
-        setStats((prev) => ({ ...prev, totalShowcasePosts: prev.totalShowcasePosts + 1 }));
       }
       setWorkTitle('');
       setWorkUrl('');
@@ -1031,16 +1020,19 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
   return (
     <div className="relative w-full max-w-7xl mx-auto space-y-6 sm:space-y-8 pb-6 transform-gpu overflow-x-clip">
       {/* ===================================================================== */}
-      {/* 1. WARM PERSONAL WELCOME FROM ODI + STUDIO PULSE PINNED NOTE          */}
+      {/* 1. WARM PERSONAL WELCOME FROM ODI (FULL-WIDTH HERO)                   */}
       {/* ===================================================================== */}
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0e1428] via-[#070b16] to-[#120b1d] border border-amber-400/30 p-5 sm:p-7 lg:p-8 shadow-[0_0_55px_rgba(0,0,0,0.65)]">
+      <section
+        data-lounge-welcome-hero
+        className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0e1428] via-[#070b16] to-[#120b1d] border border-amber-400/30 p-5 sm:p-7 lg:p-8 shadow-[0_0_55px_rgba(0,0,0,0.65)] w-full"
+      >
         <div className="absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/75 to-transparent pointer-events-none" />
         <div className="absolute -top-24 -right-20 w-72 h-72 rounded-full bg-amber-500/14 blur-3xl pointer-events-none" />
         <div className="absolute -bottom-24 -left-20 w-72 h-72 rounded-full bg-cyan-500/10 blur-3xl pointer-events-none" />
 
-        <div className="relative z-10 grid grid-cols-1 lg:grid-cols-[1.2fr_0.95fr] gap-6 lg:gap-8 items-stretch">
-          {/* Left: Personal Gratitude & Welcome */}
-          <div className="flex flex-col justify-between gap-5 min-w-0">
+        <div className="relative z-10 w-full flex flex-col justify-between gap-5">
+          {/* Full-Width Personal Gratitude & Welcome */}
+          <div className="flex flex-col justify-between gap-5 min-w-0 w-full">
             <div className="space-y-3.5">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-300/45 text-amber-200 text-[10.5px] font-mono font-bold tracking-wider uppercase">
@@ -1088,7 +1080,7 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
                 <p className="text-sm sm:text-[15.5px] font-display font-semibold text-amber-200/95 leading-snug">
                   Thank you for being a Pioneer Member &amp; supporting Äkinoya.
                 </p>
-                <p className="text-xs sm:text-sm text-white/75 font-sans leading-relaxed max-w-xl">
+                <p className="text-xs sm:text-sm text-white/75 font-sans leading-relaxed max-w-3xl">
                   Building an independent sci-fi music &amp; comic universe only happens because of people who truly care about the craft. Pull up a chair — chat live with me and fellow Pioneers, upload your own tracks or 2D visualizer tests for personal feedback, or ask any production question anytime.
                 </p>
               </div>
@@ -1143,79 +1135,20 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
               )}
             </div>
           </div>
-
-          {/* Right: Odi's Studio Pulse / Pinned Note */}
-          <aside className="rounded-2xl bg-black/45 border border-amber-400/25 p-4 sm:p-5 flex flex-col justify-between gap-4 min-w-0">
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-300 via-amber-400 to-orange-500 text-black font-display font-black text-sm flex items-center justify-center shrink-0 shadow-[0_0_18px_rgba(245,158,11,0.35)]">
-                    OS
-                  </span>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-xs font-display font-extrabold text-white">
-                        {ODI_STUDIO_PULSE.author}
-                      </span>
-                      <span className="text-[9.5px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/45 text-amber-200">
-                        {ODI_STUDIO_PULSE.roleLabel}
-                      </span>
-                    </div>
-                    <div className="text-[10px] font-mono text-cyan-300/85 flex items-center gap-1.5 mt-0.5">
-                      <span className="w-1.5 h-1.5 rounded-full bg-amber-300 animate-pulse shrink-0" />
-                      <span className="truncate">{ODI_STUDIO_PULSE.statusLabel}</span>
-                    </div>
-                  </div>
-                </div>
-                <span className="inline-flex items-center gap-1 text-[10px] font-mono text-white/50">
-                  <Pin className="w-3 h-3 text-amber-300" />
-                  {ODI_STUDIO_PULSE.updatedLabel}
-                </span>
-              </div>
-
-              <div className="space-y-1.5 pt-1">
-                <h2 className="text-sm font-display font-bold text-white leading-snug">
-                  {ODI_STUDIO_PULSE.headline}
-                </h2>
-                <p className="text-xs text-white/74 font-sans leading-relaxed">
-                  &ldquo;{ODI_STUDIO_PULSE.note}&rdquo;
-                </p>
-              </div>
-            </div>
-
-            {/* Live Pulse Mini Metrics */}
-            <div className="grid grid-cols-3 gap-2 pt-3 border-t border-white/10 text-center">
-              <div className="rounded-xl bg-white/[0.03] border border-white/8 py-2 px-2">
-                <div className="text-sm font-display font-black text-cyan-200">
-                  {stats.totalMessages}
-                </div>
-                <div className="text-[9.5px] font-mono text-white/45 uppercase">Chat Notes</div>
-              </div>
-              <div className="rounded-xl bg-white/[0.03] border border-white/8 py-2 px-2">
-                <div className="text-sm font-display font-black text-purple-200">
-                  {stats.totalShowcasePosts}
-                </div>
-                <div className="text-[9.5px] font-mono text-white/45 uppercase">Uploads &amp; Q&amp;A</div>
-              </div>
-              <div className="rounded-xl bg-white/[0.03] border border-white/8 py-2 px-2">
-                <div className="text-sm font-display font-black text-amber-200">
-                  {stats.studioFeedbackCount}
-                </div>
-                <div className="text-[9.5px] font-mono text-white/45 uppercase">Odi Notes</div>
-              </div>
-            </div>
-          </aside>
         </div>
       </section>
 
       {/* ===================================================================== */}
       {/* 2. HEART OF THE LOUNGE: LIVE CHAT + UPLOADS & PRODUCTION Q&A WALL     */}
       {/* ===================================================================== */}
-      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,0.96fr)_minmax(0,1.22fr)] gap-5 lg:gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,0.96fr)_minmax(0,1.22fr)] gap-5 lg:gap-6 items-stretch">
         {/* ─────────────────────── LEFT: LIVE PIONEER CHAT ─────────────────── */}
-        <section className="rounded-3xl bg-[#070b15] border border-cyan-500/25 overflow-hidden flex flex-col shadow-[0_0_40px_rgba(0,0,0,0.55)] min-w-0">
+        <section
+          data-lounge-chat-panel
+          className="rounded-3xl bg-[#070b15] border border-cyan-500/25 overflow-hidden flex flex-col lg:h-[760px] shadow-[0_0_40px_rgba(0,0,0,0.55)] min-w-0"
+        >
           {/* Chat Header */}
-          <div className="px-4 sm:px-5 py-4 bg-[#0a1020] border-b border-white/10 space-y-3">
+          <div className="px-4 sm:px-5 py-4 bg-[#0a1020] border-b border-white/10 space-y-3 shrink-0">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
                 <span className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-400/35 flex items-center justify-center text-cyan-300 shrink-0">
@@ -1321,12 +1254,12 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
           </div>
 
           {/* Chat Feed (Blurred & Locked for Non-Members behind Glassmorphic Unlock Card) */}
-          <div className="relative flex-1 min-h-[360px] max-h-[460px] xl:h-[540px] xl:max-h-[540px] bg-[#050811] overflow-hidden">
+          <div className="relative flex-1 min-h-[380px] max-h-[460px] lg:min-h-0 lg:max-h-none bg-[#050811] overflow-hidden">
             <div
               ref={chatScrollRef}
               aria-hidden={!hasMemberAccess}
               data-chat-feed
-              className={`h-full p-4 sm:p-5 space-y-3.5 ${
+              className={`h-full p-4 sm:p-5 space-y-3.5 lounge-internal-scroll scrollbar-thin scrollbar-thumb-white/10 scrollbar-track-transparent ${
                 hasMemberAccess
                   ? 'overflow-y-auto overscroll-contain'
                   : 'overflow-hidden blur-[6px] select-none pointer-events-none'
@@ -1581,7 +1514,7 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
           </div>
 
           {/* Chat Composer (Disabled/Hidden for Non-Members; Link-Only + Auto Safe-Link Scan for Members) */}
-          <div className="p-3.5 sm:p-4 bg-[#0a1020] border-t border-white/10">
+          <div className="p-3.5 sm:p-4 bg-[#0a1020] border-t border-white/10 shrink-0">
             {!hasMemberAccess ? (
               <div
                 data-chat-composer-locked
@@ -1673,8 +1606,11 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
         {/* ────────── RIGHT: MEMBER FILE UPLOADS, WORK FEEDBACK & Q&A ──────── */}
         <section
           ref={showcaseSectionRef}
-          className="rounded-3xl bg-[#070b15] border border-purple-400/25 p-4 sm:p-6 space-y-5 shadow-[0_0_40px_rgba(0,0,0,0.55)] min-w-0"
+          data-lounge-qa-panel
+          className="rounded-3xl bg-[#070b15] border border-purple-400/25 p-4 sm:p-6 flex flex-col gap-4 lg:h-[760px] lg:overflow-hidden shadow-[0_0_40px_rgba(0,0,0,0.55)] min-w-0"
         >
+          {/* Pinned Header + Action Buttons + 2-Row Filter Bar */}
+          <div className="shrink-0 space-y-4">
           {/* Showcase & Q&A Header */}
           <div className="flex flex-col gap-3.5">
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
@@ -1772,7 +1708,7 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
 
           {/* Collapsible Inline Upload / Production Q&A Composer */}
           {isShareOpen && (
-            <div className="rounded-2xl bg-[#0b1020] border border-cyan-400/35 p-4 sm:p-5 space-y-4">
+            <div className="rounded-2xl bg-[#0b1020] border border-cyan-400/35 p-4 sm:p-5 space-y-4 lg:max-h-[420px] lg:overflow-y-auto lounge-internal-scroll scrollbar-thin scrollbar-thumb-white/10 scrollbar-track-transparent">
               {/* Mode Switch Tabs */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-1 rounded-xl bg-black/50 border border-white/10">
                 <button
@@ -2177,9 +2113,13 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
               </div>
             </div>
           </div>
+          </div>
 
-          {/* Showcase & Q&A Feed */}
-          <div className="space-y-4">
+          {/* Showcase & Q&A Feed (Internal Scroll on Desktop, Natural Flow on Mobile) */}
+          <div
+            data-lounge-qa-feed
+            className="space-y-4 lg:flex-1 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pr-1 lounge-internal-scroll scrollbar-thin scrollbar-thumb-white/10 scrollbar-track-transparent"
+          >
             {filteredShowcase.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-white/12 p-7 text-center space-y-2.5">
                 <p className="text-xs font-mono text-white/65">
