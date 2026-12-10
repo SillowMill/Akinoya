@@ -310,16 +310,6 @@ function getInitials(name: string): string {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
-function formatRelativeTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '';
-  const diffSec = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
-  if (diffSec < 45) return 'Just now';
-  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
-  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
-  return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-}
-
 function formatLinkHost(url: string): string {
   try {
     return new URL(url).hostname.replace(/^www\./i, '');
@@ -1336,9 +1326,6 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
                               )}
                             </div>
                           </div>
-                          <span className="text-[10px] font-mono text-white/45 shrink-0">
-                            {formatRelativeTime(msg.createdAt)}
-                          </span>
                         </div>
 
                         <div className="space-y-1.5">
@@ -1444,9 +1431,6 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
                                 🪐 {msg.planetTag}
                               </span>
                             )}
-                            <span className="text-[10px] font-mono text-white/40 ml-auto">
-                              {formatRelativeTime(msg.createdAt)}
-                            </span>
                           </div>
                           {displayBody && (
                             <p className="text-xs sm:text-[13px] text-white/82 font-sans leading-relaxed whitespace-pre-wrap break-words">
@@ -2226,9 +2210,6 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
                               </span>
                             )}
                           </div>
-                          <div className="text-[10px] font-mono text-white/40 mt-0.5">
-                            {formatRelativeTime(post.createdAt)}
-                          </div>
                         </div>
                       </div>
 
@@ -2385,9 +2366,6 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
                               {rep.planetTag && (
                                 <span className="text-white/50">🪐 {rep.planetTag}</span>
                               )}
-                              <span className="text-white/40 ml-auto">
-                                {formatRelativeTime(rep.createdAt)}
-                              </span>
                             </div>
                             <p className="text-xs text-white/85 font-sans leading-relaxed whitespace-pre-wrap break-words">
                               {rep.body}

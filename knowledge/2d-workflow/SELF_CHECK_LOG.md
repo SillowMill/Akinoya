@@ -111,3 +111,9 @@ Elke aanpassing aan **Folder 01 (`01_Production_Workflow`)**, een **Workflow PDF
 - **Gate 1:** Op expliciet verzoek van Odi `"Thought That I.wav"` getranscodeerd naar 320 kbps AAC (`private_vault/unreleased_thought_that_i.m4a`, 4.0 MB, `01:41 · 88 BPM`) + server-geclipte 16s fade-out preview (`private_vault/unreleased_02_preview_16s.m4a`, 513 KB, `16.0s` met 2.0s fade-out), originele WAV veilig geback-upt in `/Users/odi/Desktop/Sillow_Mill_Unreleased_WAV_Backups/`, en de 3-track lineup geactiveerd (`#1 One More Time` 28s preview, `#2 Thought That I` 16s preview, `#3 Right Now` 100% Members-Only). `PioneerLounge.tsx` en Drops 01–04 ongemoeid.
 - **Zero-Leak & Lockscreen:** Alle 3 titels blijven voor niet-leden geblurd (`blur(5px)`) en server-side geredigeerd (`Track 01/02/03 · Locked`, lockscreen `Unreleased Preview #01/#02`), 0 titellekken in `dist/assets/*.js`, en `unreleased-03` retourneert `403` op elke preview-aanvraag.
 - **Automatische checks:** `npm run verify:engine` PASS · `npx tsc --noEmit` PASS · `npm run build` PASS.
+
+
+### 2026-12-10 — Pioneer Lounge: Kalendertijdstempels en datums verwijderd uit Chat & Q&A-threads
+- **Gate 1:** Alleen `src/components/PioneerLounge.tsx` aangepast; `DriveFolderVault.tsx`, de 900px equal-height panelen, de vastgezette reply-dock en alle API-/scannerlogica zijn 100% ongemoeid gebleven.
+- **Gate 2:** Geen bot-/automatiseringstaal; alle 4 weergaves van `formatRelativeTime(...)` verwijderd (Live Chat `#lounge`/`#visualizers-2d`/`#feedback`, `#news`-kaarten, Q&A-threadheaders en replies) met behoud van interne `createdAt`-sortering (`Newest first` / `Oldest first`).
+- **Automatische checks:** `npm run verify:engine` PASS · `npx tsc --noEmit` PASS · `npm run build` PASS.
