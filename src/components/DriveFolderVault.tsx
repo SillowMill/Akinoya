@@ -70,6 +70,10 @@ export interface DriveFile {
   modified: string;
   downloadUrl?: string;
   downloadFileName?: string;
+  /** Opaque server-side Vault Asset ID for single-use signed ticket downloads */
+  vaultAssetId?: string;
+  /** Optional stem count tag for A Cappella drop cards (e.g. "7 STEMS") */
+  stemCountLabel?: string;
   previewImg?: string;
   previewAlt?: string;
   isAudio?: boolean;
@@ -135,6 +139,7 @@ const VAULT_FOLDERS: DriveFolder[] = [
         modified: 'Updated Dec 2026',
         downloadUrl: '/assets/workflows/Sillow_Mill_2D_Production_Workflow.pdf',
         downloadFileName: 'Sillow_Mill_2D_Production_Workflow.pdf',
+        vaultAssetId: 'workflow-dossier-v3',
         previewImg: workflowDossierCover,
         bullets: [
           'My four 2D pillars and the five-stage visualizer pipeline',
@@ -175,7 +180,7 @@ const VAULT_FOLDERS: DriveFolder[] = [
         modified: 'Studio Master',
         previewImg: '/logic-vocal-chain-preview.png',
         previewAlt: "Sillow Mill's Logic Pro Recording & Vocal chain Template DAW screenshot",
-        downloadUrl: '/SillowTemplate.logicx.zip',
+        vaultAssetId: 'logic-vocal-chain-v1',
         downloadFileName: 'SillowTemplate.logicx.zip',
         description:
           'Complete Logic Pro X recording & vocal chain project template (SillowTemplate.logicx) featuring pre-routed lead vocal strips, stacked harmonies, ad-lib busses, parallel compression sends, and wide cosmic delay/reverb throws.',
@@ -191,33 +196,33 @@ const VAULT_FOLDERS: DriveFolder[] = [
     numberLabel: 'FOLDER 03',
     name: '03_A_Cappella_Stems',
     displayName: 'A Cappella Stems',
-    subtitleTag: 'Unlocks 9th Monthly · 4 Songs',
+    subtitleTag: 'Drop 01 Live Now · 4 Songs',
     description:
-      'Studio dry & wet A Cappella vocal stems unlocking on the 9th of each month—built for remixing, flipping, and production study.',
+      'Studio dry & wet A Cappella vocal stems — Drop 01 ("Don\'t Need") is live now, with new drops unlocking on the 9th of each month.',
     accentClass: 'border-amber-400/45 hover:border-amber-300/80',
     iconBgClass: 'bg-amber-950/75 border-amber-400/45 text-amber-300',
     itemCount: 4,
-    totalSize: '584 MB',
+    totalSize: '478 MB',
     isAcapellaSchedule: true,
-    previewHighlights: ['Jan 9: Don\'t Need', 'Feb 9: Could Forget', 'Mar 9: Memories', 'Apr 9: Bingäa'],
+    previewHighlights: ['LIVE: Don\'t Need (7 Stems)', 'Feb 9: Could Forget', 'Mar 9: Memories', 'Apr 9: Bingäa'],
     files: [
       {
         id: 'acapella-01-dont-need',
         songTitle: "Don't Need",
-        name: '01_Dont_Need_ACappella_Stems_24bit.zip',
+        name: 'Dont_Need_Vocals.zip',
         title: `"Don't Need" — A Cappella Stems`,
-        extension: 'WAV',
-        size: '146 MB',
-        typeBadge: 'JAN 9 DROP',
-        badgeColor: 'bg-amber-500/20 text-amber-200 border-amber-400/45',
-        modified: 'Jan 9 Release',
-        unlockIsoDate: '2027-01-09T00:00:00Z',
-        unlockDateLabel: 'Jan 9',
-        isAudio: true,
-        audioSrc: '/audio/bws.wav',
+        extension: 'ZIP',
+        size: '39.6 MB',
+        stemCountLabel: '7 STEMS',
+        typeBadge: 'LIVE NOW',
+        badgeColor: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/50',
+        modified: 'Available Now',
+        unlockDateLabel: 'LIVE NOW',
+        vaultAssetId: 'dont-need-stems-v1',
+        downloadFileName: 'Dont_Need_Vocals.zip',
         previewImg: vocalAcapellaImg,
         description:
-          'Uncompressed 24-bit studio lead vocal (dry & wet), harmonies, and ad-lib stems for "Don\'t Need" — tempo-locked and remix ready.',
+          '7 uncompressed 24-bit WAV studio stems for "Don\'t Need" (Intro, Verse, Hook 1, Hook 2, Bridge, End Guitar & Outro) — zipped cleanly at 39.6 MB and remix ready.',
       },
       {
         id: 'acapella-02-could-forget',
@@ -360,6 +365,7 @@ const VAULT_FOLDERS: DriveFolder[] = [
         modified: 'Complete Edition',
         downloadUrl: BINGAA_PDF_URL,
         downloadFileName: BINGAA_PDF_FILENAME,
+        vaultAssetId: 'bingaa-comic-pdf-v1',
         previewImg: bingaaComicCover,
         description:
           'The complete digital copy of the Bingäa graphic novel—formatted cleanly for desktop, iPad/tablet, and mobile offline reading.',
@@ -375,6 +381,7 @@ const VAULT_FOLDERS: DriveFolder[] = [
         modified: 'Complete Edition',
         downloadUrl: BINGAA_COVER_URL,
         downloadFileName: BINGAA_COVER_FILENAME,
+        vaultAssetId: 'bingaa-cover-v1',
         previewImg: bingaaComicCover,
         description:
           'High-resolution official cover illustration of Bingäa Issue #01 included alongside your digital comic copy.',
@@ -419,6 +426,7 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
   const [lockedAudioPromptTrack, setLockedAudioPromptTrack] = useState<DriveFile | null>(null);
   const [playingAudioId, setPlayingAudioId] = useState<string | null>(null);
   const [loadingStreamId, setLoadingStreamId] = useState<string | null>(null);
+  const [downloadingAssetId, setDownloadingAssetId] = useState<string | null>(null);
   const [activeStreamUrl, setActiveStreamUrl] = useState<string | null>(null);
   const [memberUnreleasedMap, setMemberUnreleasedMap] = useState<
     Record<string, { title: string; audioMeta?: string; waveform?: number[]; description?: string }>
@@ -665,7 +673,7 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
     soundManager.playTone(640, 0.06);
   };
 
-  const handleDownloadFile = (file: DriveFile) => {
+  const handleDownloadFile = async (file: DriveFile) => {
     // Folder 04 Unreleased Music is strictly stream-only for everyone
     if (file.streamOnly) {
       soundManager.playTone(380, 0.04);
@@ -688,15 +696,47 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
       return;
     }
 
-    soundManager.playTone(700, 0.07);
-    if (file.downloadUrl) {
-      const a = document.createElement('a');
-      a.href = file.downloadUrl;
-      a.download = file.downloadFileName || file.name;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      showToast(`Downloading ${file.title}…`);
+    if (downloadingAssetId) return;
+
+    // Universal hardened single-use ticket download gateway for all registered Vault assets
+    if (file.vaultAssetId) {
+      setDownloadingAssetId(file.id);
+      soundManager.playTone(700, 0.07);
+      showToast('Preparing secure download...');
+      try {
+        const token = await getVaultBearerToken();
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (token) headers.Authorization = `Bearer ${token}`;
+
+        const res = await fetch('/api/vault/download-ticket', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ assetId: file.vaultAssetId }),
+        });
+        const json = await res.json().catch(() => null);
+
+        if (!res.ok || !json?.success || !json?.downloadUrl) {
+          if (res.status === 403 && onOpenAuthModal) {
+            showToast(json?.error || 'Sign in with your active Pioneer Member account to download this file.');
+          } else {
+            showToast(json?.error || 'Unable to prepare secure download right now. Please retry shortly.');
+          }
+          return;
+        }
+
+        const a = document.createElement('a');
+        a.href = json.downloadUrl;
+        a.download = json.fileName || file.downloadFileName || file.name;
+        a.rel = 'noopener noreferrer';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        showToast(`Starting secure download: ${json.fileName || file.downloadFileName || file.title}…`);
+      } catch {
+        showToast('Network error while preparing secure download. Please try again.');
+      } finally {
+        setDownloadingAssetId(null);
+      }
       return;
     }
 
@@ -1240,31 +1280,49 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                 {filteredFiles.map((song, idx) => {
                   const dateUnlocked = isReleaseDateUnlocked(song.unlockIsoDate);
                   const canDownload = hasVaultMembership && dateUnlocked;
+                  const isDownloadingThis = downloadingAssetId === song.id;
                   return (
                     <div
                       key={song.id}
+                      data-acapella-drop={song.id}
                       className={`rounded-2xl border p-4 sm:p-5 flex flex-col justify-between gap-4 transition-all ${
-                        canDownload
-                          ? 'bg-gradient-to-b from-[#0b1628] to-[#060a14] border-emerald-400/50 shadow-[0_0_24px_rgba(16,185,129,0.14)]'
+                        dateUnlocked
+                          ? 'bg-gradient-to-b from-[#0b1628] to-[#060a14] border-emerald-400/55 shadow-[0_0_24px_rgba(16,185,129,0.16)]'
                           : 'bg-[#080d1a]/95 border-white/12 hover:border-amber-400/40'
                       }`}
                     >
                       <div className="space-y-3">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-400/15 border border-amber-400/45 text-amber-300 font-mono text-[10.5px] font-extrabold uppercase tracking-wider">
-                            <CalendarClock className="w-3.5 h-3.5 shrink-0" />
-                            <span>{song.unlockDateLabel}</span>
-                          </span>
+                          {dateUnlocked ? (
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/55 text-emerald-300 font-mono text-[10.5px] font-extrabold uppercase tracking-wider">
+                              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                              <span>LIVE NOW</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-400/15 border border-amber-400/45 text-amber-300 font-mono text-[10.5px] font-extrabold uppercase tracking-wider">
+                              <CalendarClock className="w-3.5 h-3.5 shrink-0" />
+                              <span>{song.unlockDateLabel}</span>
+                            </span>
+                          )}
 
-                          {!hasVaultMembership ? (
+                          {dateUnlocked ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/45 text-emerald-200 font-mono text-[10px] font-bold uppercase">
+                              {hasVaultMembership ? (
+                                <>
+                                  <Unlock className="w-3 h-3 shrink-0 text-emerald-300" />
+                                  <span>AVAILABLE</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Lock className="w-3 h-3 text-emerald-300 shrink-0" />
+                                  <span>AVAILABLE · MEMBERS</span>
+                                </>
+                              )}
+                            </span>
+                          ) : !hasVaultMembership ? (
                             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/5 border border-white/15 text-amber-200 font-mono text-[10px] font-bold uppercase">
                               <Lock className="w-3 h-3 text-amber-300 shrink-0" />
                               <span>MEMBERS ONLY</span>
-                            </span>
-                          ) : dateUnlocked ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-300 font-mono text-[10px] font-bold uppercase">
-                              <Unlock className="w-3 h-3 shrink-0" />
-                              <span>AVAILABLE NOW</span>
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-cyan-950/80 border border-cyan-400/40 text-cyan-300 font-mono text-[10px] font-bold uppercase">
@@ -1275,8 +1333,8 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                         </div>
 
                         <div className="space-y-1">
-                          <span className="text-[10px] font-mono text-white/45 uppercase">
-                            DROP 0{idx + 1} · {song.size} · 24-BIT WAV
+                          <span className="text-[10px] font-mono text-white/55 uppercase">
+                            DROP 0{idx + 1} · {song.size} · 24-BIT WAV{song.stemCountLabel ? ` · ${song.stemCountLabel}` : ''}
                           </span>
                           <h4 className="text-base sm:text-lg font-display font-black text-white">
                             &ldquo;{song.songTitle}&rdquo;
@@ -1288,28 +1346,51 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                       </div>
 
                       <div className="pt-3 border-t border-white/10 flex items-center justify-between gap-2">
-                        {!hasVaultMembership ? (
+                        {canDownload ? (
                           <button
                             type="button"
-                            onClick={handleUnlockVaultCheckout}
-                            className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-300 hover:from-amber-300 hover:to-yellow-200 text-black font-mono font-black text-xs tracking-wide flex items-center justify-center gap-1.5 cursor-pointer shadow-[0_0_16px_rgba(245,158,11,0.3)]"
-                          >
-                            <Crown className="w-3.5 h-3.5 fill-black shrink-0" />
-                            <span>Unlock the Vault</span>
-                          </button>
-                        ) : dateUnlocked ? (
-                          <button
-                            type="button"
+                            disabled={Boolean(downloadingAssetId)}
                             onClick={() => handleDownloadFile(song)}
-                            className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-black font-mono font-black text-xs tracking-wide flex items-center justify-center gap-1.5 cursor-pointer"
+                            className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 disabled:opacity-70 text-black font-mono font-black text-xs tracking-wide flex items-center justify-center gap-1.5 cursor-pointer transition-all"
                           >
                             <Download className="w-4 h-4 shrink-0" />
-                            <span>Download Stems</span>
+                            <span>{isDownloadingThis ? 'Preparing secure download...' : 'Download Stems'}</span>
                           </button>
+                        ) : !dateUnlocked ? (
+                          !hasVaultMembership ? (
+                            <button
+                              type="button"
+                              onClick={handleUnlockVaultCheckout}
+                              className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-white/[0.04] hover:bg-amber-400/15 border border-white/15 hover:border-amber-400/45 text-white/80 hover:text-amber-200 font-mono text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-all"
+                            >
+                              <CalendarClock className="w-4 h-4 text-amber-300 shrink-0" />
+                              <span>Scheduled · Unlocks {song.unlockDateLabel}</span>
+                            </button>
+                          ) : (
+                            <div className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-white/[0.04] border border-cyan-400/25 text-cyan-200 font-mono text-xs font-semibold flex items-center justify-center gap-2">
+                              <CalendarClock className="w-4 h-4 text-cyan-400 shrink-0" />
+                              <span>Scheduled · Unlocks {song.unlockDateLabel}</span>
+                            </div>
+                          )
                         ) : (
-                          <div className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-white/[0.04] border border-cyan-400/25 text-cyan-200 font-mono text-xs font-semibold flex items-center justify-center gap-2">
-                            <CalendarClock className="w-4 h-4 text-cyan-400 shrink-0" />
-                            <span>Scheduled · Unlocks {song.unlockDateLabel}</span>
+                          <div className="w-full flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={handleUnlockVaultCheckout}
+                              className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-300 hover:from-amber-300 hover:to-yellow-200 text-black font-mono font-black text-xs tracking-wide flex items-center justify-center gap-1.5 cursor-pointer shadow-[0_0_16px_rgba(245,158,11,0.3)]"
+                            >
+                              <Crown className="w-3.5 h-3.5 fill-black shrink-0" />
+                              <span>Unlock the Vault to Download</span>
+                            </button>
+                            {onOpenAuthModal && (
+                              <button
+                                type="button"
+                                onClick={onOpenAuthModal}
+                                className="min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.12] border border-white/15 text-cyan-200 font-mono font-bold text-[11px] cursor-pointer whitespace-nowrap"
+                              >
+                                Sign In
+                              </button>
+                            )}
                           </div>
                         )}
                       </div>
@@ -1744,11 +1825,12 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                     {hasVaultMembership ? (
                       <button
                         type="button"
+                        disabled={Boolean(downloadingAssetId)}
                         onClick={() => handleDownloadFile(dossier)}
-                        className="min-h-[46px] px-6 py-2.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-black font-mono font-black text-xs inline-flex items-center justify-center gap-2 cursor-pointer touch-manipulation shadow-[0_0_20px_rgba(34,211,238,0.35)] transition-colors"
+                        className="min-h-[46px] px-6 py-2.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 disabled:opacity-70 text-black font-mono font-black text-xs inline-flex items-center justify-center gap-2 cursor-pointer touch-manipulation shadow-[0_0_20px_rgba(34,211,238,0.35)] transition-colors"
                       >
                         <Download className="w-4 h-4 shrink-0" />
-                        <span>Download</span>
+                        <span>{downloadingAssetId === dossier.id ? 'Preparing secure download...' : 'Download'}</span>
                       </button>
                     ) : (
                       <button
@@ -1873,29 +1955,15 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
 
                           <div className="ml-auto">
                             {hasVaultMembership ? (
-                              file.downloadUrl && !file.unlockIsoDate ? (
-                                <a
-                                  href={file.downloadUrl}
-                                  download={file.downloadFileName || file.name}
-                                  onClick={() => {
-                                    soundManager.playTone(700, 0.07);
-                                    showToast(`Downloading ${file.title}…`);
-                                  }}
-                                  className="min-h-[44px] px-3.5 py-2 rounded-xl font-mono text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 bg-cyan-400 hover:bg-cyan-300 text-black whitespace-nowrap touch-manipulation"
-                                >
-                                  <Download className="w-3.5 h-3.5 shrink-0" />
-                                  <span>Download</span>
-                                </a>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => handleDownloadFile(file)}
-                                  className="min-h-[44px] px-3.5 py-2 rounded-xl font-mono text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 bg-cyan-400 hover:bg-cyan-300 text-black whitespace-nowrap touch-manipulation"
-                                >
-                                  <Download className="w-3.5 h-3.5 shrink-0" />
-                                  <span>Download</span>
-                                </button>
-                              )
+                              <button
+                                type="button"
+                                disabled={Boolean(downloadingAssetId)}
+                                onClick={() => handleDownloadFile(file)}
+                                className="min-h-[44px] px-3.5 py-2 rounded-xl font-mono text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 bg-cyan-400 hover:bg-cyan-300 disabled:opacity-70 text-black whitespace-nowrap touch-manipulation"
+                              >
+                                <Download className="w-3.5 h-3.5 shrink-0" />
+                                <span>{downloadingAssetId === file.id ? 'Preparing secure download...' : 'Download'}</span>
+                              </button>
                             ) : (
                               <button
                                 type="button"
@@ -1961,29 +2029,15 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                         )}
 
                         {hasVaultMembership ? (
-                          file.downloadUrl && !file.unlockIsoDate ? (
-                            <a
-                              href={file.downloadUrl}
-                              download={file.downloadFileName || file.name}
-                              onClick={() => {
-                                soundManager.playTone(700, 0.07);
-                                showToast(`Downloading ${file.title}…`);
-                              }}
-                              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-black font-mono font-bold text-xs cursor-pointer flex items-center gap-1.5 touch-manipulation"
-                            >
-                              <Download className="w-3.5 h-3.5" />
-                              <span>Download</span>
-                            </a>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => handleDownloadFile(file)}
-                              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-black font-mono font-bold text-xs cursor-pointer flex items-center gap-1.5 touch-manipulation"
-                            >
-                              <Download className="w-3.5 h-3.5" />
-                              <span>Download</span>
-                            </button>
-                          )
+                          <button
+                            type="button"
+                            disabled={Boolean(downloadingAssetId)}
+                            onClick={() => handleDownloadFile(file)}
+                            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 disabled:opacity-70 text-black font-mono font-bold text-xs cursor-pointer flex items-center gap-1.5 touch-manipulation"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            <span>{downloadingAssetId === file.id ? 'Preparing secure download...' : 'Download'}</span>
+                          </button>
                         ) : (
                           <button
                             type="button"
@@ -2080,29 +2134,15 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
                 </span>
 
                 {hasVaultMembership ? (
-                  selectedFileForPreview.downloadUrl && !selectedFileForPreview.unlockIsoDate ? (
-                    <a
-                      href={selectedFileForPreview.downloadUrl}
-                      download={selectedFileForPreview.downloadFileName || selectedFileForPreview.name}
-                      onClick={() => {
-                        soundManager.playTone(700, 0.07);
-                        showToast(`Downloading ${selectedFileForPreview.title}…`);
-                      }}
-                      className="min-h-[44px] px-4 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-black font-mono font-bold text-xs tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2"
-                    >
-                      <Download className="w-4 h-4" />
-                      <span>DOWNLOAD FILE</span>
-                    </a>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => handleDownloadFile(selectedFileForPreview)}
-                      className="min-h-[44px] px-4 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-black font-mono font-bold text-xs tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2"
-                    >
-                      <Download className="w-4 h-4" />
-                      <span>DOWNLOAD FILE</span>
-                    </button>
-                  )
+                  <button
+                    type="button"
+                    disabled={Boolean(downloadingAssetId)}
+                    onClick={() => handleDownloadFile(selectedFileForPreview)}
+                    className="min-h-[44px] px-4 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 disabled:opacity-70 text-black font-mono font-bold text-xs tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>{downloadingAssetId === selectedFileForPreview.id ? 'PREPARING SECURE DOWNLOAD...' : 'DOWNLOAD FILE'}</span>
+                  </button>
                 ) : (
                   <button
                     type="button"

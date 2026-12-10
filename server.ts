@@ -39,6 +39,21 @@ app.get('/assets/Bing*Cover*', (_req, res) => {
   res.sendFile(fs.existsSync(distFile) ? distFile : pubFile);
 });
 
+// Explicitly block direct public URL probes for protected vault archives
+app.all(
+  ['/private_vault/*', '/SillowTemplate.logicx.zip', '/Dont_Need_Vocals.zip', '/*.zip', '/*.logicx'],
+  (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private, max-age=0');
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive, nosnippet, noai, noimageai');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.status(404).json({
+      success: false,
+      code: 'NOT_FOUND',
+      error: 'Protected Vault archives are not publicly accessible.',
+    });
+  }
+);
+
 // Fallback to index.html for SPA routing
 app.get('*', (_req, res) => {
   res.sendFile(path.resolve(distPath, 'index.html'));

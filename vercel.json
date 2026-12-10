@@ -2,6 +2,11 @@
   "version": 2,
   "buildCommand": "npm run build",
   "installCommand": "npm install --legacy-peer-deps",
+  "functions": {
+    "api/index.js": {
+      "includeFiles": "private_vault/**"
+    }
+  },
   "headers": [
     {
       "source": "/(.*)\\.(mp4|mov|webm)",
@@ -83,6 +88,14 @@
     {
       "source": "/assets/Bing:rest(.*)Cover(.*)",
       "destination": "/assets/BingaaCover.png"
+    },
+    {
+      "source": "/private_vault/(.*)",
+      "destination": "/api?__path=vault/blocked-static"
+    },
+    {
+      "source": "/:file([^/]+\\.(?:zip|logicx))",
+      "destination": "/api?__path=vault/blocked-static"
     },
     {
       "source": "/(.*)",

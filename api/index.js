@@ -4742,7 +4742,7 @@ var init_resendEmailService = __esm({
 
 // src/server/apiRouter.ts
 import express from "express";
-import crypto7 from "crypto";
+import crypto8 from "crypto";
 
 // src/server/falKillSwitch.ts
 var PRELAUNCH_MESSAGE = "Your world is safely stored in your Vault. We will notify you by email as soon as your world is ready.";
@@ -10571,6 +10571,272 @@ function serveProtectedAudioChunk(req, res, track) {
   stream.pipe(res);
 }
 
+// src/server/vaultDownloadService.ts
+init_resilience();
+import crypto7 from "crypto";
+import fs10 from "fs";
+import path10 from "path";
+
+// src/server/vaultAssetsManifest.ts
+import fs9 from "fs";
+import path9 from "path";
+var VAULT_ASSETS_MANIFEST = {
+  "logic-vocal-chain-v1": {
+    assetId: "logic-vocal-chain-v1",
+    folderId: "02_Logic_Template_Vocal_Chain",
+    title: "Sillow Mill's Logic Pro Recording & Vocal chain Template",
+    downloadFileName: "SillowTemplate.logicx.zip",
+    relativePath: "private_vault/SillowTemplate.logicx.zip",
+    mimeType: "application/zip",
+    expectedBytes: 72298795,
+    available: true
+  },
+  "dont-need-stems-v1": {
+    assetId: "dont-need-stems-v1",
+    folderId: "03_A_Cappella_Stems",
+    title: `"Don't Need" \u2014 A Cappella Stems (7 Stems \xB7 24-Bit WAV)`,
+    downloadFileName: "Dont_Need_Vocals.zip",
+    relativePath: "private_vault/Dont_Need_Vocals.zip",
+    mimeType: "application/zip",
+    expectedBytes: 41565820,
+    available: true
+  },
+  "workflow-dossier-v3": {
+    assetId: "workflow-dossier-v3",
+    folderId: "01_Production_Workflow",
+    title: "Sillow Mill 2D Production Workflow",
+    downloadFileName: "Sillow_Mill_2D_Production_Workflow.pdf",
+    relativePath: "public/assets/workflows/Sillow_Mill_2D_Production_Workflow.pdf",
+    fallbackRelativePath: "dist/assets/workflows/Sillow_Mill_2D_Production_Workflow.pdf",
+    mimeType: "application/pdf",
+    available: true
+  },
+  "bingaa-comic-pdf-v1": {
+    assetId: "bingaa-comic-pdf-v1",
+    folderId: "05_Digital_Comic_Book",
+    title: "Bing\xE4a \u2014 Digital Comic Book (Complete PDF)",
+    downloadFileName: "Bingaa.pdf",
+    relativePath: "public/assets/Bingaa.pdf",
+    fallbackRelativePath: "dist/assets/Bingaa.pdf",
+    mimeType: "application/pdf",
+    available: true
+  },
+  "bingaa-cover-v1": {
+    assetId: "bingaa-cover-v1",
+    folderId: "05_Digital_Comic_Book",
+    title: "Bing\xE4a Official Cover Art Master",
+    downloadFileName: "BingaaCover.png",
+    relativePath: "public/assets/BingaaCover.png",
+    fallbackRelativePath: "dist/assets/BingaaCover.png",
+    mimeType: "image/png",
+    available: true
+  }
+};
+function findVaultAsset(assetId) {
+  const cleanId = String(assetId || "").trim();
+  if (!cleanId) return null;
+  return VAULT_ASSETS_MANIFEST[cleanId] || null;
+}
+function resolveVaultAssetFilePath(entry) {
+  const roots = [
+    process.cwd(),
+    path9.resolve(process.cwd(), "..")
+  ];
+  const candidates = [];
+  for (const root of roots) {
+    candidates.push(path9.resolve(root, entry.relativePath));
+    if (entry.fallbackRelativePath) {
+      candidates.push(path9.resolve(root, entry.fallbackRelativePath));
+    }
+  }
+  for (const candidate of candidates) {
+    try {
+      if (fs9.existsSync(candidate) && fs9.statSync(candidate).isFile()) {
+        return candidate;
+      }
+    } catch {
+    }
+  }
+  return null;
+}
+
+// src/server/vaultDownloadService.ts
+var DOWNLOAD_TICKET_TTL_MS = 3e4;
+var DOWNLOAD_RATE_WINDOW_MS = 10 * 6e4;
+var DOWNLOAD_RATE_MAX_REQUESTS = 4;
+var VAULT_DOWNLOAD_HMAC_SECRET = process.env.VAULT_DOWNLOAD_SECRET || process.env.VAULT_STREAM_SECRET || process.env.SESSION_SECRET || process.env.ADMIN_KEY || crypto7.createHash("sha256").update(`sillow-mill-vault-download:${process.cwd()}`).digest("hex");
+var vaultDownloadTicketRateLimiter = new SlidingWindowRateLimiter({
+  maxRequests: DOWNLOAD_RATE_MAX_REQUESTS,
+  windowMs: DOWNLOAD_RATE_WINDOW_MS
+});
+var singleUseTicketRegistry = /* @__PURE__ */ new Map();
+var recentDownloadAuditEvents = [];
+function pruneExpiredTickets(now = Date.now()) {
+  if (singleUseTicketRegistry.size < 250) return;
+  for (const [jti, rec] of singleUseTicketRegistry.entries()) {
+    if (rec.exp <= now) {
+      singleUseTicketRegistry.delete(jti);
+    }
+  }
+}
+function hashValue(raw) {
+  return crypto7.createHash("sha256").update(String(raw || "").trim()).digest("hex").slice(0, 20);
+}
+function checkVaultDownloadTicketRateLimit(userId, clientIp) {
+  const ipCheck = vaultDownloadTicketRateLimiter.check(`dl-ip:${clientIp}`);
+  if (!ipCheck.allowed) return ipCheck;
+  return vaultDownloadTicketRateLimiter.check(`dl-user:${userId}`);
+}
+function mintSingleUseDownloadTicket(params) {
+  pruneExpiredTickets();
+  const now = Date.now();
+  const exp = now + DOWNLOAD_TICKET_TTL_MS;
+  const jti = crypto7.randomBytes(12).toString("hex");
+  const uaHash = hashValue(params.userAgent);
+  const payload = Buffer.from(
+    JSON.stringify({
+      jti,
+      a: params.assetId,
+      u: params.userId,
+      uh: uaHash,
+      exp
+    }),
+    "utf8"
+  ).toString("base64url");
+  const sig = crypto7.createHmac("sha256", VAULT_DOWNLOAD_HMAC_SECRET).update(payload).digest("base64url");
+  singleUseTicketRegistry.set(jti, { exp, consumed: false });
+  return {
+    ticket: `${payload}.${sig}`,
+    expiresAt: exp,
+    expiresInSeconds: Math.round(DOWNLOAD_TICKET_TTL_MS / 1e3)
+  };
+}
+function consumeSingleUseDownloadTicket(params) {
+  const raw = String(params.ticket || "").trim();
+  const parts = raw.split(".");
+  if (parts.length !== 2) {
+    return { valid: false, reason: "INVALID_OR_EXPIRED_TICKET" };
+  }
+  const [payload, sig] = parts;
+  const expectedSig = crypto7.createHmac("sha256", VAULT_DOWNLOAD_HMAC_SECRET).update(payload).digest("base64url");
+  const sigBuf = Buffer.from(sig);
+  const expectedBuf = Buffer.from(expectedSig);
+  if (sigBuf.length !== expectedBuf.length || !crypto7.timingSafeEqual(sigBuf, expectedBuf)) {
+    return { valid: false, reason: "INVALID_OR_EXPIRED_TICKET" };
+  }
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+    if (!parsed || typeof parsed !== "object") {
+      return { valid: false, reason: "INVALID_OR_EXPIRED_TICKET" };
+    }
+    const now = Date.now();
+    if (!parsed.exp || Number(parsed.exp) < now) {
+      if (parsed.jti) singleUseTicketRegistry.delete(String(parsed.jti));
+      return { valid: false, reason: "INVALID_OR_EXPIRED_TICKET" };
+    }
+    if (String(parsed.a || "") !== params.expectedAssetId) {
+      return { valid: false, reason: "INVALID_OR_EXPIRED_TICKET" };
+    }
+    const currentUaHash = hashValue(params.userAgent);
+    if (String(parsed.uh || "") !== currentUaHash) {
+      return { valid: false, reason: "INVALID_OR_EXPIRED_TICKET" };
+    }
+    const jti = String(parsed.jti || "");
+    if (!jti) {
+      return { valid: false, reason: "INVALID_OR_EXPIRED_TICKET" };
+    }
+    const existing = singleUseTicketRegistry.get(jti);
+    if (existing?.consumed) {
+      return { valid: false, reason: "INVALID_OR_EXPIRED_TICKET" };
+    }
+    singleUseTicketRegistry.set(jti, { exp: Number(parsed.exp), consumed: true });
+    pruneExpiredTickets(now);
+    return {
+      valid: true,
+      userId: String(parsed.u || "member"),
+      uaHash: currentUaHash
+    };
+  } catch {
+    return { valid: false, reason: "INVALID_OR_EXPIRED_TICKET" };
+  }
+}
+function recordVaultDownloadAudit(params) {
+  const event = {
+    timestamp: (/* @__PURE__ */ new Date()).toISOString(),
+    userId: params.userId,
+    assetId: params.asset.assetId,
+    fileName: params.asset.downloadFileName,
+    ipHash: hashValue(params.clientIp),
+    uaHash: params.uaHash,
+    bytes: params.bytes
+  };
+  recentDownloadAuditEvents.push(event);
+  if (recentDownloadAuditEvents.length > 200) {
+    recentDownloadAuditEvents.splice(0, recentDownloadAuditEvents.length - 200);
+  }
+  console.info("[VaultDownloadAudit]", JSON.stringify(event));
+  try {
+    const logPath = path10.resolve(process.cwd(), "data/vault_download_audit.log");
+    if (fs10.existsSync(path10.dirname(logPath))) {
+      fs10.appendFile(logPath, `${JSON.stringify(event)}
+`, () => {
+      });
+    }
+  } catch {
+  }
+}
+function streamProtectedVaultDownload(req, res, asset, auditContext) {
+  applyHardenedVaultHeaders(res);
+  const filePath = resolveVaultAssetFilePath(asset);
+  if (!filePath) {
+    res.status(404).json({
+      success: false,
+      code: "ASSET_NOT_FOUND",
+      error: "Requested vault asset is temporarily unavailable."
+    });
+    return;
+  }
+  let stat;
+  try {
+    stat = fs10.statSync(filePath);
+  } catch {
+    res.status(404).json({
+      success: false,
+      code: "ASSET_NOT_FOUND",
+      error: "Requested vault asset is temporarily unavailable."
+    });
+    return;
+  }
+  recordVaultDownloadAudit({
+    userId: auditContext.userId,
+    asset,
+    clientIp: auditContext.clientIp,
+    uaHash: auditContext.uaHash,
+    bytes: stat.size
+  });
+  const safeDownloadName = asset.downloadFileName.replace(/[^A-Za-z0-9._-]/g, "_");
+  res.status(200);
+  res.setHeader("Content-Type", asset.mimeType);
+  res.setHeader("Content-Length", String(stat.size));
+  res.setHeader("Content-Disposition", `attachment; filename="${safeDownloadName}"`);
+  const readStream = fs10.createReadStream(filePath);
+  readStream.on("error", () => {
+    if (!res.headersSent) {
+      res.status(500).json({
+        success: false,
+        code: "STREAM_ERROR",
+        error: "Unable to deliver protected vault download."
+      });
+    } else {
+      res.destroy();
+    }
+  });
+  req.on("close", () => {
+    readStream.destroy();
+  });
+  readStream.pipe(res);
+}
+
 // src/server/apiRouter.ts
 var EXTERNAL_SYNC_TIMEOUT_MS = 6500;
 var mediaProxyRateLimiter = new SlidingWindowRateLimiter({
@@ -10617,7 +10883,7 @@ function hasValidAdminKey(req) {
   try {
     const a = Buffer.from(providedKey);
     const b = Buffer.from(configuredKey);
-    return a.length === b.length && crypto7.timingSafeEqual(a, b);
+    return a.length === b.length && crypto8.timingSafeEqual(a, b);
   } catch {
     return false;
   }
@@ -12391,7 +12657,7 @@ apiRouter.get(["/dossier/submissions", "/submissions"], async (req, res) => {
       cached = await dossierReadCoalescer.run(cacheKey, async () => {
         const submissions = getAllSubmissionRecords();
         const json = JSON.stringify({ success: true, submissions });
-        const etag = `W/"${crypto7.createHash("sha1").update(json).digest("hex").slice(0, 16)}"`;
+        const etag = `W/"${crypto8.createHash("sha1").update(json).digest("hex").slice(0, 16)}"`;
         const entry = { json, etag };
         dossierReadCache.set(cacheKey, entry, 1e4);
         return entry;
@@ -13420,6 +13686,137 @@ apiRouter.get("/vault/stream/:trackId", (req, res) => {
     }
   }
 });
+apiRouter.post("/vault/download-ticket", async (req, res) => {
+  try {
+    if (!isSameOriginVaultRequest(req)) {
+      res.status(403).json({
+        success: false,
+        code: "CROSS_ORIGIN_BLOCKED",
+        error: "Cross-origin vault download ticket requests are forbidden."
+      });
+      return;
+    }
+    const { verifiedSession, actor } = await resolveLoungeActorFromReq(req);
+    if (!verifiedSession || !isMemberActor(actor)) {
+      res.status(403).json({
+        success: false,
+        code: "MEMBERSHIP_REQUIRED",
+        error: "An active Pioneer Membership is required to download Vault assets."
+      });
+      return;
+    }
+    const ip = getClientIp(req);
+    const userId = String(actor.userId || actor.email || ip);
+    const rate = checkVaultDownloadTicketRateLimit(userId, ip);
+    if (!rate.allowed) {
+      res.setHeader("Retry-After", String(rate.retryAfterSeconds));
+      res.status(429).json({
+        success: false,
+        code: "RATE_LIMITED",
+        error: "Download limit reached. Please wait a few minutes before requesting another Vault download.",
+        retryAfterSeconds: rate.retryAfterSeconds
+      });
+      return;
+    }
+    const assetId = String(req.body?.assetId || "").trim();
+    const asset = findVaultAsset(assetId);
+    if (!asset || !asset.available) {
+      res.status(404).json({
+        success: false,
+        code: "ASSET_NOT_FOUND",
+        error: "Requested Vault asset is unavailable."
+      });
+      return;
+    }
+    const resolvedPath = resolveVaultAssetFilePath(asset);
+    if (!resolvedPath) {
+      res.status(404).json({
+        success: false,
+        code: "ASSET_NOT_FOUND",
+        error: "Requested Vault asset is temporarily unavailable."
+      });
+      return;
+    }
+    const minted = mintSingleUseDownloadTicket({
+      assetId: asset.assetId,
+      userId,
+      userAgent: String(req.headers["user-agent"] || "")
+    });
+    res.status(200).json({
+      success: true,
+      assetId: asset.assetId,
+      fileName: asset.downloadFileName,
+      expiresAt: minted.expiresAt,
+      expiresInSeconds: minted.expiresInSeconds,
+      downloadUrl: `/api/vault/download/${encodeURIComponent(asset.assetId)}?ticket=${encodeURIComponent(minted.ticket)}`
+    });
+  } catch (err) {
+    console.error("[API Vault] POST /vault/download-ticket error:", err);
+    res.status(500).json({ success: false, error: "Unable to prepare protected download." });
+  }
+});
+apiRouter.get("/vault/download/:assetId", (req, res) => {
+  try {
+    if (!isSameOriginVaultRequest(req)) {
+      res.status(403).json({
+        success: false,
+        code: "CROSS_ORIGIN_BLOCKED",
+        error: "Cross-origin Vault downloads are forbidden."
+      });
+      return;
+    }
+    const assetId = String(req.params?.assetId || "").trim();
+    const ticket = String(req.query?.ticket || "").trim();
+    if (!ticket) {
+      res.status(403).json({
+        success: false,
+        code: "MEMBERSHIP_REQUIRED",
+        error: "A valid single-use member download ticket is required."
+      });
+      return;
+    }
+    const verification = consumeSingleUseDownloadTicket({
+      ticket,
+      expectedAssetId: assetId,
+      userAgent: String(req.headers["user-agent"] || "")
+    });
+    if (!verification.valid || !verification.userId || !verification.uaHash) {
+      res.status(403).json({
+        success: false,
+        code: "INVALID_OR_EXPIRED_TICKET",
+        error: "Download ticket is invalid, already used, or expired. Please request a fresh download."
+      });
+      return;
+    }
+    const asset = findVaultAsset(assetId);
+    if (!asset || !asset.available) {
+      res.status(404).json({
+        success: false,
+        code: "ASSET_NOT_FOUND",
+        error: "Requested Vault asset is unavailable."
+      });
+      return;
+    }
+    streamProtectedVaultDownload(req, res, asset, {
+      userId: verification.userId,
+      clientIp: getClientIp(req),
+      uaHash: verification.uaHash
+    });
+  } catch (err) {
+    console.error("[API Vault] GET /vault/download/:assetId error:", err);
+    if (!res.headersSent) {
+      res.status(500).json({ success: false, error: "Unable to deliver protected Vault download." });
+    }
+  }
+});
+apiRouter.all("/vault/blocked-static", (_req, res) => {
+  applyHardenedVaultHeaders(res);
+  res.status(404).json({
+    success: false,
+    code: "NOT_FOUND",
+    error: "Protected Vault archives are not publicly accessible."
+  });
+});
 apiRouter.post("/scan-link", async (req, res) => {
   try {
     const rate = loungeWriteRateLimiter.check(`scan:${getClientIp(req)}`);
@@ -13537,7 +13934,7 @@ apiRouter.get("/lounge/state", async (req, res) => {
           includeMemberNews
         });
         const json = JSON.stringify({ success: true, ...state });
-        const etag = `W/"${crypto7.createHash("sha1").update(json).digest("hex").slice(0, 16)}"`;
+        const etag = `W/"${crypto8.createHash("sha1").update(json).digest("hex").slice(0, 16)}"`;
         const entry = { json, etag };
         loungeReadCache.set(cacheKey, entry, 4e3);
         return entry;

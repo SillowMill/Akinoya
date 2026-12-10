@@ -148,6 +148,14 @@ import {
   serveProtectedAudioChunk,
   verifyEphemeralStreamToken,
 } from './vaultAudioService';
+import {
+  checkVaultDownloadTicketRateLimit,
+  consumeSingleUseDownloadTicket,
+  findVaultAsset,
+  mintSingleUseDownloadTicket,
+  resolveVaultAssetFilePath,
+  streamProtectedVaultDownload,
+} from './vaultDownloadService';
 
 const EXTERNAL_SYNC_TIMEOUT_MS = 6500;
 const mediaProxyRateLimiter = new SlidingWindowRateLimiter({
@@ -3519,6 +3527,158 @@ apiRouter.get('/vault/stream/:trackId', (req: Request, res: Response): void => {
       res.status(500).json({ success: false, error: 'Stream error.' });
     }
   }
+});
+
+// ─── Universal Hardened Vault Download Gateway (/api/vault/download-ticket & /api/vault/download/:assetId) ─
+// Shares the `/vault` anti-scraper/anti-AI middleware above:
+// - Requires active Pioneer Member or Founder session -> 403 MEMBERSHIP_REQUIRED otherwise
+// - Enforces Sec-Fetch-Site / same-origin checks
+// - Issues 30-second HMAC-signed, single-use, User-Agent-bound download tickets
+// - Sliding-window rate limit (max 4 tickets per 10 minutes per member & IP)
+// - Streams protected files from `private_vault/` with strict no-store/noai headers & audit logging
+apiRouter.post('/vault/download-ticket', async (req: Request, res: Response): Promise<void> => {
+  try {
+    if (!isSameOriginVaultRequest(req)) {
+      res.status(403).json({
+        success: false,
+        code: 'CROSS_ORIGIN_BLOCKED',
+        error: 'Cross-origin vault download ticket requests are forbidden.',
+      });
+      return;
+    }
+
+    const { verifiedSession, actor } = await resolveLoungeActorFromReq(req);
+    if (!verifiedSession || !isMemberActor(actor)) {
+      res.status(403).json({
+        success: false,
+        code: 'MEMBERSHIP_REQUIRED',
+        error: 'An active Pioneer Membership is required to download Vault assets.',
+      });
+      return;
+    }
+
+    const ip = getClientIp(req);
+    const userId = String(actor.userId || actor.email || ip);
+    const rate = checkVaultDownloadTicketRateLimit(userId, ip);
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSeconds));
+      res.status(429).json({
+        success: false,
+        code: 'RATE_LIMITED',
+        error: 'Download limit reached. Please wait a few minutes before requesting another Vault download.',
+        retryAfterSeconds: rate.retryAfterSeconds,
+      });
+      return;
+    }
+
+    const assetId = String(req.body?.assetId || '').trim();
+    const asset = findVaultAsset(assetId);
+    if (!asset || !asset.available) {
+      res.status(404).json({
+        success: false,
+        code: 'ASSET_NOT_FOUND',
+        error: 'Requested Vault asset is unavailable.',
+      });
+      return;
+    }
+
+    const resolvedPath = resolveVaultAssetFilePath(asset);
+    if (!resolvedPath) {
+      res.status(404).json({
+        success: false,
+        code: 'ASSET_NOT_FOUND',
+        error: 'Requested Vault asset is temporarily unavailable.',
+      });
+      return;
+    }
+
+    const minted = mintSingleUseDownloadTicket({
+      assetId: asset.assetId,
+      userId,
+      userAgent: String(req.headers['user-agent'] || ''),
+    });
+
+    res.status(200).json({
+      success: true,
+      assetId: asset.assetId,
+      fileName: asset.downloadFileName,
+      expiresAt: minted.expiresAt,
+      expiresInSeconds: minted.expiresInSeconds,
+      downloadUrl: `/api/vault/download/${encodeURIComponent(asset.assetId)}?ticket=${encodeURIComponent(minted.ticket)}`,
+    });
+  } catch (err: any) {
+    console.error('[API Vault] POST /vault/download-ticket error:', err);
+    res.status(500).json({ success: false, error: 'Unable to prepare protected download.' });
+  }
+});
+
+apiRouter.get('/vault/download/:assetId', (req: Request, res: Response): void => {
+  try {
+    if (!isSameOriginVaultRequest(req)) {
+      res.status(403).json({
+        success: false,
+        code: 'CROSS_ORIGIN_BLOCKED',
+        error: 'Cross-origin Vault downloads are forbidden.',
+      });
+      return;
+    }
+
+    const assetId = String(req.params?.assetId || '').trim();
+    const ticket = String(req.query?.ticket || '').trim();
+    if (!ticket) {
+      res.status(403).json({
+        success: false,
+        code: 'MEMBERSHIP_REQUIRED',
+        error: 'A valid single-use member download ticket is required.',
+      });
+      return;
+    }
+
+    const verification = consumeSingleUseDownloadTicket({
+      ticket,
+      expectedAssetId: assetId,
+      userAgent: String(req.headers['user-agent'] || ''),
+    });
+    if (!verification.valid || !verification.userId || !verification.uaHash) {
+      res.status(403).json({
+        success: false,
+        code: 'INVALID_OR_EXPIRED_TICKET',
+        error: 'Download ticket is invalid, already used, or expired. Please request a fresh download.',
+      });
+      return;
+    }
+
+    const asset = findVaultAsset(assetId);
+    if (!asset || !asset.available) {
+      res.status(404).json({
+        success: false,
+        code: 'ASSET_NOT_FOUND',
+        error: 'Requested Vault asset is unavailable.',
+      });
+      return;
+    }
+
+    streamProtectedVaultDownload(req, res, asset, {
+      userId: verification.userId,
+      clientIp: getClientIp(req),
+      uaHash: verification.uaHash,
+    });
+  } catch (err: any) {
+    console.error('[API Vault] GET /vault/download/:assetId error:', err);
+    if (!res.headersSent) {
+      res.status(500).json({ success: false, error: 'Unable to deliver protected Vault download.' });
+    }
+  }
+});
+
+// Explicit 404 responder for any direct probe of legacy/private archive paths
+apiRouter.all('/vault/blocked-static', (_req: Request, res: Response): void => {
+  applyHardenedVaultHeaders(res);
+  res.status(404).json({
+    success: false,
+    code: 'NOT_FOUND',
+    error: 'Protected Vault archives are not publicly accessible.',
+  });
 });
 
 // ─── Pioneer Lounge Safe-Link Security Scanner (/api/scan-link) ───────────────

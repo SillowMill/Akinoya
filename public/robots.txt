@@ -51,6 +51,8 @@ Disallow: /community
 Disallow: /community/
 Disallow: /api/vault
 Disallow: /api/vault/
+Disallow: /private_vault
+Disallow: /private_vault/
 Disallow: /qr-synthesis-gate
 Disallow: /qr-synthesis-gate/
 Allow: /
