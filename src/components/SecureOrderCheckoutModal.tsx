@@ -159,7 +159,7 @@ export const SecureOrderCheckoutModal: React.FC<SecureOrderCheckoutModalProps> =
   const [checkoutProduct, setCheckoutProduct] = useState<CheckoutProductInfo>({
     id: 'comic',
     title: "Sillow Mill — Bingäa (Collector's Graphic Novel)",
-    subtitle: "Bingäa Issue #01 — Collector's Print",
+    subtitle: "Bingäa Comic",
     badge: "PHYSICAL PRINT · COLLECTOR'S ITEM",
     priceValue: "19.99",
     isPhysical: true,
@@ -618,8 +618,11 @@ export const SecureOrderCheckoutModal: React.FC<SecureOrderCheckoutModalProps> =
                       {checkoutProduct.title}
                     </h3>
 
-                    {/* Dynamic Order Summary Card: Full-bleed artwork frame, sharp proportions, zero secondary icon overlays */}
-                    <div className="relative flex items-center justify-between p-3.5 sm:p-4 rounded-2xl bg-black/70 border border-white/10 mb-4 overflow-hidden shadow-lg">
+                    {/* Dynamic Order Summary Card: Full-bleed artwork frame, responsive stacking with zero title truncation */}
+                    <div
+                      data-checkout-summary-card="true"
+                      className="relative p-3.5 sm:p-4 rounded-2xl bg-black/70 border border-white/10 mb-4 overflow-hidden shadow-lg"
+                    >
                       {/* Ambient full-bleed cover background for checkout product */}
                       <div
                         className="absolute inset-0 bg-cover bg-center opacity-10 pointer-events-none filter blur-sm scale-105"
@@ -627,7 +630,7 @@ export const SecureOrderCheckoutModal: React.FC<SecureOrderCheckoutModalProps> =
                       />
                       <div className="absolute inset-0 bg-gradient-to-r from-[#070b12]/95 via-[#070b12]/85 to-[#070b12]/95 pointer-events-none" />
 
-                      <div className="relative z-10 flex items-center gap-3.5 min-w-0 flex-1">
+                      <div className="relative z-10 flex items-start sm:items-center gap-3.5 min-w-0">
                         {/* Artwork / Thumbnail Frame: Full-bleed, maintaining sharp proportions across desktop, tablet & mobile */}
                         {isComic ? (
                           <div className="relative w-14 xs:w-16 sm:w-18 aspect-[3/4] rounded-xl overflow-hidden border border-cyan-400/50 bg-[#09152b] shrink-0 shadow-[0_0_15px_rgba(56,189,248,0.25)]">
@@ -649,23 +652,36 @@ export const SecureOrderCheckoutModal: React.FC<SecureOrderCheckoutModalProps> =
                           </div>
                         )}
 
-                        <div className="min-w-0 flex-1 space-y-0.5">
-                          <div className="text-xs sm:text-sm font-semibold text-white truncate">
-                            {checkoutProduct.subtitle}
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex items-start justify-between gap-2.5">
+                            <div
+                              data-checkout-summary-title="true"
+                              className="min-w-0 flex-1 text-sm sm:text-base font-semibold text-white whitespace-normal break-words leading-snug"
+                            >
+                              {checkoutProduct.subtitle}
+                            </div>
+                            <div
+                              data-checkout-summary-price="true"
+                              className="text-sm sm:text-base font-display font-bold text-cyan-300 whitespace-nowrap inline-flex items-baseline gap-1 shrink-0"
+                            >
+                              <span>€</span>
+                              <span>{checkoutProduct.priceValue}</span>
+                            </div>
                           </div>
-                          <div className="text-[10px] font-mono text-cyan-300/80 truncate">
+
+                          <div
+                            data-checkout-summary-allocation="true"
+                            className="text-[10.5px] sm:text-[11px] font-mono text-cyan-300/85 whitespace-normal break-words leading-snug"
+                          >
                             {checkoutProduct.allocationNotice || "Direct Digital Provisioning · Never Lose Your Files Guarantee"}
                           </div>
-                        </div>
-                      </div>
 
-                      <div className="relative z-10 text-right shrink-0 pl-3">
-                        <div className="text-sm sm:text-base font-display font-bold text-cyan-300 whitespace-nowrap inline-flex items-baseline gap-1">
-                          <span>€</span>
-                          <span>{checkoutProduct.priceValue}</span>
-                        </div>
-                        <div className="text-[10px] font-mono text-emerald-400">
-                          {checkoutProduct.deliveryNotice || (checkoutProduct.isPhysical ? "Free Global Shipping • Incl. VAT" : "Instant Digital Access • Incl. VAT")}
+                          <div
+                            data-checkout-summary-shipping="true"
+                            className="w-full pt-0.5 text-[10.5px] font-mono text-emerald-400 whitespace-normal break-words sm:text-right"
+                          >
+                            {checkoutProduct.deliveryNotice || (checkoutProduct.isPhysical ? "Free Global Shipping • Incl. VAT" : "Instant Digital Access • Incl. VAT")}
+                          </div>
                         </div>
                       </div>
                     </div>

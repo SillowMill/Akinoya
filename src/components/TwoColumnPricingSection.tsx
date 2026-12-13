@@ -107,7 +107,7 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
     openProductCheckout({
       id: 'comic',
       title: "Sillow Mill — Bingäa (Collector's Graphic Novel)",
-      subtitle: "Bingäa Issue #01 — Collector's Print",
+      subtitle: 'Bingäa Comic',
       badge: "PHYSICAL PRINT · COLLECTOR'S ITEM",
       priceValue: '19.99',
       isPhysical: true,
