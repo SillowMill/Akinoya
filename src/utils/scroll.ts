@@ -1,4 +1,142 @@
 /**
+ * Detects whether the current (or provided) URL targets the homepage
+ * "Get Your Comic Book" card (`/#buy-comic`, `/comic`, or `/buy`).
+ */
+export const isBuyComicUrl = (loc?: { pathname: string; hash: string }): boolean => {
+  if (typeof window === 'undefined' && !loc) return false;
+  const source = loc || window.location;
+  const normalizedPath = source.pathname.toLowerCase().replace(/\/+$/, '');
+  const normalizedHash = source.hash.toLowerCase().replace(/^#/, '');
+  return normalizedHash === 'buy-comic' || normalizedPath === '/comic' || normalizedPath === '/buy';
+};
+
+/**
+ * Normalizes `/comic` or `/buy` paths cleanly onto the homepage `/#buy-comic`
+ * while preserving any query parameters (such as UTM tracking parameters).
+ */
+export const normalizeBuyComicUrl = (): boolean => {
+  if (typeof window === 'undefined') return false;
+  if (!isBuyComicUrl()) return false;
+  try {
+    const url = new URL(window.location.href);
+    const normalizedPath = url.pathname.toLowerCase().replace(/\/+$/, '');
+    if (normalizedPath === '/comic' || normalizedPath === '/buy' || url.hash.toLowerCase() !== '#buy-comic') {
+      url.pathname = '/';
+      url.hash = 'buy-comic';
+      window.history.replaceState(null, '', url.toString());
+    }
+  } catch {
+    // Ignore history errors in restricted environments
+  }
+  return true;
+};
+
+/**
+ * Smoothly scrolls directly to the homepage `#buy-comic` ("Get Your Comic Book") card,
+ * accounting for the sticky top navigation header so the top of the card is never overlapped
+ * across mobile, tablet, and desktop viewports.
+ */
+export const scrollToBuyComic = (smooth = true, delay = 0) => {
+  if (typeof window === 'undefined') return;
+
+  let userInterrupted = false;
+  const markInterrupted = () => {
+    userInterrupted = true;
+  };
+  const cleanupListeners = () => {
+    window.removeEventListener('wheel', markInterrupted);
+    window.removeEventListener('touchstart', markInterrupted);
+    window.removeEventListener('pointerdown', markInterrupted);
+    window.removeEventListener('keydown', markInterrupted);
+  };
+
+  window.addEventListener('wheel', markInterrupted, { passive: true, once: true });
+  window.addEventListener('touchstart', markInterrupted, { passive: true, once: true });
+  window.addEventListener('pointerdown', markInterrupted, { passive: true, once: true });
+  window.addEventListener('keydown', markInterrupted, { passive: true, once: true });
+
+  const performScroll = (useSmooth: boolean): boolean => {
+    const target = document.getElementById('buy-comic');
+    if (!target) return false;
+
+    const topBar = document.querySelector('header');
+    const topBarHeight = topBar
+      ? topBar.getBoundingClientRect().height
+      : (window.innerWidth < 640 ? 64 : 76);
+
+    const breathingMargin = window.innerWidth < 640 ? 16 : 20;
+    const totalOffset = topBarHeight + breathingMargin;
+
+    const rect = target.getBoundingClientRect();
+    const currentScrollY =
+      window.pageYOffset || document.documentElement.scrollTop || document.body.scrollTop || 0;
+    const destinationY = Math.max(0, Math.round(rect.top + currentScrollY - totalOffset));
+
+    try {
+      sessionStorage.removeItem('akinoya_portal_scroll_y');
+    } catch {
+      // Ignore
+    }
+
+    const prefersReducedMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const behavior: ScrollBehavior = prefersReducedMotion ? 'auto' : (useSmooth ? 'smooth' : 'auto');
+
+    window.scrollTo({
+      top: destinationY,
+      left: 0,
+      behavior,
+    });
+
+    return true;
+  };
+
+  const scheduleAlignmentFollowUps = () => {
+    // Re-align after entrance transform / lazy images settle unless the visitor scrolled manually
+    setTimeout(() => {
+      if (!userInterrupted) performScroll(false);
+    }, 260);
+    setTimeout(() => {
+      if (!userInterrupted) performScroll(false);
+      cleanupListeners();
+    }, 650);
+  };
+
+  const execute = () => {
+    if (performScroll(smooth)) {
+      scheduleAlignmentFollowUps();
+      return;
+    }
+
+    let attempts = 0;
+    const maxAttempts = 40; // 40 * 40ms = 1600ms max wait for mount
+    const interval = setInterval(() => {
+      attempts++;
+      if (userInterrupted) {
+        clearInterval(interval);
+        cleanupListeners();
+        return;
+      }
+      if (performScroll(smooth)) {
+        clearInterval(interval);
+        scheduleAlignmentFollowUps();
+      } else if (attempts >= maxAttempts) {
+        clearInterval(interval);
+        cleanupListeners();
+      }
+    }, 40);
+  };
+
+  if (delay > 0) {
+    setTimeout(execute, delay);
+  } else {
+    execute();
+  }
+};
+
+/**
  * Universal Smooth Scroll to Äkinoya Visualizer Hub
  *
  * Accurately scrolls and frames the welcoming header:

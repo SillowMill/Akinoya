@@ -191,8 +191,8 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
         {/* CARD 1: Get Your Comic Book (€19,99 — One-Time Purchase)  */}
         {/* ========================================================= */}
         <article
-          id="comic-book-section"
-          className="relative flex flex-col justify-between rounded-3xl bg-[#050d1e] border-2 border-sky-400/55 hover:border-cyan-300/75 p-5 sm:p-7 lg:p-8 overflow-hidden shadow-[0_14px_45px_rgba(0,0,0,0.75),0_0_32px_rgba(56,189,248,0.18)] scroll-mt-24 w-full max-w-full box-border group transition-colors"
+          id="buy-comic"
+          className="relative flex flex-col justify-between rounded-3xl bg-[#050d1e] border-2 border-sky-400/55 hover:border-cyan-300/75 p-5 sm:p-7 lg:p-8 overflow-hidden shadow-[0_14px_45px_rgba(0,0,0,0.75),0_0_32px_rgba(56,189,248,0.18)] scroll-mt-24 sm:scroll-mt-28 w-full max-w-full box-border group transition-colors"
           style={{
             WebkitMaskImage: '-webkit-radial-gradient(white, black)',
             transform: 'translateZ(0)',

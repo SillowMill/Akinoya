@@ -119,7 +119,7 @@ import {
 } from '../utils/certificate';
 import { CertificateOfAuthenticity } from './CertificateOfAuthenticity';
 import { isFounderEmail } from '../lib/vipTokens';
-import { scrollToVisualizerHub } from '../utils/scroll';
+import { scrollToVisualizerHub, isBuyComicUrl, normalizeBuyComicUrl, scrollToBuyComic } from '../utils/scroll';
 
 // pdf.js is heavy — only fetch the reader chunk when a verified holder opens the comic
 const BingaaComicReader = lazy(() => import('./BingaaComicReader'));
@@ -253,6 +253,9 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<'pass' | 'edition' | 'my-world' | 'assets'>(() => {
     if (typeof window !== 'undefined') {
+      if (isBuyComicUrl()) {
+        return 'pass';
+      }
       const path = window.location.pathname.toLowerCase();
       if (path === '/my-world' || path.startsWith('/my-world')) {
         return 'my-world';
@@ -299,6 +302,9 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
 
   const [passSubView, setPassSubView] = useState<'overview' | 'hub'>(() => {
     if (typeof window !== 'undefined') {
+      if (isBuyComicUrl()) {
+        return 'overview';
+      }
       const params = new URLSearchParams(window.location.search);
       const hash = window.location.hash.toLowerCase().replace('#', '');
       const savedTab = sessionStorage.getItem('akinoya_portal_active_tab');
@@ -358,7 +364,12 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
           url.searchParams.set('subview', 'hub');
           url.hash = 'visualizer-hub';
           window.history.replaceState(null, '', url.toString());
-        } else if (currentHash !== activeTab && currentHash !== 'visualizer-hub' && currentHash !== 'visualizers') {
+        } else if (
+          currentHash !== activeTab &&
+          currentHash !== 'visualizer-hub' &&
+          currentHash !== 'visualizers' &&
+          !(activeTab === 'pass' && currentHash === 'buy-comic')
+        ) {
           const url = new URL(window.location.href);
           url.hash = activeTab;
           window.history.replaceState(null, '', url.toString());
@@ -367,7 +378,7 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
     }
   }, [activeTab, passSubView]);
 
-  // Force scroll position to top (y = 0) on mount — never auto-jump down on initial load or #pass
+  // Force scroll position to top (y = 0) on mount — unless landing directly on #buy-comic
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
@@ -379,6 +390,12 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
       sessionStorage.removeItem('akinoya_portal_scroll_y');
       sessionStorage.removeItem('akinoya_scroll_to_visualizer_archive');
     } catch {}
+
+    if (isBuyComicUrl()) {
+      normalizeBuyComicUrl();
+      scrollToBuyComic(true, 100);
+      return;
+    }
 
     const resetTop = () => {
       window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
@@ -1061,11 +1078,29 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
       forceScrollTop();
     };
 
+    const handleScrollBuyComic = () => {
+      try {
+        sessionStorage.setItem('akinoya_portal_active_tab', 'pass');
+        sessionStorage.setItem('akinoya_portal_pass_subview', 'overview');
+        sessionStorage.removeItem('akinoya_portal_scroll_y');
+      } catch {}
+      normalizeBuyComicUrl();
+      setActiveTab('pass');
+      setPassSubView('overview');
+      scrollToBuyComic(true, 80);
+    };
+
     const checkUrlParams = () => {
       if (typeof window !== 'undefined') {
         const params = new URLSearchParams(window.location.search);
         const hash = window.location.hash.toLowerCase().replace('#', '');
         const savedSubview = sessionStorage.getItem('akinoya_portal_pass_subview');
+
+        // Priority 00: Direct Comic Book card scroll links (/#buy-comic, /comic, /buy)
+        if (isBuyComicUrl()) {
+          handleScrollBuyComic();
+          return;
+        }
 
         // Priority 0: Comic-first funnel destination (/#edition or /#comic)
         if (params.get('tab') === 'edition' || hash === 'edition' || hash === 'comic') {
@@ -1150,6 +1185,7 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
     window.addEventListener('akinoya-navigate-passperks-home', handleNavigatePassperksHome);
     window.addEventListener('akinoya-navigate-my-world', handleNavigateMyWorld);
     window.addEventListener('akinoya-navigate-edition', handleNavigateEdition);
+    window.addEventListener('akinoya-scroll-buy-comic', handleScrollBuyComic);
     window.addEventListener('popstate', checkUrlParams);
     window.addEventListener('hashchange', checkUrlParams);
     return () => {
@@ -1157,6 +1193,7 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
       window.removeEventListener('akinoya-navigate-passperks-home', handleNavigatePassperksHome);
       window.removeEventListener('akinoya-navigate-my-world', handleNavigateMyWorld);
       window.removeEventListener('akinoya-navigate-edition', handleNavigateEdition);
+      window.removeEventListener('akinoya-scroll-buy-comic', handleScrollBuyComic);
       window.removeEventListener('popstate', checkUrlParams);
       window.removeEventListener('hashchange', checkUrlParams);
     };

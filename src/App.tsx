@@ -188,7 +188,7 @@ import { useAuth } from './context/AuthContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { hasAnyStoredCertificate } from './utils/certificate';
 import { soundManager } from './utils/audio';
-import { scrollToVisualizerHub } from './utils/scroll';
+import { scrollToVisualizerHub, isBuyComicUrl, normalizeBuyComicUrl, scrollToBuyComic } from './utils/scroll';
 import { checkIsInAppBrowser } from './utils/performance';
 import { navigateToComicEdition } from './utils/pioneer';
 
@@ -254,7 +254,11 @@ export default function App() {
       try {
         localStorage.setItem('akinoya_public_unlocked', 'true');
         sessionStorage.setItem('akinoya_public_unlocked', 'true');
-        if (isEditionHash) {
+        if (isBuyComicUrl()) {
+          sessionStorage.setItem('akinoya_portal_active_tab', 'pass');
+          sessionStorage.setItem('akinoya_portal_pass_subview', 'overview');
+          normalizeBuyComicUrl();
+        } else if (isEditionHash) {
           sessionStorage.setItem('akinoya_portal_active_tab', 'edition');
           sessionStorage.removeItem('akinoya_portal_pass_subview');
         } else if (isPassHash) {
@@ -344,6 +348,10 @@ export default function App() {
       const path = window.location.pathname.toLowerCase();
       const normalizedPath = path.replace(/\/+$/, '');
       const normalizedHash = window.location.hash.toLowerCase().replace(/^#/, '');
+      if (isBuyComicUrl()) {
+        normalizeBuyComicUrl();
+        return 'home';
+      }
       if (normalizedPath === '/qr-synthesis-gate') return 'qr-synthesis-gate';
       if (normalizedPath === '/services' || path.startsWith('/services/') || normalizedHash === 'services') {
         return 'services';
@@ -461,6 +469,19 @@ export default function App() {
       const path = window.location.pathname.toLowerCase();
       const normalizedPath = path.replace(/\/+$/, '');
       const normalizedHash = window.location.hash.toLowerCase().replace(/^#/, '');
+      if (isBuyComicUrl()) {
+        try {
+          sessionStorage.setItem('akinoya_portal_active_tab', 'pass');
+          sessionStorage.setItem('akinoya_portal_pass_subview', 'overview');
+          sessionStorage.setItem('akinoya_public_unlocked', 'true');
+          localStorage.setItem('akinoya_public_unlocked', 'true');
+        } catch {}
+        normalizeBuyComicUrl();
+        setRoute('home');
+        window.dispatchEvent(new CustomEvent('akinoya-scroll-buy-comic'));
+        scrollToBuyComic(true, 60);
+        return;
+      }
       if (normalizedPath === '/qr-synthesis-gate') {
         setRoute('qr-synthesis-gate');
         return;
@@ -611,6 +632,7 @@ export default function App() {
   };
 
   // Force top-of-page scroll position (y = 0) on initial load, unlock transitions, and route changes
+  // — unless navigating directly to the homepage #buy-comic card anchor.
   useEffect(() => {
     if (typeof window === 'undefined') return;
     if ('scrollRestoration' in window.history) {
@@ -620,6 +642,11 @@ export default function App() {
       sessionStorage.removeItem('akinoya_portal_scroll_y');
       sessionStorage.removeItem('akinoya_scroll_to_visualizer_archive');
     } catch {}
+    if (route === 'home' && isBuyComicUrl()) {
+      normalizeBuyComicUrl();
+      scrollToBuyComic(true, 80);
+      return;
+    }
     scrollToTopInstant();
     const rafId = window.requestAnimationFrame(() => scrollToTopInstant());
     return () => window.cancelAnimationFrame(rafId);
