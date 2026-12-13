@@ -802,7 +802,7 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
     },
     {
       id: 'asset-audio-master',
-      title: 'Dream of Akainoya — Logic Pro Master Template & WAV Stems',
+      title: 'Dream of Äkinoya — Logic Pro Master Template & WAV Stems',
       category: 'LOGIC PRO DAW & STUDIO STEMS',
       fileFormat: 'LOGIC_PRO_MASTER_TEMPLATE.LOGICX + 24-BIT WAV',
       fileSize: '425.0 MB · 24-BIT / 96kHz WAV',
@@ -1804,7 +1804,7 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
               ) : (
                 <form onSubmit={handleArtistVerificationSubmit} className="space-y-4">
                   <p className="text-xs text-white/70 font-sans leading-relaxed">
-                    Verified artists, music producers, and sound designers receive lifetime access to curated VST/AU discounts (FabFilter, UAD), Logic_Pro_Master_Template.logicx vocal chains, and &ldquo;Dream of Akainoya&rdquo; WAV stems.
+                    Verified artists, music producers, and sound designers receive lifetime access to curated VST/AU discounts (FabFilter, UAD), Logic_Pro_Master_Template.logicx vocal chains, and &ldquo;Dream of Äkinoya&rdquo; WAV stems.
                   </p>
 
                   <div className="space-y-1.5">

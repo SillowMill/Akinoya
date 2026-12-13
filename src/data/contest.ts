@@ -2891,7 +2891,7 @@ export const getPlanetComments = (planetId: string): PlanetComment[] => {
     {
       id: `comm-1-${planetId}`,
       planetId,
-      authorName: 'Akinoya Lore Scout',
+      authorName: 'Äkinoya Lore Scout',
       authorUsername: 'lorescout',
       text: 'The atmospheric resonance in this sector feels straight out of the Sillow Mill pilot episode! Voted +1.',
       createdAt: '2 hours ago',

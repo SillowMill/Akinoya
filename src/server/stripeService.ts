@@ -287,14 +287,14 @@ export async function createStripeCheckoutSession(params: {
   const isPhysical = params.isPhysical ?? (productId === 'comic' || productId === 'membership');
 
   // Dynamic product mapping
-  let productName = 'Sillow Mill - Bingaa (Collectors Graphic Novel)';
+  let productName = "Sillow Mill - Bingäa (Collector's Graphic Novel)";
   let productDescription = 'Physical First Edition Graphic Novel Drop with Scannable QR Priority Verification (Wave 2)';
   let unitAmount = 1999; // €19,99 incl. VAT
   let productImage = `${baseUrl}/images/bingaa_comic_cover.jpg`;
 
   if (productId === 'vocal') {
     productName = 'Sillow Mill - Vocal Acapella & Remix Pack';
-    productDescription = 'Studio Acapellas of the whole "Dream of Akainoya" tracklist. 24-bit / 48kHz uncompressed WAV stems. Instantly unlocked and securely stored in your Asset Vault inside the Hub upon purchase.';
+    productDescription = 'Studio Acapellas of the whole "Dream of Äkinoya" tracklist. 24-bit / 48kHz uncompressed WAV stems. Instantly unlocked and securely stored in your Asset Vault inside the Hub upon purchase.';
     unitAmount = params.amount ? Math.round(params.amount * 100) : 1999;
     productImage = `${baseUrl}/images/vocal_acapella_remix_pack.png`;
   } else if (productId === 'workflow' || productId === 'logic-visualizer' || productId === 'enerwise') {
@@ -302,7 +302,7 @@ export async function createStripeCheckoutSession(params: {
     productDescription = 'Official 2D visualizer workflow, Enerwise sound architecture, vocal chain & dedicated Logic Pro template. Instantly unlocked and securely stored in your Asset Vault inside the Hub upon purchase.';
     unitAmount = params.amount ? Math.round(params.amount * 100) : 2999;
   } else if (productId === 'comic-digital') {
-    productName = 'Sillow Mill - Digital Copy of Bingaa';
+    productName = 'Sillow Mill - Digital Copy of Bingäa';
     productDescription = 'Complete graphic novel with interactive dual-page flipbook reader & DRM-free 4K download. Instantly unlocked and securely stored in your Asset Vault inside the Hub upon purchase.';
     unitAmount = params.amount ? Math.round(params.amount * 100) : 999;
   } else if (productId === 'world-synthesis' || productId === 'world-pass' || productId === 'pioneer-world-pass') {

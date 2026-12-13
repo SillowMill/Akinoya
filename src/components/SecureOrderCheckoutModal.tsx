@@ -718,11 +718,11 @@ export const SecureOrderCheckoutModal: React.FC<SecureOrderCheckoutModalProps> =
                           {checkoutProduct.id === 'comic' ? (
                             isAuthenticated ? (
                               <>
-                                Your purchase is permanently linked to your signed-in Sillow Mill profile and issues an <strong className="text-white">official Ownership Certificate</strong> confirming you are a <strong className="text-emerald-200">100% verified owner</strong> of the <em>Bingäa</em> collector&apos;s comic book—alongside your <em>Craze Your World</em> planet access.
+                                Your purchase is permanently linked to your signed-in Sillow Mill profile and issues an <strong className="text-white">official Ownership Certificate</strong> confirming you are a <strong className="text-emerald-200">100% verified owner</strong> of the <em>Bingäa</em> collector&apos;s comic book—alongside your <em>Create Your World</em> planet access.
                               </>
                             ) : (
                               <>
-                                Sign in with Google or create your free Sillow Mill account below to permanently link this purchase to your profile and issue an <strong className="text-white">official Ownership Certificate</strong> confirming you are a <strong className="text-emerald-200">100% verified owner</strong> of the <em>Bingäa</em> collector&apos;s comic book—alongside your <em>Craze Your World</em> planet access.
+                                Sign in with Google or create your free Sillow Mill account below to permanently link this purchase to your profile and issue an <strong className="text-white">official Ownership Certificate</strong> confirming you are a <strong className="text-emerald-200">100% verified owner</strong> of the <em>Bingäa</em> collector&apos;s comic book—alongside your <em>Create Your World</em> planet access.
                               </>
                             )
                           ) : isAuthenticated ? (

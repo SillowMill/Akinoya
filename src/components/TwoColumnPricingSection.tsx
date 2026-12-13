@@ -112,7 +112,7 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
       priceValue: '19.99',
       isPhysical: true,
       image: bingaaComicCover,
-      allocationNotice: 'Craze Your World QR · Wave 2 Allocation',
+      allocationNotice: 'Create Your World QR · Wave 2 Allocation',
       deliveryNotice: 'Free Global Shipping • Incl. VAT',
     });
   };
@@ -149,7 +149,7 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                 Comic Book &amp; Membership Pass
               </h2>
               <p className="text-xs sm:text-sm font-sans text-white/75 leading-relaxed">
-                Get the physical <strong className="text-white"><em>Bingäa</em> Comic Book (€19,99)</strong> with the <strong className="text-sky-200">Craze Your World Planet</strong> experience below, or join <strong className="text-amber-200">The Membership Pass</strong> for the <strong className="text-white">Pioneer Lounge</strong> (live chat, personal feedback &amp; 2D visualizer production Q&amp;A from Odi), continuously updated <strong className="text-cyan-200">2D Production Workflow Dossier</strong>, and the 5-folder Drive Asset Vault. Claim your free <strong className="text-emerald-300">Wallpaper Pack</strong> or explore the <strong className="text-cyan-300">Community Hub</strong>.
+                Get the physical <strong className="text-white"><em>Bingäa</em> Comic Book (€19,99)</strong> with the <strong className="text-sky-200">Create Your World Planet</strong> experience below, or join <strong className="text-amber-200">The Membership Pass</strong> for the <strong className="text-white">Pioneer Lounge</strong> (live chat, personal feedback &amp; 2D visualizer production Q&amp;A from Odi), the continuously updated <strong className="text-cyan-200">2D Production Workflow Dossier</strong>, and the 5-folder Drive Asset Vault. Claim your free <strong className="text-emerald-300">Wallpaper Pack</strong> or explore the <strong className="text-cyan-300">Community Hub</strong>.
               </p>
             </div>
 
@@ -226,7 +226,7 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                 <span>PHYSICAL COLLECTOR&apos;S EDITION</span>
               </span>
               <span className="text-[9.5px] md:text-[10px] font-mono font-bold tracking-wider uppercase px-2 md:px-2.5 py-0.5 md:py-1 rounded-full bg-cyan-950/90 border border-cyan-400/40 text-cyan-200">
-                CRAZE YOUR WORLD INCLUDED
+                CREATE YOUR WORLD INCLUDED
               </span>
             </div>
 
@@ -333,7 +333,7 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                     ✓
                   </span>
                   <span>
-                    <strong className="text-sky-200">Craze Your World Planet</strong> plugin included{' '}
+                    <strong className="text-sky-200">Create Your World Planet</strong> plugin included{' '}
                     <em className="text-sky-100/70">(mint and name your own planet in the Äkinoya galaxy)</em>
                   </span>
                 </li>
@@ -420,7 +420,7 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                   </div>
 
                   <p className="text-xs font-sans text-sky-100/85 leading-relaxed">
-                    Scan the exclusive QR code printed on the final page of your physical comic to launch <strong className="text-white">Craze Your World Planet</strong> and forge your own custom planet inside the Äkinoya galaxy.
+                    Scan the exclusive QR code printed on the final page of your physical comic to launch <strong className="text-white">Create Your World Planet</strong> and forge your own custom planet inside the Äkinoya galaxy.
                   </p>
 
                   <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
@@ -441,7 +441,7 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
               <div className="p-3 rounded-xl bg-gradient-to-r from-sky-950/60 via-cyan-950/35 to-sky-950/60 border border-sky-300/35 text-sky-100 flex items-start gap-2.5">
                 <ShieldCheck className="w-4 h-4 text-sky-300 shrink-0 mt-0.5" />
                 <p className="text-[11px] sm:text-xs font-sans leading-relaxed">
-                  Ships worldwide free with your <strong className="text-white">1-of-1 final-page QR code</strong> ready to unlock <strong className="text-sky-200">Craze Your World Planet</strong> the moment your comic arrives.
+                  Ships worldwide free with your <strong className="text-white">1-of-1 final-page QR code</strong> ready to unlock <strong className="text-sky-200">Create Your World Planet</strong> the moment your comic arrives.
                 </p>
               </div>
             </div>
@@ -497,7 +497,7 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                   The Membership Pass
                 </h3>
                 <p className="text-xs sm:text-sm font-sans text-amber-100/85 mt-1 leading-relaxed">
-                  Your all-access Sillow Mill creator platform: join the <strong className="text-white">Pioneer Lounge</strong> for personal feedback &amp; production Q&amp;A from Odi (including how to build your own 2D visualizer), download continuously updated <strong className="text-cyan-200">2D Production Workflow Dossier</strong>, and unlock all 5 Drive Asset Vault folders.
+                  Your all-access Sillow Mill creator platform: join the <strong className="text-white">Pioneer Lounge</strong> for personal feedback &amp; production Q&amp;A from Odi (including how to build your own 2D visualizer), download the continuously updated <strong className="text-cyan-200">2D Production Workflow Dossier</strong>, and unlock all 5 Drive Asset Vault folders.
                 </p>
               </div>
 
@@ -601,7 +601,7 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                   </span>
                   <span>
                     <strong className="text-white">Unreleased Music</strong>{' '}
-                    <em className="text-white/70">(exclusive downloadable tracks)</em>
+                    <em className="text-white/70">(exclusive stream-only tracks)</em>
                   </span>
                 </li>
 
@@ -700,7 +700,7 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
               <div className="p-3 rounded-xl bg-gradient-to-r from-amber-950/60 via-yellow-950/35 to-amber-950/60 border border-amber-400/40 text-amber-200 flex items-start gap-2.5">
                 <ShieldCheck className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
                 <p className="text-[11px] sm:text-xs font-sans leading-relaxed">
-                  Unlocks the <strong className="text-white">Pioneer Lounge</strong> (live chat, member uploads &amp; personal feedback/Q&amp;A from Odi) and all <strong className="text-white">5 exclusive member folders</strong>—including continuously updated <strong className="text-cyan-200">2D Production Workflow Dossier</strong>—immediately upon joining.
+                  Unlocks the <strong className="text-white">Pioneer Lounge</strong> (live chat, member uploads &amp; personal feedback/Q&amp;A from Odi) and all <strong className="text-white">5 exclusive member folders</strong>—including the continuously updated <strong className="text-cyan-200">2D Production Workflow Dossier</strong>—immediately upon joining.
                 </p>
               </div>
             </div>

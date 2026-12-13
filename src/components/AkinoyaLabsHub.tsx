@@ -325,14 +325,14 @@ export const AkinoyaLabsHub: React.FC<AkinoyaLabsHubProps> = ({
       timeframe: 'STEP 01 · BLENDER + AI ENV',
       title: 'World Greyboxing (AI-Assisted 3D Environment)',
       subtitle:
-        'Converting concept art and world-building sketches of Sillow Mill locations (Akainoya landscapes, spaceship interiors) into precise 3D greybox environments via Blender + AI tooling.',
+        'Converting concept art and world-building sketches of Sillow Mill locations (Äkinoya landscapes, spaceship interiors) into precise 3D greybox environments via Blender + AI tooling.',
       vaultFolderMapping: '01_Blender_Greybox_Base/',
       isAdvancedLocked: false,
       heroImage: akinoyaVistaImg,
-      heroImageAlt: '3D greybox environment terrain and spaceship hull architecture for Akainoya locations',
-      themeDescription: 'Blender + AI-assisted 3D greybox environments for Akainoya landscapes and ship interiors',
+      heroImageAlt: '3D greybox environment terrain and spaceship hull architecture for Äkinoya locations',
+      themeDescription: 'Blender + AI-assisted 3D greybox environments for Äkinoya landscapes and ship interiors',
       millTransmission:
-        'Stop prompting from blank frames! Build the spatial truth in Blender first—Akainoya canyons and starship corridors need real 3D perspective before neural styling.',
+        'Stop prompting from blank frames! Build the spatial truth in Blender first—Äkinoya canyons and starship corridors need real 3D perspective before neural styling.',
       millProTip:
         'For internal handoffs (Mac Lee & env artists) and community builds alike: enforce 1 BU = 1m real-world scale and snap the floor plane to Z=0 before blocking corridors.',
       universalTheory: {
@@ -343,7 +343,7 @@ export const AkinoyaLabsHub: React.FC<AkinoyaLabsHubProps> = ({
           {
             title: 'AI-Assisted Environment Blockout',
             detail:
-              'Translate Sillow Mill sketches and Akainoya concept plates into rough sculptural terrains, monolith volumes, and bulkhead bays in Blender.',
+              'Translate Sillow Mill sketches and Äkinoya concept plates into rough sculptural terrains, monolith volumes, and bulkhead bays in Blender.',
           },
           {
             title: 'Modular Architecture Shells',
@@ -358,24 +358,24 @@ export const AkinoyaLabsHub: React.FC<AkinoyaLabsHubProps> = ({
         ],
       },
       odiCaseStudy: {
-        title: 'Greyboxing Akainoya Landscapes & Starship Interiors',
+        title: 'Greyboxing Äkinoya Landscapes & Starship Interiors',
         summary:
           'Translating hand-drawn Sillow Mill sketches into raw .blend environment blockouts.',
         deepDiveNarrative:
-          'Instead of chasing unstable text-to-video prompts, Odi starts in Blender with raw world-building blockouts of Akainoya obsidian spires and ship corridors. Using AI-assisted depth projection onto simple low-poly geometry, every cliff overhang and corridor bulkhead stays 100% locked across wide, medium, and reverse angles.',
+          'Instead of chasing unstable text-to-video prompts, Odi starts in Blender with raw world-building blockouts of Äkinoya obsidian spires and ship corridors. Using AI-assisted depth projection onto simple low-poly geometry, every cliff overhang and corridor bulkhead stays 100% locked across wide, medium, and reverse angles.',
         previewThumbnails: [
-          { img: akinoyaVistaImg, caption: 'Akainoya Twilight Terrain Greybox Baseline' },
+          { img: akinoyaVistaImg, caption: 'Äkinoya Twilight Terrain Greybox Baseline' },
           { img: stage01Img, caption: 'Architectural Corridor & Horizon Blockout Framing' },
         ],
       },
       masterAsset: {
         title: '01_Blender_Greybox_Base/ Master Package',
-        fileName: 'Akainoya_Greybox_Environment_Base.blend',
+        fileName: 'Akinoya_Greybox_Environment_Base.blend',
         fileSize: '184 MB',
         fileFormat: '.blend (Blender 3.6 LTS / 4.2)',
         vaultPath: 'Vault / 01_Workflow / 01_Blender_Greybox_Base/',
         description:
-          'Raw 3D environment .blend files, procedural Akainoya terrain geometry, and spaceship interior architecture blockouts.',
+          'Raw 3D environment .blend files, procedural Äkinoya terrain geometry, and spaceship interior architecture blockouts.',
         specs: [
           { key: 'Deliverables', val: 'Raw .blend + Terrain + Hulls' },
           { key: 'World Scale', val: 'Metric 1 BU = 1 Meter' },
@@ -480,7 +480,7 @@ export const AkinoyaLabsHub: React.FC<AkinoyaLabsHubProps> = ({
       heroImageAlt: 'Multicam 24fps Blender Workbench previz timeline locked to audio beat markers',
       themeDescription: '24fps Blender Workbench multicam previz timed directly to Logic Pro WAV stems',
       millTransmission:
-        'Music and audio stems dictate the timeline! Drop the "Dream of Akainoya" WAV stem markers straight into Blender VSE so every 24fps Workbench cut lands on the exact bar.',
+        'Music and audio stems dictate the timeline! Drop the "Dream of Äkinoya" WAV stem markers straight into Blender VSE so every 24fps Workbench cut lands on the exact bar.',
       millProTip:
         'Render pure Blender Workbench (flat MatCap / Wireframe + Camera Safe Frame) at true 24.000 FPS—fast iteration beats heavy Cycles renders during edit lock.',
       universalTheory: {
@@ -491,7 +491,7 @@ export const AkinoyaLabsHub: React.FC<AkinoyaLabsHubProps> = ({
           {
             title: 'Tempo-Locked Timeline Markers',
             detail:
-              'Import WAV stems from 05_Audio_DAW_Templates_Stems/WAV_Stems/ into Blender VSE so kick transients, risers, and "Dream of Akainoya" vocal cues dictate cut points.',
+              'Import WAV stems from 05_Audio_DAW_Templates_Stems/WAV_Stems/ into Blender VSE so kick transients, risers, and "Dream of Äkinoya" vocal cues dictate cut points.',
           },
           {
             title: 'Multicam Lens & Trajectory Rigs',
@@ -506,7 +506,7 @@ export const AkinoyaLabsHub: React.FC<AkinoyaLabsHubProps> = ({
         ],
       },
       odiCaseStudy: {
-        title: 'Synchronizing 24fps Camera Cuts to "Dream of Akainoya"',
+        title: 'Synchronizing 24fps Camera Cuts to "Dream of Äkinoya"',
         summary:
           'How Logic Pro bar markers and WAV stems dictate the exact cut points in the 24fps Workbench edit.',
         deepDiveNarrative:
@@ -518,7 +518,7 @@ export const AkinoyaLabsHub: React.FC<AkinoyaLabsHubProps> = ({
       },
       masterAsset: {
         title: '03_24fps_Camera_Previz/ Timeline Bundle',
-        fileName: 'Akainoya_24fps_Workbench_Previz_Pack.zip',
+        fileName: 'Akinoya_24fps_Workbench_Previz_Pack.zip',
         fileSize: '420 MB',
         fileFormat: '24fps MP4 + Camera JSON + EXR Depth',
         vaultPath: 'Vault / 01_Workflow / 03_24fps_Camera_Previz/',
@@ -663,7 +663,7 @@ export const AkinoyaLabsHub: React.FC<AkinoyaLabsHubProps> = ({
       millTransmission:
         'This is where sight and sound fuse into the final master! Drive neural render passes strictly over your Step 3 previz skeleton, then marry them inside Logic_Pro_Master_Template.logicx.',
       millProTip:
-        'Open Logic_Pro_Master_Template.logicx first—its telemetry automation markers, vocal chains, and "Dream of Akainoya" WAV stems feed straight into the 2D Visualizer Production & Logic Pro Asset bundle.',
+        'Open Logic_Pro_Master_Template.logicx first—its telemetry automation markers, vocal chains, and "Dream of Äkinoya" WAV stems feed straight into the 2D Visualizer Production & Logic Pro Asset bundle.',
       universalTheory: {
         heading: '3D-Locked Neural Synthesis & Logic Pro DAW Mastering',
         description:
@@ -682,16 +682,16 @@ export const AkinoyaLabsHub: React.FC<AkinoyaLabsHubProps> = ({
           {
             title: 'WAV_Stems/ & Visualizer_Logic_Assets/',
             detail:
-              'Full "Dream of Akainoya" acapellas, remix stems, reactive audio triggers, and MIDI data powering both the final audio mix and 2D Visualizer reactive parameters.',
+              'Full "Dream of Äkinoya" acapellas, remix stems, reactive audio triggers, and MIDI data powering both the final audio mix and 2D Visualizer reactive parameters.',
           },
         ],
       },
       odiCaseStudy: {
-        title: 'Marrying Neural Renders with Logic Pro & "Dream of Akainoya" Stems',
+        title: 'Marrying Neural Renders with Logic Pro & "Dream of Äkinoya" Stems',
         summary:
           'How the Logic_Pro_Master_Template.logicx project, vocal chain, and reactive MIDI assets complete the 2D Visualizer bundle.',
         deepDiveNarrative:
-          'Every Step 3 cut point already originates from the tempo markers inside 05_Audio_DAW_Templates_Stems/. Once Step 5 neural rendering completes over the 24fps skeleton, the visuals drop right back beside Logic_Pro_Master_Template.logicx—giving internal collaborators (Mac Lee) and Vault members the complete vocal chain, "Dream of Akainoya" tracklist stems in WAV_Stems/, and reactive triggers in Visualizer_Logic_Assets/.',
+          'Every Step 3 cut point already originates from the tempo markers inside 05_Audio_DAW_Templates_Stems/. Once Step 5 neural rendering completes over the 24fps skeleton, the visuals drop right back beside Logic_Pro_Master_Template.logicx—giving internal collaborators (Mac Lee) and Vault members the complete vocal chain, "Dream of Äkinoya" tracklist stems in WAV_Stems/, and reactive triggers in Visualizer_Logic_Assets/.',
         previewThumbnails: [
           { img: stage05Img, caption: 'Logic_Pro_Master_Template.logicx & ACEScc Mastering' },
           { img: visualizerThumbnailImg, caption: '2D Visualizer Reactive Audio-Visual Output' },
@@ -708,7 +708,7 @@ export const AkinoyaLabsHub: React.FC<AkinoyaLabsHubProps> = ({
           'Core Logic_Pro_Master_Template.logicx (vocal chain, stem busses, telemetry markers), WAV_Stems/ aligned to scene markers, and Visualizer_Logic_Assets/ reactive MIDI triggers.',
         specs: [
           { key: 'Core DAW File', val: 'Logic_Pro_Master_Template.logicx' },
-          { key: 'Stem Library', val: 'WAV_Stems/ ("Dream of Akainoya")' },
+          { key: 'Stem Library', val: 'WAV_Stems/ ("Dream of Äkinoya")' },
           { key: 'Visualizer Bundle', val: 'Visualizer_Logic_Assets/ + MIDI' },
           { key: 'Vault Folder', val: '05_Audio_DAW_Templates_Stems/' },
         ],
@@ -819,7 +819,7 @@ export const AkinoyaLabsHub: React.FC<AkinoyaLabsHubProps> = ({
               <p className="text-xs sm:text-sm text-white/75 font-sans leading-relaxed">
                 Standardized for both our internal production crew (Mac Lee &amp; 3D team) and
                 community members. Every scene locks 3D greybox geometry, spatial proxies, and{' '}
-                <strong>24fps Workbench previz</strong> timed to <strong>&ldquo;Dream of Akainoya&rdquo;</strong>{' '}
+                <strong>24fps Workbench previz</strong> timed to <strong>&ldquo;Dream of Äkinoya&rdquo;</strong>{' '}
                 stems before <strong>@TAG direction</strong> and{' '}
                 <strong>Logic Pro DAW finishing</strong>—mapped <strong>1-to-1</strong> inside the{' '}
                 <strong>Asset Vault Hub</strong>.
