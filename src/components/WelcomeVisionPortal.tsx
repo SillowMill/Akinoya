@@ -288,13 +288,7 @@ export const WelcomeVisionPortal: React.FC<WelcomeVisionPortalProps> = ({
                 className="sm:hidden absolute left-[19px] top-6 bottom-6 w-[2px] bg-gradient-to-b from-cyan-400/75 via-teal-400/65 via-purple-400/65 to-amber-400/75 shadow-[0_0_12px_rgba(45,212,191,0.4)] rounded-full pointer-events-none"
               />
 
-              {/* Desktop Horizontal Glowing Gradient Connector Line (lg+ only) */}
-              <div
-                aria-hidden="true"
-                className="hidden lg:block absolute top-1/2 left-8 right-8 h-[2px] -translate-y-1/2 bg-gradient-to-r from-cyan-400/60 via-teal-300/60 via-purple-400/60 to-amber-400/65 shadow-[0_0_14px_rgba(56,189,248,0.4)] pointer-events-none"
-              />
-
-              <ol className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-5 items-stretch">
+              <ol className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-9 xl:gap-10 items-stretch">
                 {CREATE_WORLD_STEPS.map((step, index) => {
                   const Icon = step.icon;
                   const isLast = index === CREATE_WORLD_STEPS.length - 1;
@@ -311,9 +305,9 @@ export const WelcomeVisionPortal: React.FC<WelcomeVisionPortalProps> = ({
                         </span>
                       </div>
 
-                      {/* Equal-Height Glassmorphic Roadmap Step Card */}
+                      {/* Equal-Height Glassmorphic Roadmap Step Card (Opaque dark base + subtle accent tint, z-10) */}
                       <div
-                        className={`hub-card-interactive relative flex-1 h-full rounded-2xl bg-gradient-to-br ${step.accent.cardTint} border ${step.accent.border} p-4 sm:p-5 flex flex-col justify-between gap-3 shadow-[0_10px_30px_rgba(0,0,0,0.6)] overflow-hidden`}
+                        className={`hub-card-interactive relative z-10 flex-1 h-full rounded-2xl bg-[#050b17] bg-gradient-to-br ${step.accent.cardTint} border ${step.accent.border} p-4 sm:p-5 flex flex-col justify-between gap-3 shadow-[0_10px_30px_rgba(0,0,0,0.6)] overflow-hidden`}
                       >
                         {/* Soft Top-Edge Accent Highlight */}
                         <div
@@ -347,13 +341,17 @@ export const WelcomeVisionPortal: React.FC<WelcomeVisionPortalProps> = ({
                         </div>
                       </div>
 
-                      {/* Desktop Roadmap Connector Node between Cards (lg+ only) */}
+                      {/* Desktop-Only Gap Connector + Circular Chevron (strictly inside gap between cards, zero overlap) */}
                       {!isLast && (
                         <div
                           aria-hidden="true"
-                          className="hidden lg:flex absolute top-1/2 -right-4 -translate-y-1/2 z-20 w-6 h-6 rounded-full bg-[#060f1f] border border-cyan-300/55 items-center justify-center text-cyan-200 shadow-[0_0_14px_rgba(56,189,248,0.4)] pointer-events-none"
+                          className="hidden lg:flex absolute top-1/2 left-full -translate-y-1/2 z-0 w-9 xl:w-10 items-center justify-center pointer-events-none"
                         >
-                          <ChevronRight className="w-3.5 h-3.5" />
+                          <span className="h-[1.5px] flex-1 bg-gradient-to-r from-cyan-400/35 to-teal-300/60" />
+                          <span className="w-6 h-6 rounded-full bg-[#060f1f] border border-cyan-300/55 flex items-center justify-center text-cyan-200 shadow-[0_0_12px_rgba(56,189,248,0.35)] shrink-0">
+                            <ChevronRight className="w-3.5 h-3.5" />
+                          </span>
+                          <span className="h-[1.5px] flex-1 bg-gradient-to-r from-teal-300/60 to-purple-400/35" />
                         </div>
                       )}
                     </li>
