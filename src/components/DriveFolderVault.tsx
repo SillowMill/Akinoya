@@ -495,7 +495,33 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
     }
     return null;
   });
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const hasManuallyToggledViewRef = useRef<boolean>(false);
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>(() => {
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      return window.matchMedia('(max-width: 1023px)').matches ? 'list' : 'grid';
+    }
+    if (typeof window !== 'undefined') {
+      return window.innerWidth < 1024 ? 'list' : 'grid';
+    }
+    return 'grid';
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 1023px)');
+    const handleBreakpointChange = (e: MediaQueryListEvent) => {
+      if (!hasManuallyToggledViewRef.current) {
+        setViewMode(e.matches ? 'list' : 'grid');
+      }
+    };
+    mq.addEventListener?.('change', handleBreakpointChange);
+    return () => mq.removeEventListener?.('change', handleBreakpointChange);
+  }, []);
+
+  const handleSelectViewMode = (mode: 'grid' | 'list') => {
+    hasManuallyToggledViewRef.current = true;
+    setViewMode(mode);
+  };
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedFileForPreview, setSelectedFileForPreview] = useState<DriveFile | null>(null);
   const [lockedAudioPromptTrack, setLockedAudioPromptTrack] = useState<DriveFile | null>(null);
@@ -1372,7 +1398,8 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
             <div className="flex items-center bg-white/5 rounded-xl border border-white/10 p-0.5 shrink-0">
               <button
                 type="button"
-                onClick={() => setViewMode('grid')}
+                onClick={() => handleSelectViewMode('grid')}
+                aria-pressed={viewMode === 'grid'}
                 className={`p-2 rounded-lg transition-colors cursor-pointer ${
                   viewMode === 'grid' ? 'bg-cyan-500/20 text-cyan-300' : 'text-white/50 hover:text-white'
                 }`}
@@ -1383,7 +1410,8 @@ export const DriveFolderVault: React.FC<DriveFolderVaultProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setViewMode('list')}
+                onClick={() => handleSelectViewMode('list')}
+                aria-pressed={viewMode === 'list'}
                 className={`p-2 rounded-lg transition-colors cursor-pointer ${
                   viewMode === 'list' ? 'bg-cyan-500/20 text-cyan-300' : 'text-white/50 hover:text-white'
                 }`}
