@@ -2078,7 +2078,7 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                             Äkinoya Visualizer Hub
                           </h3>
                           <p className="text-xs sm:text-sm font-sans text-white/70 leading-relaxed mt-1.5">
-                            Experience 4K reactive telemetry visualizers and acoustic logs for all 11 project tracks—featuring the "Bingäa" and "Don't Need" animations.
+                            Step into Dream Of Äkinoya—Chapter 1 of the audiovisual world, featuring 4 animated visualizers: "Don't Need", "Bingää", "Could Forget", and "Memories", with more chapters coming on the next EP.
                           </p>
                         </div>
 
