@@ -4,6 +4,7 @@ import { rafThrottle } from '../utils/performance';
 import exactPlanetDesktop from '../assets/images/akinoya_hero_bg.webp';
 import akinoyaVistaImg from '../assets/images/akinoya_twilight_world_1790852640934.webp';
 import worldViewPlanetBg from '../assets/images/world_view_planet.webp';
+import worldViewPlanetBgSmall from '../assets/images/world_view_planet_960.webp';
 
 interface AkinoyaPlanetCanvasProps {
   viewMode?: 'orbit' | 'surface';
@@ -221,9 +222,11 @@ export const AkinoyaPlanetCanvas: React.FC<AkinoyaPlanetCanvasProps> = ({
             >
               <img
                 src={worldViewPlanetBg}
+                srcSet={`${worldViewPlanetBgSmall} 960w, ${worldViewPlanetBg} 1920w`}
+                sizes="100vw"
                 alt="Äkinoya World View — Planet Äkinoya"
-                width={2048}
-                height={1157}
+                width={1920}
+                height={1084}
                 referrerPolicy="no-referrer"
                 loading="eager"
                 fetchPriority="high"

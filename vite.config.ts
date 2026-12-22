@@ -39,7 +39,7 @@ function environmentShortsManifest(): Plugin {
     return files.map((filename) => {
       const base = filename.replace(/\.mp4$/i, '');
       let posterFilename: string | null = null;
-      for (const ext of ['.jpg', '.jpeg', '.webp', '.png']) {
+      for (const ext of ['.webp', '.jpg', '.jpeg', '.png']) {
         if (fs.existsSync(path.join(postersDir, `${base}${ext}`))) {
           posterFilename = `${base}${ext}`;
           break;

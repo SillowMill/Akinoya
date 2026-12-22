@@ -792,6 +792,8 @@ export const VisualizerPlayerModal: React.FC<VisualizerPlayerModalProps> = React
                   <img
                     src={activeTrack.artworkUrl}
                     alt={activeTrack.title}
+                    loading="lazy"
+                    decoding="async"
                     className="absolute inset-0 w-full h-full object-cover opacity-50 scale-105 animate-pulse"
                     style={{ animationDuration: '7s' }}
                   />

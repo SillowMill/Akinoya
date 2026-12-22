@@ -138,7 +138,7 @@ export interface VisualizerTrack {
 
 export const DN_VIDEO_URL = '/videos/dn-loop-web.mp4';
 export const DONT_NEED_VIDEO_URL = '/videos/dn-loop-web.mp4';
-export const DN_LOOP_POSTER_URL = '/videos/dn-loop-poster.jpg';
+export const DN_LOOP_POSTER_URL = '/videos/dn-loop-poster.webp';
 export const BINGAA_LOOP_VIDEO_URL = bingaaLoopVideo || '/videos/Bingaaloop.mp4';
 
 const VISUALIZER_TRACKS: VisualizerTrack[] = [
@@ -1775,6 +1775,10 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
           <img
             src={passCardImg}
             alt="VIP Äkinoya Pass Card"
+            width={1200}
+            height={896}
+            loading="lazy"
+            decoding="async"
             referrerPolicy="no-referrer"
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
           />
@@ -2244,7 +2248,7 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                             <div className="absolute -bottom-24 -left-24 w-64 h-64 bg-teal-500/10 rounded-full blur-3xl pointer-events-none" />
 
                             <div className="relative z-10 grid grid-cols-1 md:grid-cols-12 items-center">
-                              {/* Static 16:9 Cover Image (/DOA.png) — Dominant Focal Asset, Zero Layout Shift */}
+                              {/* Static 16:9 Cover Image (/DOA.webp) — Dominant Focal Asset, Zero Layout Shift */}
                               <div className="md:col-span-6 lg:col-span-6 p-3 pb-0 md:p-4 md:pr-0 lg:p-5 lg:pr-0">
                                 <button
                                   type="button"
@@ -2253,12 +2257,15 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                                   className="block w-full aspect-video rounded-xl overflow-hidden relative border border-cyan-400/40 bg-[#030710] shadow-[0_10px_34px_rgba(0,0,0,0.75),0_0_24px_rgba(56,189,248,0.18)] transition-[border-color,box-shadow] duration-300 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                                 >
                                   <img
-                                    src="/DOA.png"
+                                    src="/DOA.webp"
+                                    srcSet="/DOA_960.webp 960w, /DOA.webp 1920w"
+                                    sizes="(max-width: 767px) 92vw, (max-width: 1279px) 46vw, 560px"
                                     alt="Dream Of Äkinoya — Full Project Cover"
-                                    width={2612}
-                                    height={1462}
+                                    width={1920}
+                                    height={1075}
                                     loading="eager"
                                     decoding="async"
+                                    fetchPriority="high"
                                     draggable={false}
                                     className="hub-card-media-zoom w-full h-full object-cover transition-transform duration-500 ease-out"
                                   />
@@ -2330,7 +2337,7 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                                       poster={track.artworkUrl}
                                       alt={`${track.title} Visualizer Preview`}
                                       paused={Boolean(activePlayingTrack)}
-                                      eager={true}
+                                      eager={false}
                                       className="hub-card-media-zoom transition-[opacity,transform] duration-500 ease-out"
                                       posterClassName="hub-card-media-zoom transition-[opacity,transform] duration-500 ease-out"
                                     />

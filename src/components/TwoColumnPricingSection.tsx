@@ -24,6 +24,7 @@ import akinoyaPassCard from '../assets/images/akinoya_pass_card_1790852652003.we
 import akinoyaHeroBg from '../assets/images/akinoya_hero_bg.webp';
 import bingaaComicCover from '../assets/images/bingaa_comic_cover.webp';
 import planetPreviewWebp from '../assets/images/world_view_planet.webp';
+import planetPreviewWebpSmall from '../assets/images/world_view_planet_960.webp';
 import odiCharacterWebp from '../assets/images/character_locking/Odi.webp';
 import odiCharacterJpg from '../assets/images/character_locking/Odi.JPG';
 
@@ -383,11 +384,13 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                 {/* Real Planet.png Preview Visual with Clickable "Catch Your Comic Now" Badge */}
                 <div className="relative block w-full aspect-[16/9] overflow-hidden bg-[#020611] border-b border-sky-300/25">
                   <img
-                    src={planetPreviewWebp}
+                    src={planetPreviewWebpSmall}
+                    srcSet={`${planetPreviewWebpSmall} 960w, ${planetPreviewWebp} 1920w`}
+                    sizes="(max-width: 767px) 92vw, 520px"
                     alt="Create Your World — Äkinoya Planet from Planet.png"
-                    width={2048}
-                    height={1157}
-                    loading="eager"
+                    width={960}
+                    height={542}
+                    loading="lazy"
                     decoding="async"
                     className="w-full h-full object-cover object-center group-hover/world:scale-105 transition-transform duration-700"
                   />

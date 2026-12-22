@@ -257,6 +257,10 @@ const ReelSlide: React.FC<ReelSlideProps> = React.memo(
             <img
               src={item.posterUrl}
               alt={`${item.badge} — ${item.label}`}
+              width={540}
+              height={960}
+              loading={distance <= 2 ? 'eager' : 'lazy'}
+              decoding="async"
               draggable={false}
               className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-250 pointer-events-none ${
                 isActive && isVideoReady ? 'opacity-0' : 'opacity-100'

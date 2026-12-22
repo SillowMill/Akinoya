@@ -28,10 +28,13 @@ import {
 import { soundManager } from '../utils/audio';
 import { useAuth } from '../context/AuthContext';
 import { SiteFooter, type FooterNavRoute } from './SiteFooter';
+import servicesBg2Mobile from '../assets/images/services/services_bg_2_640.webp';
 import servicesBg2Small from '../assets/images/services/services_bg_2_1080.webp';
 import servicesBg2Large from '../assets/images/services/services_bg_2_1800.webp';
+import servicesBg1Mobile from '../assets/images/services/services_bg_1_640.webp';
 import servicesBg1Small from '../assets/images/services/services_bg_1_960.webp';
 import servicesBg1Large from '../assets/images/services/services_bg_1_1600.webp';
+import servicesBg3Mobile from '../assets/images/services/services_bg_3_640.webp';
 import servicesBg3Small from '../assets/images/services/services_bg_3_960.webp';
 import servicesBg3Large from '../assets/images/services/services_bg_3_1600.webp';
 import creatorMilPortrait480 from '../assets/images/services/creator_mil_portrait_480.webp';
@@ -457,8 +460,10 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
         >
           <img
             src={servicesBg2Large}
-            srcSet={`${servicesBg2Small} 1080w, ${servicesBg2Large} 1800w`}
+            srcSet={`${servicesBg2Mobile} 640w, ${servicesBg2Small} 1080w, ${servicesBg2Large} 1800w`}
             sizes="100vw"
+            width={1800}
+            height={771}
             alt=""
             loading="eager"
             decoding="async"
@@ -482,11 +487,14 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
         >
           <img
             src={servicesBg1Large}
-            srcSet={`${servicesBg1Small} 960w, ${servicesBg1Large} 1600w`}
+            srcSet={`${servicesBg1Mobile} 640w, ${servicesBg1Small} 960w, ${servicesBg1Large} 1600w`}
             sizes="100vw"
+            width={1600}
+            height={904}
             alt=""
             loading="lazy"
             decoding="async"
+            fetchPriority="low"
             style={{ transform: 'translate3d(0,0,0)' }}
             className="w-full h-full object-cover object-center"
           />
@@ -505,11 +513,14 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
         >
           <img
             src={servicesBg3Large}
-            srcSet={`${servicesBg3Small} 960w, ${servicesBg3Large} 1600w`}
+            srcSet={`${servicesBg3Mobile} 640w, ${servicesBg3Small} 960w, ${servicesBg3Large} 1600w`}
             sizes="100vw"
+            width={1600}
+            height={904}
             alt=""
             loading="lazy"
             decoding="async"
+            fetchPriority="low"
             style={{ transform: 'translate3d(0,0,0)' }}
             className="w-full h-full object-cover object-center"
           />
