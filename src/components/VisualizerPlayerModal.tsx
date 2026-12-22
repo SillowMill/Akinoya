@@ -26,6 +26,8 @@ export interface VisualizerPlayerModalProps {
   onClose: () => void;
   onSelectTrack: (track: VisualizerTrack) => void;
   isVipMode?: boolean;
+  /** When launched from the Dream Of Äkinoya full-project hero, auto-advance sequentially on track end */
+  autoAdvance?: boolean;
 }
 
 export const VisualizerPlayerModal: React.FC<VisualizerPlayerModalProps> = React.memo(({
@@ -34,6 +36,7 @@ export const VisualizerPlayerModal: React.FC<VisualizerPlayerModalProps> = React
   tracks,
   onClose,
   onSelectTrack,
+  autoAdvance = false,
 }) => {
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -82,8 +85,8 @@ export const VisualizerPlayerModal: React.FC<VisualizerPlayerModalProps> = React
       }
       setIsPlaying(true);
     } else if (hasVideo) {
-      // Don't Need or other video: Unmuted continuous loop
-      videoEl.loop = true;
+      // Don't Need or other video: Unmuted continuous loop (or sequential advance in full-project mode)
+      videoEl.loop = !autoAdvance;
       const p = videoEl.play();
       if (p !== undefined) {
         p.then(() => {
@@ -96,7 +99,7 @@ export const VisualizerPlayerModal: React.FC<VisualizerPlayerModalProps> = React
         });
       }
     }
-  }, [isOpen, isTrack02, hasVideo]);
+  }, [isOpen, isTrack02, hasVideo, autoAdvance]);
 
   // TikTok-Style 2-Second Inactivity Auto-Fade Timer
   const resetControlsTimer = useCallback(() => {
@@ -415,7 +418,7 @@ export const VisualizerPlayerModal: React.FC<VisualizerPlayerModalProps> = React
       planetSoundtrack.pause();
       videoEl.muted = false;
       videoEl.defaultMuted = false;
-      videoEl.loop = true;
+      videoEl.loop = !autoAdvance;
       videoEl.volume = 1.0;
       videoEl
         .play()
@@ -440,7 +443,7 @@ export const VisualizerPlayerModal: React.FC<VisualizerPlayerModalProps> = React
         activePill.scrollIntoView({ behavior: 'auto', block: 'nearest', inline: 'center' });
       }
     }
-  }, [isOpen, activeTrack?.id, isTrack02, hasVideo]);
+  }, [isOpen, activeTrack?.id, isTrack02, hasVideo, autoAdvance]);
 
   // Clean up video playback pipeline on component unmount
   useEffect(() => {
@@ -664,6 +667,11 @@ export const VisualizerPlayerModal: React.FC<VisualizerPlayerModalProps> = React
                   <span className="text-[9px] sm:text-[10px] font-mono text-white/50 tracking-wide">
                     {currentIndex + 1} OF {totalTracks}
                   </span>
+                  {autoAdvance && (
+                    <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-cyan-500/15 border border-cyan-400/40 text-[8.5px] font-mono font-bold uppercase tracking-wider text-cyan-300 shrink-0">
+                      SEQUENTIAL
+                    </span>
+                  )}
                 </div>
                 <h2 className="text-xs sm:text-base font-display font-bold text-white leading-tight break-words">
                   {activeTrack.title}
@@ -736,7 +744,7 @@ export const VisualizerPlayerModal: React.FC<VisualizerPlayerModalProps> = React
                   src={activeTrack.videoUrl}
                   poster={activeTrack.artworkUrl}
                   autoPlay
-                  loop
+                  loop={isTrack02 || !autoAdvance}
                   playsInline
                   preload="auto"
                   disablePictureInPicture
@@ -746,6 +754,11 @@ export const VisualizerPlayerModal: React.FC<VisualizerPlayerModalProps> = React
                   onCanPlay={() => setIsVideoReady(true)}
                   onPlaying={() => setIsVideoReady(true)}
                   onTimeUpdate={handleTimeUpdate}
+                  onEnded={() => {
+                    if (autoAdvance && !isTrack02 && currentIndex >= 0 && currentIndex < totalTracks - 1) {
+                      handleNextTrack();
+                    }
+                  }}
                   onPlay={() => setIsPlaying(true)}
                   onPause={() => {
                     if (shouldPlayRef.current && isOpen) {

@@ -88,6 +88,24 @@
   display: none;
 }
 
+/* Hover-only desktop polish for Visualizer Hub cards (prevents sticky hover on touch devices) */
+.hub-card-interactive {
+  transition: border-color 260ms ease, box-shadow 260ms ease, transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+@media (hover: hover) and (pointer: fine) {
+  .hub-card-interactive:hover {
+    transform: translateY(-2px) scale(1.012) translateZ(0);
+    border-color: rgba(56, 189, 248, 0.78);
+    box-shadow: 0 12px 38px rgba(0, 0, 0, 0.8), 0 0 28px rgba(56, 189, 248, 0.26);
+  }
+  .hub-card-interactive:hover .hub-card-media-zoom {
+    transform: scale(1.045);
+  }
+}
+.hub-card-interactive:active {
+  transform: scale(0.99) translateZ(0);
+}
+
 /* Auth Gateway & Workflow Deep-Dive Mobile Viewport & Scroll Containment */
 .auth-gateway {
   max-height: 92vh;

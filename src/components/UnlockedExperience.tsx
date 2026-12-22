@@ -161,7 +161,7 @@ const VISUALIZER_TRACKS: VisualizerTrack[] = [
     videoUrl: BINGAA_LOOP_VIDEO_URL,
   },
   { id: '03', title: "Could Forget", code: 'COULDFORGET' },
-  { id: '04', title: "Memories", code: 'MEMORIES' },
+  { id: '04', title: "Why", code: 'WHY' },
   { id: '05', title: "Hurry", code: 'HURRY' },
   { id: '06', title: "Know Me", code: 'KNOWME' },
   { id: '07', title: "Bingäa II", code: 'BIGNAA2' },
@@ -303,6 +303,7 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
   });
 
   const [visualizerHubTab, setVisualizerHubTab] = useState<'project' | 'environment'>('project');
+  const [isSequentialProjectPlay, setIsSequentialProjectPlay] = useState<boolean>(false);
 
   const [passSubView, setPassSubView] = useState<'overview' | 'hub'>(() => {
     if (typeof window !== 'undefined') {
@@ -1624,15 +1625,23 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
     };
   };
 
-  const startTrackStream = (track: VisualizerTrack) => {
+  const startTrackStream = (track: VisualizerTrack, sequential = false) => {
     if (dnVideoRef.current) {
       dnVideoRef.current.muted = true;
     }
+    setIsSequentialProjectPlay(sequential);
     setActivePlayingTrack(track);
   };
 
   const handleTrackCardClick = (track: VisualizerTrack) => {
-    startTrackStream(track);
+    startTrackStream(track, false);
+  };
+
+  const handlePlayFullProject = () => {
+    soundManager.playTone(680, 0.05);
+    if (VISUALIZER_TRACKS.length > 0) {
+      startTrackStream(VISUALIZER_TRACKS[0], true);
+    }
   };
 
   // Mobile Worlds Swipe Carousel Auto-Selection Ref & rAF-throttled Handler ("tjak, tjak, tjak")
@@ -2223,139 +2232,204 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
 
                     {visualizerHubTab === 'environment' ? (
                       <EnvironmentShortsSection />
-                    ) : (
-                      /* Visualizer Track Cards: 16:9 Artwork/Video Previews (Tracks 01 & 02) followed by Compact Scheduled Tracks */
-                      (() => {
-                      const tracksWithArtwork = VISUALIZER_TRACKS.filter((t) => Boolean(t.artworkUrl || t.videoUrl));
-                      const scheduledTracks = VISUALIZER_TRACKS.filter((t) => !t.artworkUrl && !t.videoUrl);
-
-                      const renderTrackCard = (track: VisualizerTrack, index: number, hasArtwork: boolean) => {
-                        const isProducedTrack = track.id === '01' || track.id === '02';
-
-                        return (
-                          <motion.div
-                            key={track.id}
-                            initial={{ opacity: 0, y: hasArtwork ? 4 : 8 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{
-                              duration: hasArtwork ? 0.18 : 0.2,
-                              delay: hasArtwork ? 0 : Math.min((index - 2) * 0.015, 0.1),
-                              ease: [0.16, 1, 0.3, 1],
-                            }}
-                            whileHover={{ scale: 1.015 }}
-                            onClick={() => handleTrackCardClick(track)}
-                            style={{
-                              transform: 'translateZ(0)',
-                              WebkitTransform: 'translateZ(0)',
-                              willChange: 'transform, opacity',
-                              touchAction: 'manipulation',
-                            }}
-                            className={`rounded-xl border transition-[border-color,box-shadow,transform] duration-300 cursor-pointer relative group flex flex-col justify-between overflow-hidden ${
-                              hasArtwork
-                                ? 'p-3.5 sm:p-4 bg-gradient-to-br from-[#071120]/90 via-[#040813]/95 to-[#020409] backdrop-blur-xl border-cyan-500/35 hover:border-cyan-400/80 shadow-[0_10px_35px_rgba(0,0,0,0.7),0_0_25px_rgba(56,189,248,0.12)] hover:shadow-[0_14px_45px_rgba(0,0,0,0.85),0_0_35px_rgba(56,189,248,0.28)]'
-                                : 'p-3 sm:p-3.5 bg-gradient-to-br from-[#060c18]/85 via-[#040812]/90 to-[#020409]/95 backdrop-blur-xl border-white/10 hover:border-cyan-400/60 shadow-[0_6px_24px_rgba(0,0,0,0.6),0_0_12px_rgba(56,189,248,0.06)] hover:shadow-[0_10px_32px_rgba(0,0,0,0.75),0_0_24px_rgba(56,189,248,0.22)] gap-2.5'
-                            }`}
-                          >
-                            {/* Subtle Ambient Top Border Highlight */}
-                            <div className="absolute inset-x-4 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-cyan-400/60 to-transparent pointer-events-none opacity-50 group-hover:opacity-100 transition-opacity duration-300" />
-
-                            {/* Card Header: Track Number, Name & Sleek High-End Stream Button */}
-                            <div className="flex items-center justify-between gap-2.5">
-                              <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
-                                <span className="text-[10px] sm:text-[11px] font-mono text-cyan-300 font-black px-2 py-0.5 rounded-md bg-cyan-950/80 border border-cyan-400/35 tracking-wider shrink-0 shadow-[0_0_8px_rgba(56,189,248,0.2)]">
-                                  #{track.id}
-                                </span>
-                                <h4 className="text-[11.5px] xs:text-xs sm:text-sm font-display font-bold text-white tracking-tight sm:tracking-normal group-hover:text-cyan-200 transition-colors drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)] leading-snug break-words">
-                                  {track.title}
-                                </h4>
-                              </div>
-
-                              {/* High-End Deep Blue Stream Button (Matching #03 Badge Styling, Luminous on Hover, Never Turns Black) */}
-                              <div className="shrink-0 flex items-center gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg bg-cyan-950/80 group-hover:bg-cyan-900/80 text-cyan-200 group-hover:text-white border border-cyan-400/40 group-hover:border-cyan-300/80 text-[10px] sm:text-[11px] font-mono font-bold tracking-wider transition-all duration-300 shadow-[0_0_10px_rgba(56,189,248,0.2)] group-hover:shadow-[0_0_18px_rgba(56,189,248,0.5)]">
-                                <Play className="w-2.5 h-2.5 sm:w-3 sm:h-3 fill-current ml-0.5 shrink-0 group-hover:scale-110 transition-transform" />
-                                <span className="tracking-wider">STREAM</span>
-                              </div>
-                            </div>
-
-                            {/* Active 16:9 Artwork Preview / Video Loop Container */}
-                            {hasArtwork && (track.videoUrl || track.artworkUrl) && (
-                              <div className="w-full aspect-video rounded-xl overflow-hidden my-2 relative group/thumb border border-cyan-500/35 group-hover:border-cyan-300/80 bg-[#040710] shadow-[0_4px_25px_rgba(0,0,0,0.6),0_0_15px_rgba(56,189,248,0.12)] group-hover:shadow-[0_4px_30px_rgba(0,0,0,0.7),0_0_25px_rgba(56,189,248,0.3)] transition-[border-color,box-shadow] duration-300">
-                                {track.videoUrl ? (
-                                  <SmoothVisualizerVideo
-                                    src={track.videoUrl}
-                                    poster={track.artworkUrl}
-                                    alt={`${track.title} Visualizer Preview`}
-                                    paused={Boolean(activePlayingTrack)}
-                                    eager={isProducedTrack}
-                                    className="group-hover/thumb:scale-105 transition-[opacity,transform] duration-500 ease-out"
-                                    posterClassName="group-hover/thumb:scale-105 transition-[opacity,transform] duration-500 ease-out"
-                                  />
-                                ) : (
-                                  <img
-                                    src={track.artworkUrl}
-                                    alt={`${track.title} Visualizer Preview`}
-                                    width={960}
-                                    height={540}
-                                    loading="eager"
-                                    decoding="async"
-                                    className="w-full h-full object-cover group-hover/thumb:scale-105 transition-transform duration-500"
-                                  />
-                                )}
-
-                                {/* Subtle Bottom Grounding (Ultra-Light, Zero Dark Veil) */}
-                                <div className="absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-transparent pointer-events-none" />
-
-                                {/* Subtle Luminous Light Accent on Hover (Crisp Edge Illumination, No Dark Veil) */}
-                                <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none ring-1 ring-inset ring-white/20 bg-gradient-to-t from-cyan-400/10 via-transparent to-white/5 rounded-xl" />
-
-                                {!track.videoUrl && (
-                                  <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover/thumb:opacity-100 transition-opacity pointer-events-none">
-                                    <div className="w-10 h-10 rounded-full bg-cyan-950/80 border border-cyan-400/60 flex items-center justify-center text-cyan-300 shadow-[0_0_15px_rgba(56,189,248,0.4)]">
-                                      <Play className="w-4 h-4 ml-0.5 fill-current" />
-                                    </div>
-                                  </div>
-                                )}
-                              </div>
-                            )}
-
-                            {/* Compact Scheduled Track Footer: Subtle Acoustic Log Metadata */}
-                            {!hasArtwork && (
-                              <div className="flex items-center justify-between text-[9.5px] sm:text-[10px] font-mono text-white/45 group-hover:text-cyan-300/80 pt-1.5 border-t border-white/5 transition-colors">
-                                <span className="flex items-center gap-1.5">
-                                  <AudioWaveform className="w-3 h-3 text-cyan-400/70 shrink-0" />
-                                  <span>ACOUSTIC LOG · 4K</span>
-                                </span>
-                                <span className="uppercase text-[9px] tracking-widest text-cyan-400/60 font-bold">
-                                  {track.code || 'STEREO'}
-                                </span>
-                              </div>
-                            )}
-                          </motion.div>
-                        );
-                      };
+                    ) : (() => {
+                      const featuredPreviewTracks = VISUALIZER_TRACKS.filter((t) => Boolean(t.videoUrl));
+                      const remainingTracks = VISUALIZER_TRACKS.filter((t) => !t.videoUrl);
 
                       return (
-                        <div className="space-y-3 sm:space-y-4">
-                          {/* Active Artwork Previews (16:9 Widescreen Pair) */}
-                          {tracksWithArtwork.length > 0 && (
+                        <div className="space-y-4 sm:space-y-5">
+                          {/* 1. Dominant Featured Hero Widget: Dream Of Äkinoya Full Project */}
+                          <div className="hub-card-interactive relative overflow-hidden rounded-2xl border border-cyan-400/50 bg-gradient-to-br from-[#08162b]/95 via-[#050c1a]/95 to-[#02050c] backdrop-blur-xl shadow-[0_16px_48px_rgba(0,0,0,0.78),0_0_36px_rgba(56,189,248,0.18)] group">
+                            {/* Top luminous accent hairline & ambient glow */}
+                            <div className="absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-cyan-400/90 via-teal-300/85 to-transparent pointer-events-none" />
+                            <div className="absolute -top-24 -right-24 w-72 h-72 bg-cyan-500/14 rounded-full blur-3xl pointer-events-none" />
+                            <div className="absolute -bottom-24 -left-24 w-64 h-64 bg-teal-500/10 rounded-full blur-3xl pointer-events-none" />
+
+                            <div className="relative z-10 grid grid-cols-1 md:grid-cols-12 items-center">
+                              {/* Static 16:9 Cover Image (/DOA.png) — Dominant Focal Asset, Zero Layout Shift */}
+                              <div className="md:col-span-6 lg:col-span-6 p-3 pb-0 md:p-4 md:pr-0 lg:p-5 lg:pr-0">
+                                <button
+                                  type="button"
+                                  onClick={handlePlayFullProject}
+                                  aria-label="Play Full Project — Dream Of Äkinoya"
+                                  className="block w-full aspect-video rounded-xl overflow-hidden relative border border-cyan-400/40 bg-[#030710] shadow-[0_10px_34px_rgba(0,0,0,0.75),0_0_24px_rgba(56,189,248,0.18)] transition-[border-color,box-shadow] duration-300 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                                >
+                                  <img
+                                    src="/DOA.png"
+                                    alt="Dream Of Äkinoya — Full Project Cover"
+                                    width={2612}
+                                    height={1462}
+                                    loading="eager"
+                                    decoding="async"
+                                    draggable={false}
+                                    className="hub-card-media-zoom w-full h-full object-cover transition-transform duration-500 ease-out"
+                                  />
+                                  <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent pointer-events-none" />
+                                </button>
+                              </div>
+
+                              {/* Metadata & Touch-Friendly Primary CTA */}
+                              <div className="md:col-span-6 lg:col-span-6 flex flex-col justify-center p-4 sm:p-5 md:p-5 lg:p-7 xl:p-8 space-y-3 sm:space-y-3.5 min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-cyan-950/90 border border-cyan-400/45 text-[9.5px] sm:text-[10px] font-mono font-extrabold tracking-widest uppercase text-cyan-200 shadow-[0_0_12px_rgba(56,189,248,0.22)]">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-cyan-300 animate-pulse shadow-[0_0_8px_rgba(103,232,249,0.9)] shrink-0" />
+                                    <span>FULL PROJECT · 11 VISUALIZERS</span>
+                                  </span>
+                                </div>
+
+                                <div className="space-y-1.5 min-w-0">
+                                  <h3 className="text-xl sm:text-2xl lg:text-3xl xl:text-4xl font-display font-black text-white tracking-wide leading-tight drop-shadow-[0_2px_14px_rgba(0,0,0,0.85)]">
+                                    Dream Of Äkinoya
+                                  </h3>
+                                  <p className="text-xs sm:text-sm font-sans text-cyan-100/75 leading-relaxed">
+                                    Complete audiovisual experience · Watch sequentially
+                                  </p>
+                                </div>
+
+                                <div className="pt-1 flex flex-col sm:flex-row sm:items-center gap-2.5">
+                                  <button
+                                    type="button"
+                                    onClick={handlePlayFullProject}
+                                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-5 sm:px-6 py-3 rounded-xl bg-gradient-to-r from-cyan-400 via-teal-300 to-cyan-400 hover:from-cyan-300 hover:via-teal-200 hover:to-cyan-300 active:scale-[0.98] text-[#020812] font-mono font-extrabold text-xs sm:text-sm tracking-wider uppercase shadow-[0_0_24px_rgba(56,189,248,0.42)] hover:shadow-[0_0_34px_rgba(56,189,248,0.65)] transition-all cursor-pointer min-h-[44px]"
+                                    style={{ touchAction: 'manipulation' }}
+                                  >
+                                    <Play className="w-4 h-4 fill-current shrink-0" />
+                                    <span>PLAY FULL PROJECT</span>
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* 2. Featured Live Previews Row (#01 Don't Need & #02 Bingäa — Compact, Clearly Smaller Than Hero) */}
+                          {featuredPreviewTracks.length > 0 && (
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
-                              {tracksWithArtwork.map((track, index) =>
-                                renderTrackCard(track, index, true)
-                              )}
+                              {featuredPreviewTracks.map((track, index) => (
+                                <motion.div
+                                  key={track.id}
+                                  initial={{ opacity: 0, y: 6 }}
+                                  animate={{ opacity: 1, y: 0 }}
+                                  transition={{
+                                    duration: 0.18,
+                                    delay: index * 0.03,
+                                    ease: [0.16, 1, 0.3, 1],
+                                  }}
+                                  onClick={() => handleTrackCardClick(track)}
+                                  style={{
+                                    transform: 'translateZ(0)',
+                                    WebkitTransform: 'translateZ(0)',
+                                    touchAction: 'manipulation',
+                                  }}
+                                  className="hub-card-interactive p-3 sm:p-3.5 rounded-xl border border-cyan-500/35 bg-gradient-to-br from-[#071222]/90 via-[#040914]/95 to-[#020409] backdrop-blur-xl shadow-[0_8px_28px_rgba(0,0,0,0.65),0_0_16px_rgba(56,189,248,0.1)] cursor-pointer relative group flex flex-col lg:flex-row lg:items-center gap-3 lg:gap-4 overflow-hidden"
+                                >
+                                  {/* Subtle Ambient Top Border Highlight */}
+                                  <div className="absolute inset-x-4 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-cyan-400/55 to-transparent pointer-events-none opacity-55 group-hover:opacity-100 transition-opacity duration-300" />
+
+                                  {/* Compact 16:9 Looping Video Preview (Noticeably Smaller Than Hero on All Devices) */}
+                                  <div className="w-full lg:w-[195px] xl:w-[230px] shrink-0 aspect-video rounded-lg overflow-hidden relative border border-cyan-500/35 bg-[#040710] shadow-[0_4px_18px_rgba(0,0,0,0.6)]">
+                                    <SmoothVisualizerVideo
+                                      src={track.videoUrl!}
+                                      poster={track.artworkUrl}
+                                      alt={`${track.title} Visualizer Preview`}
+                                      paused={Boolean(activePlayingTrack)}
+                                      eager={true}
+                                      className="hub-card-media-zoom transition-[opacity,transform] duration-500 ease-out"
+                                      posterClassName="hub-card-media-zoom transition-[opacity,transform] duration-500 ease-out"
+                                    />
+                                    <div className="absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-transparent pointer-events-none" />
+                                  </div>
+
+                                  {/* Right / Bottom Metadata & Touch-Friendly Stream Button */}
+                                  <div className="flex-1 min-w-0 flex flex-col justify-between gap-2.5">
+                                    <div className="flex items-center justify-between gap-2 min-w-0">
+                                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                                        <span className="text-[10px] sm:text-[11px] font-mono text-cyan-300 font-black px-2 py-0.5 rounded-md bg-cyan-950/80 border border-cyan-400/35 tracking-wider shrink-0">
+                                          #{track.id}
+                                        </span>
+                                        <h4 className="text-xs sm:text-sm font-display font-bold text-white group-hover:text-cyan-200 transition-colors leading-snug truncate">
+                                          {track.title}
+                                        </h4>
+                                      </div>
+
+                                      <div className="shrink-0 flex items-center justify-center gap-1.5 px-3 h-[44px] md:h-[36px] rounded-lg bg-cyan-950/85 text-cyan-200 border border-cyan-400/45 text-[10px] sm:text-[11px] font-mono font-bold tracking-wider shadow-[0_0_10px_rgba(56,189,248,0.18)]">
+                                        <Play className="w-3 h-3 fill-current ml-0.5 shrink-0" />
+                                        <span className="tracking-wider">STREAM</span>
+                                      </div>
+                                    </div>
+
+                                    <div className="flex items-center justify-between gap-2 text-[9.5px] sm:text-[10px] font-mono text-white/55 pt-2 border-t border-white/5">
+                                      <span className="flex items-center gap-1.5 min-w-0 truncate">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_8px_rgba(52,211,153,0.8)] shrink-0" />
+                                        <span className="text-emerald-300/90 font-semibold truncate">LIVE PREVIEW · 4K</span>
+                                      </span>
+                                      <span className="uppercase text-[9px] tracking-widest text-cyan-400/65 font-bold shrink-0">
+                                        {track.code || 'STEREO'}
+                                      </span>
+                                    </div>
+                                  </div>
+                                </motion.div>
+                              ))}
                             </div>
                           )}
 
-                          {/* Compact Scheduled Tracks (Collapsed clean proportions for Could Forget, Memories, Hurry, Know Me, Bingäa II, etc.) */}
-                          {scheduledTracks.length > 0 && (
-                            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4">
-                              {scheduledTracks.map((track, index) =>
-                                renderTrackCard(track, index + tracksWithArtwork.length, false)
-                              )}
+                          {/* 3. Remaining Track Cards (#03–#11) in Clean Uniform Grid (1 col mobile, 2 cols tablet, 3 cols desktop) */}
+                          {remainingTracks.length > 0 && (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+                              {remainingTracks.map((track, index) => (
+                                <motion.div
+                                  key={track.id}
+                                  initial={{ opacity: 0, y: 6 }}
+                                  animate={{ opacity: 1, y: 0 }}
+                                  transition={{
+                                    duration: 0.18,
+                                    delay: Math.min(index * 0.015, 0.12),
+                                    ease: [0.16, 1, 0.3, 1],
+                                  }}
+                                  onClick={() => handleTrackCardClick(track)}
+                                  style={{
+                                    transform: 'translateZ(0)',
+                                    WebkitTransform: 'translateZ(0)',
+                                    touchAction: 'manipulation',
+                                  }}
+                                  className="hub-card-interactive p-3.5 sm:p-4 rounded-xl border border-white/10 bg-gradient-to-br from-[#060c18]/85 via-[#040812]/90 to-[#020409]/95 backdrop-blur-xl shadow-[0_6px_24px_rgba(0,0,0,0.6),0_0_12px_rgba(56,189,248,0.06)] cursor-pointer relative group flex flex-col justify-between gap-3 overflow-hidden"
+                                >
+                                  {/* Subtle Ambient Top Border Highlight */}
+                                  <div className="absolute inset-x-4 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-cyan-400/60 to-transparent pointer-events-none opacity-45 group-hover:opacity-100 transition-opacity duration-300" />
+
+                                  {/* Card Header: Track Number, Name & 44px Touch-Friendly Stream Button */}
+                                  <div className="flex items-center justify-between gap-2.5 min-w-0">
+                                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                                      <span className="text-[10px] sm:text-[11px] font-mono text-cyan-300 font-black px-2 py-0.5 rounded-md bg-cyan-950/80 border border-cyan-400/35 tracking-wider shrink-0 shadow-[0_0_8px_rgba(56,189,248,0.2)]">
+                                        #{track.id}
+                                      </span>
+                                      <h4 className="text-xs sm:text-sm font-display font-bold text-white tracking-tight sm:tracking-normal group-hover:text-cyan-200 transition-colors drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)] leading-snug break-words min-w-0">
+                                        {track.title}
+                                      </h4>
+                                    </div>
+
+                                    <div className="shrink-0 flex items-center justify-center gap-1.5 px-3 h-[44px] sm:h-[36px] rounded-lg bg-cyan-950/80 text-cyan-200 border border-cyan-400/40 text-[10px] sm:text-[11px] font-mono font-bold tracking-wider shadow-[0_0_10px_rgba(56,189,248,0.2)]">
+                                      <Play className="w-3 h-3 fill-current ml-0.5 shrink-0" />
+                                      <span className="tracking-wider">STREAM</span>
+                                    </div>
+                                  </div>
+
+                                  {/* Uniform Track Footer: Acoustic Log Metadata + Slug */}
+                                  <div className="flex items-center justify-between gap-2 text-[9.5px] sm:text-[10px] font-mono text-white/50 group-hover:text-cyan-300/85 pt-2 border-t border-white/5 transition-colors">
+                                    <span className="flex items-center gap-1.5 min-w-0 truncate">
+                                      <AudioWaveform className="w-3 h-3 text-cyan-400/70 shrink-0" />
+                                      <span className="truncate">ACOUSTIC LOG · 4K</span>
+                                    </span>
+                                    <span className="uppercase text-[9px] tracking-widest text-cyan-400/65 font-bold shrink-0">
+                                      {track.code || 'STEREO'}
+                                    </span>
+                                  </div>
+                                </motion.div>
+                              ))}
                             </div>
                           )}
                         </div>
                       );
-                    })())}
+                    })()}
                   </div>
                 </motion.div>
               )}
@@ -3809,8 +3883,10 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
         activeTrack={activePlayingTrack}
         tracks={VISUALIZER_TRACKS}
         isVipMode={true}
+        autoAdvance={isSequentialProjectPlay}
         onClose={() => {
           setActivePlayingTrack(null);
+          setIsSequentialProjectPlay(false);
         }}
         onSelectTrack={(track) => {
           setActivePlayingTrack(track);

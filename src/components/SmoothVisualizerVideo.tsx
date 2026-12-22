@@ -14,15 +14,22 @@ interface SmoothVisualizerVideoProps {
   eager?: boolean;
 }
 
+function getSaveDataPreference(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const conn = (navigator as Navigator & {
+    connection?: { saveData?: boolean };
+  }).connection;
+  return Boolean(conn?.saveData);
+}
+
 /**
  * GPU-accelerated, poster-backed looping visualizer preview video.
  *
- * - Renders an instant frame-0 poster <img> underneath so cards never flash black on entry.
- * - Starts with `preload="metadata"` until intersecting viewport, then promotes playback on a
- *   non-blocking `requestAnimationFrame` so hub mount transitions stay smooth at 60fps.
- * - Cross-fades the live <video> in via hardware-accelerated opacity once the first frame is
- *   decoded (`loadeddata` / `playing` / `readyState >= 2`).
- * - Automatically pauses offscreen, when the tab is hidden, or when `paused` is true.
+ * - Renders an instant frame-0 poster <img> underneath so cards never flash black on entry (CLS = 0).
+ * - Uses IntersectionObserver so only in-viewport previews play; off-screen previews pause immediately.
+ * - Respects `prefers-reduced-motion: reduce` and `navigator.connection.saveData` by keeping the crisp
+ *   static poster visible without decorative autoplay.
+ * - Automatically pauses when the tab is hidden or when `paused` is true (e.g. modal open).
  */
 export const SmoothVisualizerVideo: React.FC<SmoothVisualizerVideoProps> = React.memo(
   ({
@@ -39,13 +46,32 @@ export const SmoothVisualizerVideo: React.FC<SmoothVisualizerVideoProps> = React
     const internalVideoRef = useRef<HTMLVideoElement | null>(null);
     const [isInView, setIsInView] = useState<boolean>(eager);
     const [isReady, setIsReady] = useState<boolean>(false);
+    const [prefersReducedMotion, setPrefersReducedMotion] = useState<boolean>(() => {
+      if (typeof window === 'undefined' || !window.matchMedia) return false;
+      return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    });
+    const [isSaveData] = useState<boolean>(() => getSaveDataPreference());
 
-    // Sync external ref cleanly without inline callback-ref churn
+    const shouldSuppressAutoplay = prefersReducedMotion || isSaveData;
+
+    // Reactively track OS reduced-motion preference
+    useEffect(() => {
+      if (typeof window === 'undefined' || !window.matchMedia) return;
+      const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+      const handleChange = () => setPrefersReducedMotion(mq.matches);
+      handleChange();
+      mq.addEventListener?.('change', handleChange);
+      return () => mq.removeEventListener?.('change', handleChange);
+    }, []);
+
+    // Sync external ref cleanly & bind webkit-playsinline for iOS Safari
     const bindVideoRef = (el: HTMLVideoElement | null) => {
       internalVideoRef.current = el;
       if (el) {
         el.defaultMuted = true;
         el.muted = true;
+        el.setAttribute('playsinline', '');
+        el.setAttribute('webkit-playsinline', 'true');
       }
       if (externalVideoRef) {
         externalVideoRef.current = el;
@@ -55,14 +81,14 @@ export const SmoothVisualizerVideo: React.FC<SmoothVisualizerVideoProps> = React
     // Reset ready state only when src changes
     useEffect(() => {
       const v = internalVideoRef.current;
-      if (v && v.readyState >= 2) {
+      if (!shouldSuppressAutoplay && v && v.readyState >= 2) {
         setIsReady(true);
       } else {
         setIsReady(false);
       }
-    }, [src]);
+    }, [src, shouldSuppressAutoplay]);
 
-    // Observe viewport visibility so offscreen previews never waste hardware decoder cycles
+    // Observe viewport visibility so offscreen previews never waste GPU/battery cycles
     useEffect(() => {
       const node = containerRef.current;
       if (!node || typeof IntersectionObserver === 'undefined') {
@@ -76,7 +102,7 @@ export const SmoothVisualizerVideo: React.FC<SmoothVisualizerVideoProps> = React
             setIsInView(entry.isIntersecting);
           }
         },
-        { rootMargin: '160px 0px', threshold: 0.05 }
+        { rootMargin: '40px 0px', threshold: 0.15 }
       );
       observer.observe(node);
       return () => observer.disconnect();
@@ -91,7 +117,7 @@ export const SmoothVisualizerVideo: React.FC<SmoothVisualizerVideoProps> = React
       let rafId = 0;
 
       const tryPlay = () => {
-        if (cancelled || paused || !isInView || document.hidden) return;
+        if (cancelled || paused || !isInView || document.hidden || shouldSuppressAutoplay) return;
         video.muted = true;
         video.defaultMuted = true;
         video.playsInline = true;
@@ -106,7 +132,7 @@ export const SmoothVisualizerVideo: React.FC<SmoothVisualizerVideoProps> = React
         }
       };
 
-      if (paused || !isInView) {
+      if (paused || !isInView || shouldSuppressAutoplay) {
         if (!video.paused) {
           video.pause();
         }
@@ -140,9 +166,10 @@ export const SmoothVisualizerVideo: React.FC<SmoothVisualizerVideoProps> = React
         window.removeEventListener('pointerdown', handleGestureUnlock);
         window.removeEventListener('touchstart', handleGestureUnlock);
       };
-    }, [src, paused, isInView]);
+    }, [src, paused, isInView, shouldSuppressAutoplay]);
 
     const handleFrameReady = (e: React.SyntheticEvent<HTMLVideoElement>) => {
+      if (shouldSuppressAutoplay) return;
       const v = e.currentTarget;
       if (v.readyState >= 2) {
         setIsReady(true);
@@ -156,14 +183,14 @@ export const SmoothVisualizerVideo: React.FC<SmoothVisualizerVideoProps> = React
     return (
       <div
         ref={containerRef}
-        className="relative w-full h-full overflow-hidden bg-[#040710]"
+        className="relative w-full h-full overflow-hidden bg-gradient-to-br from-[#071120] via-[#040813] to-[#02040a]"
         style={{
           transform: 'translateZ(0)',
           WebkitTransform: 'translateZ(0)',
           contain: 'paint',
         }}
       >
-        {/* Instant Frame-0 Poster Backdrop (Eliminates black-box delay on entry) */}
+        {/* Instant Frame-0 Poster Backdrop (Eliminates black-box delay on entry & respects reduced motion) */}
         {poster && (
           <img
             src={poster}
@@ -179,44 +206,48 @@ export const SmoothVisualizerVideo: React.FC<SmoothVisualizerVideoProps> = React
               willChange: 'opacity, transform',
             }}
             className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-300 ease-out pointer-events-none select-none ${
-              isReady ? 'opacity-0' : 'opacity-100'
+              isReady && !shouldSuppressAutoplay ? 'opacity-0' : 'opacity-100'
             } ${posterClassName}`}
           />
         )}
 
-        {/* Hardware-Accelerated Looping Preview Video */}
-        <video
-          ref={bindVideoRef}
-          src={src}
-          poster={poster}
-          autoPlay
-          loop
-          muted
-          playsInline
-          preload={isInView ? 'auto' : 'metadata'}
-          disablePictureInPicture
-          disableRemotePlayback
-          controlsList="nodownload nofullscreen noremoteplayback"
-          onLoadedData={handleFrameReady}
-          onCanPlay={handleFrameReady}
-          onPlaying={() => setIsReady(true)}
-          {...({
-            'webkit-playsinline': 'true',
-            'x5-playsinline': 'true',
-            playsinline: 'true',
-          } as Record<string, string>)}
-          style={{
-            transform: 'translateZ(0)',
-            WebkitTransform: 'translateZ(0)',
-            willChange: 'opacity, transform',
-            backfaceVisibility: 'hidden',
-            WebkitBackfaceVisibility: 'hidden',
-          }}
-          className={`relative w-full h-full object-cover transition-opacity duration-300 ease-out pointer-events-none ${
-            isReady ? 'opacity-100' : 'opacity-0'
-          } ${className}`}
-        />
+        {/* Hardware-Accelerated Looping Preview Video (Paused/Hidden when Reduced Motion or Save-Data is active) */}
+        {!shouldSuppressAutoplay && (
+          <video
+            ref={bindVideoRef}
+            src={src}
+            poster={poster}
+            autoPlay={isInView && !paused}
+            loop
+            muted
+            playsInline
+            preload={isInView ? 'auto' : 'metadata'}
+            disablePictureInPicture
+            disableRemotePlayback
+            controlsList="nodownload nofullscreen noremoteplayback"
+            onLoadedData={handleFrameReady}
+            onCanPlay={handleFrameReady}
+            onPlaying={() => setIsReady(true)}
+            {...({
+              'webkit-playsinline': 'true',
+              'x5-playsinline': 'true',
+              playsinline: 'true',
+            } as Record<string, string>)}
+            style={{
+              transform: 'translateZ(0)',
+              WebkitTransform: 'translateZ(0)',
+              willChange: 'opacity, transform',
+              backfaceVisibility: 'hidden',
+              WebkitBackfaceVisibility: 'hidden',
+            }}
+            className={`relative w-full h-full object-cover transition-opacity duration-300 ease-out pointer-events-none ${
+              isReady ? 'opacity-100' : 'opacity-0'
+            } ${className}`}
+          />
+        )}
       </div>
     );
   }
 );
+
+SmoothVisualizerVideo.displayName = 'SmoothVisualizerVideo';
