@@ -53,3 +53,7 @@ scripts/workflow-pdf/.build.html
 # Raw 1080p Environment Shorts masters (~310 MB) stay local; 720p faststart web/ & posters/ are committed for Vercel
 public/Environment/*.mp4
 public/Environment/web/*.sb-*
+
+# Raw 4K Don't Need master (~101 MB) stays local; 720p faststart public/videos/dn-loop-web.mp4 is committed
+public/DN_LOOP.mp4
+public/videos/*.sb-*

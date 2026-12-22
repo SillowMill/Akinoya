@@ -5,12 +5,9 @@ import passCardImg from '../assets/images/akinoya_pass_card_1790852652003.webp';
 import bingaaComicCover from '../assets/images/bingaa_comic_cover.webp';
 import { BingaaCoverImage } from './BingaaCoverImage';
 import { SmoothVisualizerVideo } from './SmoothVisualizerVideo';
-import dnnVideoPoster from '../assets/images/dnn_video_poster.webp';
 import bingaaLoopPoster from '../assets/images/bingaa_loop_poster.webp';
 import amlemiOrbitalImg from '../assets/images/amlemi_renders/01-orbital.webp';
 import akinoyaHeroBg from '../assets/images/akinoya_hero_bg.webp';
-import dnVideo from '../assets/videos/DNN.mp4';
-import dontNeedVideo from '../assets/videos/DNN.mp4';
 import bingaaLoopVideo from '../assets/videos/Bingaaloop.mp4';
 import {
   Lock,
@@ -139,8 +136,9 @@ export interface VisualizerTrack {
   videoUrl?: string;
 }
 
-export const DN_VIDEO_URL = dnVideo || '/videos/DNN.mp4';
-export const DONT_NEED_VIDEO_URL = dontNeedVideo || '/videos/DNN.mp4';
+export const DN_VIDEO_URL = '/videos/dn-loop-web.mp4';
+export const DONT_NEED_VIDEO_URL = '/videos/dn-loop-web.mp4';
+export const DN_LOOP_POSTER_URL = '/videos/dn-loop-poster.jpg';
 export const BINGAA_LOOP_VIDEO_URL = bingaaLoopVideo || '/videos/Bingaaloop.mp4';
 
 const VISUALIZER_TRACKS: VisualizerTrack[] = [
@@ -149,7 +147,7 @@ const VISUALIZER_TRACKS: VisualizerTrack[] = [
     title: "Don't Need",
     code: 'DONTNEED',
     defaultUnlocked: true,
-    artworkUrl: dnnVideoPoster,
+    artworkUrl: DN_LOOP_POSTER_URL,
     videoUrl: DN_VIDEO_URL,
   },
   {
@@ -1393,7 +1391,7 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const warmPosters = () => {
-      [dnnVideoPoster, bingaaLoopPoster].forEach((url) => {
+      [DN_LOOP_POSTER_URL, bingaaLoopPoster].forEach((url) => {
         const img = new Image();
         img.decoding = 'async';
         img.src = url;
