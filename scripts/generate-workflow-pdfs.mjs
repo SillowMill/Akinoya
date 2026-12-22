@@ -22,7 +22,7 @@ const BUILD_HTML = path.join(DIR, '.build.html');
 const LOGO_REL = '../../src/assets/images/Sillowmilllogo.png';
 const CHROME = process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
-const VERSION = 'v3.0';
+const VERSION = 'v3.1';
 const UPDATED = 'December 2026';
 const TOTAL_PAGES = 6;
 
@@ -255,13 +255,13 @@ pages.push(`
     <tr><th>Destination</th><th>Settings</th></tr>
     <tr><td>YouTube 4K</td><td>3840x2160 (16:9), 24 fps, H.264 MP4 or ProRes 422 master, 45-60 Mbps VBR, AAC 320 kbps 48 kHz</td></tr>
     <tr><td>Spotify Canvas</td><td>1080x1920 (9:16), 24 fps, MP4, 3 to 8 seconds as an exact loop, no audio, no text or logos</td></tr>
-    <tr><td>Reels / TikTok</td><td>1080x1920 (9:16), 24 or 30 fps, 18-24 Mbps, focal art inside the middle 1080x1320</td></tr>
+    <tr><td>Reels / TikTok</td><td>1080x1920 (9:16), 24 or 30 fps, 18-24 Mbps, focal art inside 1080x1320, faststart MP4</td></tr>
     <tr><td>Pioneer Lounge</td><td>Under 4 MB: a PNG frame, or a 720p MP4 of 4 to 8 seconds</td></tr>
   </table>
-  <div class="sub">The invisible 4-bar loop</div>
+  <div class="sub">Seamless BPM loop &amp; frame math</div>
   ${li([
-    'Work out the bar length: at 120 BPM one bar is 2.0 s, so four bars are 8.0 s. At 124 BPM four bars are 7.74 s.',
-    'Cut the clip in half, swap the halves and put a 12 to 18 frame crossfade across the new seam.',
+    'Convert bars to seconds with (beats x 60) / BPM, then multiply by fps. At 100 BPM one bar is 2.4 s (exact 72 frames at 30 fps); at 120 BPM four bars are 8.0 s (192 frames at 24 fps).',
+    'Trim the final duplicate boundary frame so frame one never plays twice at wraparound, then split in half, swap the halves and add a 6-8 frame (short loop) or 12-18 frame (4-bar) crossfade across the middle seam.',
     'Lay a continuous layer of 2D dust or grain over the seam, so the eye never finds the dissolve.',
   ])}
   <div class="sub">Dark gradients without banding</div>

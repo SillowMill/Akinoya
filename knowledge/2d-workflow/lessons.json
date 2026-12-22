@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "owner": "Odi Selis (Sillow Mill)",
-  "baselineCommit": "082e3ba",
-  "lastScoutDate": "2026-12-09",
+  "baselineCommit": "a1640c5",
+  "lastScoutDate": "2026-12-22",
   "managedScope": {
     "vaultFolder": "folder-01-workflow (01_Production_Workflow)",
     "workflowPdfs": [
@@ -59,20 +59,21 @@
     {
       "id": "L-003",
       "title": "Sillow Mill 2D Re-Grounding, 4-Bar BPM Looping & Anti-Banding Master Export",
-      "sourceTitle": "Sillow Mill 2D Production Workflow (studio dossier v3.0)",
+      "sourceTitle": "Sillow Mill 2D Production Workflow (studio dossier v3.1)",
       "creator": "Odi Selis (Sillow Mill Studio)",
       "sourceType": "studio_test",
       "sourceUrl": "https://www.sillowmill.com/assets/workflows/Sillow_Mill_2D_Production_Workflow.pdf",
-      "checkedDate": "2026-12-09",
-      "timestampOrSection": "Dossier v3.0 section 05 (export specs, 4-bar loop, anti-banding)",
+      "checkedDate": "2026-12-22",
+      "timestampOrSection": "Dossier v3.1 section 05 (export specs, 2.4s/BPM frame math, duplicate-frame trim, anti-banding, faststart)",
       "receiptVerified": true,
       "concreteStepsAndSettings": [
-        "Bereken exacte maatduur (bijv. 120 BPM = 2.0s per maat, 4 maten = 8.0s) en gebruik split-and-swap met een 12-18 frames crossfade in het midden voor onzichtbare loops.",
-        "Leg een continue 2D-deeltjeslaag of 2-3% subtiele monochrome filmgrain over de hele clip (in 16-bit compositing) zodat donkere nachtluchten (#040812) op YouTube/Instagram geen compressie-banding tonen.",
+        "Bereken exacte maatduur ((beats x 60) / BPM) en frame-aantal (bijv. 100 BPM 1 bar = 2.40s = exact 72 frames op 30fps; 120 BPM 4 bar = 8.0s = 192 frames op 24fps) en trim altijd het dubbele eindframe zodat de loop niet hapert.",
+        "Gebruik split-and-swap op het middenpunt met 6-8 frames crossfade (korte 2.4-5.5s loops) of 12-18 frames crossfade (8s 4-bar loops).",
+        "Leg een continue 2D-deeltjeslaag of 2-3% subtiele monochrome filmgrain over de hele clip (in 16-bit compositing, schaduwvloer #040812) zodat donkere nachtluchten geen compressie-banding tonen.",
         "Grade elke geanimeerde clip altijd terug met 1 master-LUT/curves-laag naar de originele cover-art kleurensleutel.",
-        "Exporteer YouTube 4K 16:9 (3840x2160, 24fps, 45-60 Mbps H.264 of ProRes 422), Spotify Canvas 9:16 (1080x1920, 3-8s mute) en Reels/TikTok 9:16 binnen de 1080x1320 safe zone."
+        "Exporteer YouTube 4K 16:9 (3840x2160, 24fps, 45-60 Mbps H.264 of ProRes 422), Spotify Canvas 9:16 (1080x1920, 3-8s mute), Reels/TikTok 9:16 (1080x1320 safe zone) en mobiele web-MP4's met -movflags +faststart (yuv420p)."
       ],
-      "relevanceForOdi2DStyle": "Vormt de vaste afwerkingslaag waarmee elke 2D-AI/Higgsfield-shot onmiskenbaar als Sillow Mill 2D-release oogt op zowel OLED-mobiel als 4K-scherm.",
+      "relevanceForOdi2DStyle": "Vormt de vaste afwerkingslaag waarmee elke 2D-AI/Higgsfield-shot onmiskenbaar als Sillow Mill 2D-release oogt op zowel OLED-mobiel als 4K-scherm zonder loop-hapering.",
       "targetPdf": "Sillow_Mill_2D_Production_Workflow.pdf — section 05 (export & loop checklist)",
       "status": "actief in workflow"
     },
@@ -157,6 +158,138 @@
       "relevanceForOdi2DStyle": "Basis voor herbruikbare personages en locaties. Eerdere aannames over lensmaten (24mm/85mm) en modelvergelijking (Kling/WAN) stonden NIET in de video en zijn verwijderd.",
       "targetPdf": "Sillow_Mill_2D_Production_Workflow.pdf — section 04 (reusable elements)",
       "status": "actief in workflow"
+    },
+    {
+      "id": "L-008",
+      "title": "Logic Pro 11 Dynamic Delay & Reverb Ducking via Sidechain Compressor",
+      "sourceTitle": "Logic Pro 11 Sidechaining | #12 Dynamic Delay & Reverb Ducking",
+      "creator": "MusicTechHelpGuy (YouTube)",
+      "sourceType": "youtube_tutorial",
+      "sourceUrl": "https://www.youtube.com/watch?v=0UaToMksP7w",
+      "checkedDate": "2026-12-22",
+      "timestampOrSection": "Video overview verified via YouTube oEmbed (published 2025-09-19; mm:ss frame/chapter check pending)",
+      "receiptVerified": false,
+      "concreteStepsAndSettings": [
+        "Route de lead-zang via een Bus naar een 100% wet reverb/delay Aux-strip (Space Designer of ChromaVerb).",
+        "Plaats een Logic Compressor direct na de reverb/delay op die Aux-strip en selecteer de droge Lead Vocal in het Side Chain-menu rechtsboven.",
+        "Stel een snelle tot middelmatige attack en middellange release in zodat lange galmstaarten tijdens het zingen automatisch wegduiken en tussen zinnen schoon openbloeien."
+      ],
+      "relevanceForOdi2DStyle": "Beantwoordt Pioneer Lounge-vragen (Sander V., Nora D.) over heldere vocalen boven atmosferische Äkinoya-reverbs in Logic Pro, zonder Folder 02-bestanden aan te passen. Blijft concept / gecheckt tot Odi de exacte attack/release op zijn eigen sessies noteert.",
+      "targetPdf": "AUDIO_VOCAL_PLAYBOOK.md (internal companion — not in Folder 01 2D PDF)",
+      "status": "concept / gecheckt"
+    },
+    {
+      "id": "L-009",
+      "title": "Logic Pro Background Vocals: Summing Stacks, Tiered Panning & Mono Check",
+      "sourceTitle": "How to Mix Your Background Vocals in Logic Pro",
+      "creator": "justin makes stuff (YouTube)",
+      "sourceType": "youtube_tutorial",
+      "sourceUrl": "https://www.youtube.com/watch?v=FipOQMp5jY4",
+      "checkedDate": "2026-12-22",
+      "timestampOrSection": "Video overview verified via YouTube oEmbed (published 2026-11-06; mm:ss frame/chapter check pending)",
+      "receiptVerified": false,
+      "concreteStepsAndSettings": [
+        "Groepeer gepaarde harmonieën in een Logic Summing Stack (Cmd + Shift + D) voor gezamenlijke EQ, compressie en automatisering.",
+        "Pan strakke couplet-dubbels matig breed (+/-30 tot 50) en refrein-harmonieën breed (+/-70 tot 100), terwijl lage ankerharmonieën dichter bij het midden blijven (+/-15).",
+        "Controleer altijd in Mono via Gain/Multimeter op Output 1-2 en draai stereo-wideners terug zodra harmonieën hol klinken of wegvallen."
+      ],
+      "relevanceForOdi2DStyle": "Sluit direct aan op Nora D.'s Lounge-vraag over te brede harmonieën en telefoon-translatie bij nachtelijke synth-tracks. Blijft concept / gecheckt (nog niet op minuutcode uitgeschreven).",
+      "targetPdf": "AUDIO_VOCAL_PLAYBOOK.md (internal companion — not in Folder 01 2D PDF)",
+      "status": "concept / gecheckt"
+    },
+    {
+      "id": "L-010",
+      "title": "Logic Pro 24-Bit Vocal Stem Prep & Export Protocol (Normalize OFF)",
+      "sourceTitle": "How To Prepare & Export Stems For Mixing | Logic Pro",
+      "creator": "Flo of Music (YouTube)",
+      "sourceType": "youtube_tutorial",
+      "sourceUrl": "https://www.youtube.com/watch?v=Lm6SKJIlmIU",
+      "checkedDate": "2026-12-22",
+      "timestampOrSection": "YouTube description chapters verified (published 2026-11-07): 00:45 Volume & Pan Balance, 02:35 Plugins, 04:41 How to cycle your region, 05:26 Check your fade ins & outs, 06:08 Don't let the tracks distrot, 07:40 Export settings, 14:29 Name your folder",
+      "receiptVerified": true,
+      "concreteStepsAndSettings": [
+        "Controleer volume-/pan-balans, korte fade-ins/fade-outs op elke regio en nul clipping op individuele sporen vóór export (00:45, 05:26, 06:08).",
+        "Stel de gele Cycle-locators in vanaf Bar 1 Beat 1 tot voorbij de volledige galmstaart (04:41).",
+        "Exporteer via File > Export > Tracks as Audio Files (Cmd + Shift + E) als 24-bit WAV op native sample rate met Normalize op OFF (07:40) en duidelijke map-/spoornamen (14:29)."
+      ],
+      "relevanceForOdi2DStyle": "Geeft Pioneers een foutloze checklist voor 24-bit stem-exports naast Folder 02/03 zonder Folder 02/03 te wijzigen. Blijft concept / gecheckt tot Odi dit naast zijn eigen export-preset legt.",
+      "targetPdf": "AUDIO_VOCAL_PLAYBOOK.md (internal companion — not in Folder 01 2D PDF)",
+      "status": "concept / gecheckt"
+    },
+    {
+      "id": "L-011",
+      "title": "Seamless AI Video Loops in DaVinci Resolve: End-Frame Glitch Trim & DNxHR Export",
+      "sourceTitle": "How to Make PERFECT Seamless Loop VFX in DaVinci Resolve (Fix Veo 3.1's 8-Frame Glitch!) | AI VFX #1",
+      "creator": "Rebro Broni (YouTube)",
+      "sourceType": "youtube_tutorial",
+      "sourceUrl": "https://www.youtube.com/watch?v=tk3mLVMtHrA",
+      "checkedDate": "2026-12-22",
+      "timestampOrSection": "YouTube description chapters verified (published 2026-12-20): 00:15 How to fix the 8 extra frames in Veo 3.1 loops (Ctrl + D trick), 00:25 Testing seamless loop transitions on the timeline, 02:50 Timeline resolution check & best export settings (QuickTime DNxHR for 4K upscaling)",
+      "receiptVerified": true,
+      "concreteStepsAndSettings": [
+        "Controleer gegenereerde AI-video's op overtollige/vervormde eindframes en trim de clipduur strak met Ctrl + D in DaVinci Resolve voordat je de loop snijdt (00:15).",
+        "Test de naadloze overgang meerdere keren achter elkaar op de tijdlijn op helderheidssprongen of bewegingshapering (00:25).",
+        "Controleer de tijdlijnresolutie en exporteer een tussentijdse master (QuickTime DNxHR) wanneer je naar 4K wilt opschalen zonder generatieverlies (02:50)."
+      ],
+      "relevanceForOdi2DStyle": "Direct bruikbaar naast Odi's split-and-swap BPM-loopmethode voor 2.4s/4-bar visualizers en Spotify Canvas (Mila K. Q&A). Blijft concept / gecheckt tot Odi het op een eigen Äkinoya-clip test.",
+      "targetPdf": "CHARACTER_LOOP_PLAYBOOK.md (concept / gecheckt — not yet tested by Odi)",
+      "status": "concept / gecheckt"
+    },
+    {
+      "id": "L-012",
+      "title": "Consistent Multi-Angle Characters & 6-Part Shot Formula in Seedance 2.5",
+      "sourceTitle": "How to Make Consistent AI Characters in Seedance 2.5",
+      "creator": "Authority Edge (YouTube)",
+      "sourceType": "youtube_tutorial",
+      "sourceUrl": "https://www.youtube.com/watch?v=fUPVRQ0QmeY",
+      "checkedDate": "2026-12-22",
+      "timestampOrSection": "YouTube description chapters verified (published 2026-11-02): 0:10 Why your AI characters keep changing, 0:30 Settings to use in Seedance 2.5, 1:20 Lock your character first, 1:52 The character sheet, 2:24 The six-part shot formula, 6:25 Mistakes to avoid",
+      "receiptVerified": true,
+      "concreteStepsAndSettings": [
+        "Lock het personage eerst op een schone multi-angle character sheet voordat je losse shots genereert (1:20, 1:52).",
+        "Gebruik een strakke 6-delige shot-formule ([Subject Reference + Action] + [Camera Movement] + [Lighting/Environment Style] + [Ending Note]) in plaats van lange ongestructureerde mega-prompts (2:24).",
+        "Vermijd tegenstrijdige stijlaanduidingen tussen cuts die 2D-lijnvoering richting 3D laten wegdrijven (6:25)."
+      ],
+      "relevanceForOdi2DStyle": "Versterkt Tariq B.'s vraag over 2D-lijnconsistentie over meerdere Seedance/Higgsfield-scenes. Blijft concept / gecheckt tot Odi de 6-delige shot-formule op een nieuwe Äkinoya-visualizer test.",
+      "targetPdf": "CHARACTER_LOOP_PLAYBOOK.md (concept / gecheckt — not yet tested by Odi)",
+      "status": "concept / gecheckt"
+    },
+    {
+      "id": "L-013",
+      "title": "Higgsfield Seedance 2.6 Multi-Reference Anchoring & Extend/Edit Continuity",
+      "sourceTitle": "How to Make Videos with Seedance 2.6",
+      "creator": "Higgsfield AI (Official Docs)",
+      "sourceType": "official_doc",
+      "sourceUrl": "https://higgsfield.ai/blog/how-to-make-videos-with-seedance-2-6",
+      "checkedDate": "2026-12-22",
+      "timestampOrSection": "Official blog sections fetched HTTP 200 on 2026-12-22: How Do References Keep Characters and Products Consistent?, How Do You Edit or Extend a Seedance 2.6 Video?, Settings by Use Case",
+      "receiptVerified": true,
+      "concreteStepsAndSettings": [
+        "Gebruik het References-paneel om karakterbladen en consistente omgevingsplaten tegelijk te verankeren in plaats van uitsluitend tekstprompts.",
+        "Gebruik Edit of Extend op een schoon, stabiel frame uit Shot 1 samen met het oorspronkelijke karakterblad om naar een nieuwe hoek door te bouwen zonder identiteitsdrift.",
+        "Kies resolutie en duur per gebruiksdoel (Settings by Use Case) en schaal pas op naar final nadat silhouet en camerapad kloppen."
+      ],
+      "relevanceForOdi2DStyle": "Relevant voor langere aaneengesloten 2D-visualizer-sequenties op sillowmill.com; blijft concept / gecheckt tot Odi Seedance 2.6 Extend zelf test op 2D cel-shaded Äkinoya-platen.",
+      "targetPdf": "CHARACTER_LOOP_PLAYBOOK.md (concept / gecheckt — not yet tested by Odi)",
+      "status": "concept / gecheckt"
+    },
+    {
+      "id": "L-014",
+      "title": "Plugin-Free Film Halation & Nocturnal Rim-Light Polish in DaVinci Resolve",
+      "sourceTitle": "How to Get Real Film Halation in DaVinci Resolve (No Plugins)",
+      "creator": "Ben Farris (YouTube)",
+      "sourceType": "youtube_tutorial",
+      "sourceUrl": "https://www.youtube.com/watch?v=bOm03Zb16R8",
+      "checkedDate": "2026-12-22",
+      "timestampOrSection": "Video overview verified via YouTube oEmbed (published 2026-07-16; mm:ss frame/chapter check pending)",
+      "receiptVerified": false,
+      "concreteStepsAndSettings": [
+        "Isoleer hoge contrast-/rim-light-randen in een aparte seriële/parallelle node via Qualifier op luma-highlights.",
+        "Kleur de geïsoleerde rand subtiel bij en vervaag licht (Gaussian Blur), meng terug via Soft Light of Overlay op lage dekking (5-15%) vóór de uiteindelijke 2-3% filmgrain-node."
+      ],
+      "relevanceForOdi2DStyle": "Kan nachtelijke cyaan/amber rim-lights in 2D-visualizers filmischer laten gloeien zonder dure plugins, mits spaarzaam gebruikt zodat 2D-lijnen scherp blijven. Blijft concept / gecheckt tot Odi dit op een eigen 2D-clip test.",
+      "targetPdf": "CHARACTER_LOOP_PLAYBOOK.md (concept / gecheckt — not yet tested by Odi)",
+      "status": "concept / gecheckt"
     }
   ]
 }

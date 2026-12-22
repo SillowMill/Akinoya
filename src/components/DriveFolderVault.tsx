@@ -169,14 +169,14 @@ const VAULT_FOLDERS: DriveFolder[] = [
     numberLabel: 'FOLDER 01',
     name: '01_Production_Workflow',
     displayName: '2D Production Workflow',
-    subtitleTag: 'Studio Dossier · v3.0',
+    subtitleTag: 'Studio Dossier · v3.1',
     description:
-      "My living 2D Production Workflow dossier: the way I build 2D music visualizers for Sillow Mill and Äkinoya, from my four 2D pillars to the export and loop checklist. One document, kept up to date by me.",
+      "My living 2D Production Workflow dossier: the way I build 2D music visualizers for Sillow Mill and Äkinoya, from my four 2D pillars to exact BPM-to-frame loop math and the export checklist. One document, kept up to date by me.",
     accentClass: 'border-cyan-400/40 hover:border-cyan-300/75',
     iconBgClass: 'bg-cyan-950/80 border-cyan-400/45 text-cyan-300',
     itemCount: 1,
-    totalSize: '1 PDF · v3.0',
-    previewHighlights: ['6-page studio dossier', '2D pillars & 5-stage pipeline', 'Export & loop checklist'],
+    totalSize: '1 PDF · v3.1',
+    previewHighlights: ['6-page studio dossier', '2D pillars & 5-stage pipeline', 'BPM frame math & export checklist'],
     files: [
       {
         id: 'wf-dossier',
@@ -184,7 +184,7 @@ const VAULT_FOLDERS: DriveFolder[] = [
         title: 'Sillow Mill 2D Production Workflow',
         extension: 'PDF',
         size: '6 pages',
-        typeBadge: 'STUDIO DOSSIER · v3.0',
+        typeBadge: 'STUDIO DOSSIER · v3.1',
         badgeColor: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/45',
         modified: 'Updated Dec 2026',
         downloadUrl: '/assets/workflows/Sillow_Mill_2D_Production_Workflow.pdf',
@@ -194,10 +194,10 @@ const VAULT_FOLDERS: DriveFolder[] = [
         bullets: [
           'My four 2D pillars and the five-stage visualizer pipeline',
           'Character consistency, camera rules and my Higgsfield translation',
-          '16:9 and 9:16 export specs, loop math and the release checklist',
+          '16:9 & 9:16 faststart export specs, BPM frame math and release checklist',
         ],
         description:
-          "Odi's complete 2D Production Workflow in one dossier: silhouette-first 2D, nocturnal palette, BPM loops, character and camera rules, and the export and release checklist.",
+          "Odi's complete 2D Production Workflow in one dossier: silhouette-first 2D, nocturnal palette, exact BPM-to-frame loops, character and camera rules, and the export and release checklist.",
       },
     ],
   },
