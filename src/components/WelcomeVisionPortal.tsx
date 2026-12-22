@@ -1,36 +1,23 @@
-import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import React from 'react';
+import { motion } from 'motion/react';
 import {
   Sparkles,
-  Play,
-  Pause,
   Sliders,
   FolderDown,
   Lock,
   Globe2,
   Crown,
-  Volume2,
-  VolumeX,
-  Compass,
   ArrowRight,
-  Maximize2,
-  CheckCircle2,
-  Layers,
+  ArrowUpRight,
   MessageSquare,
   Trophy,
-  Cpu,
-  Tv,
-  Film,
-  Zap,
+  BookOpen,
+  QrCode,
+  ChevronRight,
 } from 'lucide-react';
 import { soundManager } from '../utils/audio';
 import { navigateToComicEdition } from '../utils/pioneer';
-
-import akinoyaVistaImg from '../assets/images/akinoya_twilight_world_1790852640934.webp';
-import akinoyaPlanetImg from '../assets/images/akinoya_exact_planet_1790853678690.webp';
-import moodboardImg from '../assets/images/Mood.webp';
 import millAvatar from '../assets/images/mill_photo.webp';
-import visualizerThumbnailImg from '../assets/images/visualizer_thumbnail.webp';
 
 export interface WelcomeVisionPortalProps {
   isMember?: boolean;
@@ -41,79 +28,169 @@ export interface WelcomeVisionPortalProps {
   onOpenAuthModal?: () => void;
 }
 
+interface WorldStep {
+  number: string;
+  title: string;
+  description: string;
+  icon: React.ElementType;
+  accent: {
+    border: string;
+    cardTint: string;
+    topLine: string;
+    iconBg: string;
+    iconBorder: string;
+    iconText: string;
+    badgeText: string;
+    dotBg: string;
+    watermarkText: string;
+  };
+}
+
+const CREATE_WORLD_STEPS: WorldStep[] = [
+  {
+    number: '01',
+    title: 'Get the Comic Book',
+    description:
+      'Grab your copy of the Äkinoya Comic Book to unlock your world-building key.',
+    icon: BookOpen,
+    accent: {
+      border: 'border-cyan-400/35',
+      cardTint: 'from-cyan-500/[0.09] via-[#050c19]/95 to-[#040812]/98',
+      topLine: 'via-cyan-400/70',
+      iconBg: 'bg-cyan-950/90',
+      iconBorder: 'border-cyan-400/55',
+      iconText: 'text-cyan-300',
+      badgeText: 'text-cyan-300',
+      dotBg: 'bg-cyan-400',
+      watermarkText: 'text-cyan-300',
+    },
+  },
+  {
+    number: '02',
+    title: 'Scan the QR Code',
+    description:
+      'Scan the QR code inside the comic book to jump straight to the dedicated planet-creator landing page.',
+    icon: QrCode,
+    accent: {
+      border: 'border-teal-400/35',
+      cardTint: 'from-teal-500/[0.09] via-[#050d19]/95 to-[#040812]/98',
+      topLine: 'via-teal-300/70',
+      iconBg: 'bg-teal-950/90',
+      iconBorder: 'border-teal-400/55',
+      iconText: 'text-teal-300',
+      badgeText: 'text-teal-300',
+      dotBg: 'bg-teal-400',
+      watermarkText: 'text-teal-300',
+    },
+  },
+  {
+    number: '03',
+    title: 'Name & Answer',
+    description:
+      "Pick your planet's name and answer the quick world-building questions to define its look, vibe, and lore.",
+    icon: Sparkles,
+    accent: {
+      border: 'border-purple-400/35',
+      cardTint: 'from-purple-500/[0.10] via-[#08091a]/95 to-[#040812]/98',
+      topLine: 'via-purple-400/70',
+      iconBg: 'bg-purple-950/90',
+      iconBorder: 'border-purple-400/55',
+      iconText: 'text-purple-300',
+      badgeText: 'text-purple-300',
+      dotBg: 'bg-purple-400',
+      watermarkText: 'text-purple-300',
+    },
+  },
+  {
+    number: '04',
+    title: 'Enter the Universe',
+    description:
+      'Submit your planet to join the shared Sillow Mill Universe, where community worlds can be featured in upcoming visualizers.',
+    icon: Globe2,
+    accent: {
+      border: 'border-amber-400/35',
+      cardTint: 'from-amber-500/[0.09] via-[#0d0b16]/95 to-[#040812]/98',
+      topLine: 'via-amber-300/70',
+      iconBg: 'bg-amber-950/90',
+      iconBorder: 'border-amber-400/55',
+      iconText: 'text-amber-300',
+      badgeText: 'text-amber-300',
+      dotBg: 'bg-amber-400',
+      watermarkText: 'text-amber-300',
+    },
+  },
+];
+
 export const WelcomeVisionPortal: React.FC<WelcomeVisionPortalProps> = ({
   isMember = false,
   onNavigateToWorkflows,
   onNavigateToVault,
   onNavigateToDiscussion,
   onNavigateToLeaderboard,
-  onOpenAuthModal,
 }) => {
-  const [isVideoPlaying, setIsVideoPlaying] = useState<boolean>(false);
-  const [isMuted, setIsMuted] = useState<boolean>(false);
-
-  const handleToggleVideo = () => {
-    soundManager.playTone(isVideoPlaying ? 420 : 640, 0.06);
-    setIsVideoPlaying(!isVideoPlaying);
-  };
-
   const handleClaimPlanetClick = () => {
     soundManager.playTone(520, 0.05);
     navigateToComicEdition();
   };
 
   return (
-    <div className="relative w-full text-white font-sans selection:bg-cyan-500/30 selection:text-cyan-200 space-y-8 sm:space-y-12">
+    <div className="relative w-full text-white font-sans selection:bg-cyan-500/30 selection:text-cyan-200">
       {/* Background Cosmic Atmosphere */}
       <div className="fixed inset-0 pointer-events-none z-0">
         <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-[700px] h-[700px] bg-gradient-to-tr from-cyan-600/10 via-purple-600/10 to-transparent blur-[140px] rounded-full" />
         <div className="absolute top-2/3 left-1/4 w-[450px] h-[450px] bg-cyan-500/5 blur-[120px] rounded-full" />
       </div>
 
-      <div className="relative z-10 max-w-7xl mx-auto space-y-8 sm:space-y-12">
+      {/* 3 Cohesive High-End Widgets (01 -> 02 -> 03) with Consistent Vertical Rhythm */}
+      <div className="relative z-10 max-w-7xl mx-auto flex flex-col gap-6 md:gap-8">
         {/* ======================================================== */}
-        {/* HERO HEADER: MYSTERIOUS COSMIC GLASSMORPHISM             */}
+        {/* WIDGET 01 — WELCOME & VISION (HERO)                      */}
         {/* ======================================================== */}
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
+        <motion.section
+          initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
-          className="relative rounded-3xl bg-gradient-to-r from-[#0a0e1c]/95 via-[#060913]/90 to-[#0c0818]/95 border border-cyan-500/30 p-6 sm:p-10 shadow-[0_0_45px_rgba(0,242,254,0.15)] overflow-hidden"
+          aria-labelledby="welcome-vision-heading"
+          className="relative rounded-2xl sm:rounded-3xl bg-gradient-to-br from-[#081224]/95 via-[#050a16]/95 to-[#0b0718]/95 border border-cyan-400/35 p-5 sm:p-8 lg:p-10 shadow-[0_14px_50px_rgba(0,0,0,0.72),0_0_38px_rgba(0,242,254,0.13)] overflow-hidden"
         >
-          {/* Subtle Grid Lines & Bioluminescent Accents */}
+          {/* Top Bioluminescent Hairline, Subtle Grid & Ambient Glows */}
+          <div className="absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-cyan-400/80 via-purple-400/70 to-transparent pointer-events-none" />
           <div
-            className="absolute inset-0 opacity-[0.04] pointer-events-none"
+            className="absolute inset-0 opacity-[0.035] pointer-events-none"
             style={{
               backgroundImage: `linear-gradient(#00f2fe 1px, transparent 1px), linear-gradient(90deg, #00f2fe 1px, transparent 1px)`,
               backgroundSize: '36px 36px',
             }}
           />
-          <div className="absolute -top-24 -right-24 w-80 h-80 bg-cyan-500/15 rounded-full blur-3xl pointer-events-none" />
-          <div className="absolute -bottom-24 -left-24 w-80 h-80 bg-purple-600/15 rounded-full blur-3xl pointer-events-none" />
+          <div className="absolute -top-24 -right-24 w-80 h-80 bg-cyan-500/14 rounded-full blur-3xl pointer-events-none" />
+          <div className="absolute -bottom-24 -left-24 w-80 h-80 bg-purple-600/14 rounded-full blur-3xl pointer-events-none" />
 
-          <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-            <div className="space-y-3 max-w-3xl">
+          <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5 lg:gap-8">
+            <div className="space-y-3.5 max-w-2xl min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[10.5px] font-mono px-3 py-1 rounded-full bg-cyan-950/90 border border-cyan-400/50 text-cyan-300 font-extrabold tracking-wider flex items-center gap-1.5 shadow-[0_0_15px_rgba(0,242,254,0.25)]">
-                  <Sparkles className="w-3.5 h-3.5 text-cyan-400 animate-pulse" />
-                  00 · WELCOME &amp; VISION PORTAL
+                <span className="text-[10px] sm:text-[10.5px] font-mono px-2.5 sm:px-3 py-1 rounded-full bg-cyan-950/90 border border-cyan-400/50 text-cyan-300 font-extrabold tracking-wider inline-flex items-center gap-1.5 shadow-[0_0_14px_rgba(0,242,254,0.22)]">
+                  <Sparkles className="w-3.5 h-3.5 text-cyan-400 animate-pulse shrink-0" />
+                  <span>01 · WELCOME &amp; VISION</span>
                 </span>
-                <span className="text-[10px] font-mono px-2.5 py-1 rounded-full bg-purple-950/70 border border-purple-400/40 text-purple-300 font-bold tracking-wider">
-                  DECENTRALIZED WORLDBUILDING
+                <span className="text-[10px] font-mono px-2.5 py-1 rounded-full bg-purple-950/75 border border-purple-400/40 text-purple-300 font-bold tracking-wider">
+                  SHARED WORLDBUILDING
                 </span>
                 {isMember ? (
-                  <span className="text-[10px] font-mono px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 font-bold tracking-wider flex items-center gap-1">
-                    <Crown className="w-3 h-3 text-emerald-400" />
-                    FOUNDER / VIP PASS ACTIVE
+                  <span className="text-[10px] font-mono px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 font-bold tracking-wider inline-flex items-center gap-1">
+                    <Crown className="w-3 h-3 text-emerald-400 shrink-0" />
+                    <span>FOUNDER / VIP PASS ACTIVE</span>
                   </span>
                 ) : (
-                  <span className="text-[10px] font-mono px-2.5 py-1 rounded-full bg-amber-500/10 border border-amber-400/30 text-amber-300/90 font-semibold tracking-wider flex items-center gap-1">
-                    <Lock className="w-3 h-3 text-amber-400" />
-                    MEMBERSHIP GATE · JAN 9, 2027
+                  <span className="text-[10px] font-mono px-2.5 py-1 rounded-full bg-amber-500/10 border border-amber-400/35 text-amber-300/95 font-semibold tracking-wider inline-flex items-center gap-1">
+                    <Lock className="w-3 h-3 text-amber-400 shrink-0" />
+                    <span>MEMBERSHIP GATE · JAN 9, 2027</span>
                   </span>
                 )}
               </div>
 
-              <h1 className="text-2xl sm:text-4xl lg:text-5xl font-display font-black text-white tracking-tight leading-[1.1]">
+              <h1
+                id="welcome-vision-heading"
+                className="text-2xl sm:text-4xl lg:text-5xl font-display font-black text-white tracking-tight leading-[1.1]"
+              >
                 Welcome to the{' '}
                 <span className="bg-gradient-to-r from-cyan-300 via-white to-purple-300 bg-clip-text text-transparent">
                   Sillow Mill
@@ -121,211 +198,176 @@ export const WelcomeVisionPortal: React.FC<WelcomeVisionPortalProps> = ({
                 Universe
               </h1>
 
-              <p className="text-sm sm:text-base text-white/80 font-sans leading-relaxed max-w-2xl">
-                A sovereign sci-fi universe built on hybrid AI engineering, Blender 3D previs, and
-                decentralized community planetary governance. Discover the exact 5-stage production
-                blueprint behind <em>Äkinoya</em> and prepare to forge your own custom world.
+              <p className="text-sm sm:text-base text-white/80 font-sans leading-relaxed max-w-xl">
+                A shared sci-fi universe where fans create their own planets and see their worlds
+                featured in upcoming <em>Äkinoya</em> visualizers.
               </p>
             </div>
 
-            {/* Quick Hero Guide Persona */}
-            <div className="community-card widget-container shrink-0 flex items-center gap-3 p-3.5 px-4 rounded-2xl bg-black/70 border border-cyan-500/30 max-w-sm backdrop-blur-none lg:backdrop-blur-md self-start lg:self-auto shadow-[0_0_20px_rgba(0,0,0,0.5)]">
+            {/* Sleek Mill (Universe Guide) Card */}
+            <div className="community-card widget-container shrink-0 flex items-center gap-3.5 p-4 rounded-2xl bg-[#040814]/92 border border-cyan-500/35 w-full sm:max-w-md lg:max-w-sm backdrop-blur-none lg:backdrop-blur-md self-start lg:self-auto shadow-[0_10px_30px_rgba(0,0,0,0.55)]">
               <div className="relative shrink-0">
                 <img
                   src={millAvatar}
                   alt="Mill"
-                  loading="lazy"
+                  width={48}
+                  height={48}
+                  loading="eager"
                   decoding="async"
-                  className="w-12 h-12 rounded-xl object-cover border-2 border-cyan-400 shadow-[0_0_15px_rgba(0,242,254,0.5)]"
+                  className="w-12 h-12 rounded-xl object-cover border-2 border-cyan-400 shadow-[0_0_15px_rgba(0,242,254,0.45)]"
                 />
                 <span className="absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full bg-cyan-400 border-2 border-black" />
               </div>
-              <div className="text-xs leading-snug font-sans">
-                <span className="font-mono font-bold text-cyan-300 block">Mill (Universe Guide):</span>
-                <span className="text-white/80 text-[11.5px]">
-                  &ldquo;Watch Odi&apos;s transmission below to understand how every stage connects directly to our future VR galaxy.&rdquo;
+              <div className="text-xs leading-snug font-sans min-w-0">
+                <span className="font-mono font-bold text-cyan-300 block mb-0.5">
+                  Mill (Universe Guide):
+                </span>
+                <span className="text-white/85 text-[11.5px] sm:text-xs leading-relaxed">
+                  &ldquo;Hey there, friend! This is our cozy corner of the Äkinoya galaxy — explore
+                  the Vault, chat with the crew, and bring your own planet to life.&rdquo;
                 </span>
               </div>
             </div>
           </div>
-        </motion.div>
+        </motion.section>
 
         {/* ======================================================== */}
-        {/* EMBEDDED VIDEO HERO FRAME (16:9 CINEMATIC TRANSMISSION)  */}
+        {/* WIDGET 02 — CREATE YOUR WORLD (INTERACTIVE ROADMAP)      */}
         {/* ======================================================== */}
-        <motion.div
-          initial={{ opacity: 0, scale: 0.98 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ delay: 0.1 }}
-          className="relative rounded-2xl sm:rounded-3xl overflow-hidden border border-cyan-500/30 sm:border-2 sm:border-cyan-500/40 bg-black shadow-[0_0_50px_rgba(0,242,254,0.15)] group/video my-2 sm:my-4"
+        <motion.section
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.05 }}
+          aria-labelledby="create-your-world-heading"
+          className="relative rounded-2xl sm:rounded-3xl overflow-hidden border border-teal-400/35 bg-gradient-to-br from-[#05121f]/95 via-[#040a16]/96 to-[#080717]/96 backdrop-blur-xl shadow-[0_16px_54px_rgba(0,0,0,0.75),0_0_38px_rgba(20,184,166,0.14)]"
         >
-          {/* Top Video Header Chrome */}
-          <div className="px-3.5 py-2.5 sm:px-5 sm:py-3.5 bg-[#070b16]/95 border-b border-amber-500/20 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0 shadow-[0_0_8px_rgba(245,158,11,0.8)]" />
-              <span className="text-[11px] sm:text-xs font-mono font-bold text-amber-300 uppercase tracking-wider truncate">
-                TRANSMISSION LOCKED · WELCOME &amp; VISION
-              </span>
-            </div>
+          {/* Distinct Roadmap Top Hairline & Ambient Glows */}
+          <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-cyan-400/80 via-teal-300/85 via-purple-400/80 to-amber-300/80 pointer-events-none" />
+          <div className="absolute -top-28 left-1/3 w-96 h-72 bg-teal-500/10 rounded-full blur-3xl pointer-events-none" />
+          <div className="absolute -bottom-28 right-1/4 w-80 h-72 bg-purple-600/10 rounded-full blur-3xl pointer-events-none" />
 
-            <div className="flex items-center gap-2 text-[10px] sm:text-[10.5px] font-mono text-white/60 shrink-0">
-              <span className="px-2.5 py-1 rounded-lg bg-amber-950/80 border border-amber-400/40 text-amber-300 font-bold whitespace-nowrap shadow-sm text-[9.5px] sm:text-[10.5px]">
-                🔒 RELEASE: JANUARY 9, 2027
-              </span>
-              <span className="hidden sm:inline px-2 py-0.5 rounded bg-black/60 border border-white/10 text-white/80">
-                16:9 CINEMATIC · 4K UHD
-              </span>
-            </div>
-          </div>
+          {/* Widget 02 Header */}
+          <div className="relative z-10 px-5 py-4 sm:px-8 sm:py-6 border-b border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-1.5 min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-teal-950/90 border border-teal-400/50 text-[10px] font-mono font-extrabold tracking-widest uppercase text-teal-200 shadow-[0_0_14px_rgba(45,212,191,0.22)]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-teal-300 animate-pulse shrink-0" />
+                  <span>02 · CREATE YOUR WORLD</span>
+                </span>
+                <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-white/[0.05] border border-white/15 text-[10px] font-mono font-bold tracking-wider uppercase text-cyan-200/90">
+                  4-STEP ROADMAP
+                </span>
+              </div>
 
-          {/* Video Canvas Container: Generous min-height on mobile/iPad portrait to eliminate edge-crowding */}
-          <div className="relative min-h-[390px] sm:min-h-[430px] md:min-h-[440px] lg:min-h-0 lg:aspect-[16/9] w-full overflow-hidden bg-[#04060c] flex items-center justify-center">
-            {/* Visual Poster & Ambient Scanlines */}
-            <img
-              src={akinoyaVistaImg}
-              alt="Äkinoya Vista Transmission"
-              loading="lazy"
-              decoding="async"
-              className="w-full h-full object-cover brightness-75 filter group-hover/video:scale-102 transition-transform duration-1000"
-            />
-
-            {/* Cinematic Gradient Vignette */}
-            <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-black/70 pointer-events-none" />
-
-            {/* Glowing Amber/Gold Ambient Core */}
-            <div className="absolute inset-0 bg-amber-500/10 blur-3xl pointer-events-none" />
-
-            {/* Glowing Cyan Vector Scanline Overlay */}
-            <div
-              className="absolute inset-0 opacity-[0.12] pointer-events-none"
-              style={{
-                backgroundImage: 'repeating-linear-gradient(0deg, rgba(0,242,254,0.15) 0px, transparent 2px, transparent 4px)',
-              }}
-            />
-
-            {/* Gold Lock Overlay (Spacious, beautifully padded & centered) */}
-            <div className="absolute inset-0 flex flex-col items-center justify-center p-4 xs:p-6 sm:p-8 md:p-10 text-center space-y-3 sm:space-y-4 z-20">
-              {/* Prominent Gold Lock Icon */}
-              <div
-                onClick={() => {
-                  soundManager.playTone(330, 0.08);
-                  alert(
-                    "🔒 Personal Studio Transmission Locked\n\nPersonal Studio Transmission will be available on release day: January 9, 2027.\n\nOdi's personal welcome & system breakdown recorded live from the home studio."
-                  );
-                }}
-                className="relative group/lock flex items-center justify-center cursor-pointer shrink-0"
-                title="Personal Studio Transmission will be available on release day: January 9, 2027"
+              <h2
+                id="create-your-world-heading"
+                className="text-xl sm:text-2xl lg:text-3xl font-display font-black text-white tracking-wide leading-tight"
               >
-                <div className="absolute -inset-4 rounded-full bg-amber-400/25 blur-2xl group-hover/lock:bg-amber-400/40 transition-all duration-300" />
-                <div className="w-14 h-14 sm:w-16 sm:h-16 md:w-20 md:h-20 rounded-full bg-gradient-to-tr from-amber-500 via-yellow-400 to-amber-300 text-black flex items-center justify-center shadow-[0_0_40px_rgba(245,158,11,0.6)] group-hover/lock:scale-110 transition-transform border-2 border-amber-200">
-                  <Lock className="w-6 h-6 sm:w-8 sm:h-8 md:w-9 md:h-9 text-black fill-black/20" />
-                </div>
-              </div>
-
-              {/* Gold Lock Overlay Badge & Text */}
-              <div className="space-y-2 sm:space-y-2.5 max-w-xl px-2">
-                <div>
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 sm:px-4 sm:py-1.5 rounded-full bg-amber-950/90 border border-amber-400/60 text-amber-300 font-mono text-[9px] xs:text-[9.5px] sm:text-xs font-bold tracking-wider sm:tracking-widest uppercase shadow-md max-w-full">
-                    <Lock className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-400 shrink-0" />
-                    <span className="truncate">TRANSMISSION LOCKED · RELEASES JANUARY 9, 2027</span>
-                  </span>
-                </div>
-
-                <h3 className="text-base xs:text-lg sm:text-xl md:text-2xl font-display font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-yellow-300 to-amber-400 drop-shadow-md leading-snug px-2">
-                  Personal Studio Transmission will be available on release day: January 9, 2027
-                </h3>
-
-                <p className="text-xs sm:text-sm text-amber-100/90 font-sans drop-shadow-sm max-w-md mx-auto leading-relaxed px-2">
-                  Odi&apos;s personal welcome &amp; system breakdown recorded live from the home studio.
-                </p>
-
-                <div className="pt-1 flex items-center justify-center gap-2 text-[10px] sm:text-xs font-mono text-white/50 tracking-wider">
-                  <span>STUDIO 4K RAW MASTER</span>
-                  <span>·</span>
-                  <span>RECORDED FROM HOME STUDIO</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </motion.div>
-
-        {/* ======================================================== */}
-        {/* THE NARRATIVE & META-VISION (3 CORE PILLARS)             */}
-        {/* ======================================================== */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-stretch">
-          {/* Pillar 1: Production Workflow PDF Folder */}
-          <div className="p-6 rounded-3xl bg-[#070b16] border border-cyan-500/35 space-y-3.5 shadow-[0_0_30px_rgba(0,242,254,0.12)] flex flex-col justify-between">
-            <div className="space-y-2.5">
-              <div className="w-10 h-10 rounded-xl bg-cyan-950/80 border border-cyan-400/50 flex items-center justify-center text-cyan-300 shadow-[0_0_15px_rgba(0,242,254,0.3)]">
-                <Sliders className="w-5 h-5 text-cyan-400" />
-              </div>
-              <span className="text-[10px] font-mono font-bold text-cyan-400 uppercase tracking-wider block">
-                PILLAR 01 · 2D PRODUCTION WORKFLOW PDFS
-              </span>
-              <h3 className="text-lg font-display font-extrabold text-white">
-                Odi&apos;s 2D Production Workflow Folder
-              </h3>
-              <p className="text-xs sm:text-sm text-white/75 font-sans leading-relaxed">
-                Download Odi&apos;s living 2D Production Workflow dossier inside Folder 01—covering Sillow Mill&apos;s 2D visual style, Higgsfield-to-2D visualizer recipes, seamless looping, and direct Q&amp;A inside the Pioneer Lounge.
+                Create Your World
+              </h2>
+              <p className="text-xs sm:text-sm text-cyan-100/75 font-sans leading-relaxed">
+                How to forge your own planet in the Sillow Mill Universe
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={onNavigateToWorkflows}
-              className="pt-2 text-xs font-mono font-bold text-cyan-300 hover:text-cyan-100 flex items-center gap-1.5 transition-colors cursor-pointer group"
-            >
-              <span>Open 2D Workflow Dossier (Folder 01)</span>
-              <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
-            </button>
-          </div>
-
-          {/* Pillar 2: Drive Asset Vault Deliverables */}
-          <div className="p-6 rounded-3xl bg-[#070b16] border border-purple-500/35 space-y-3.5 shadow-[0_0_30px_rgba(177,66,240,0.12)] flex flex-col justify-between">
-            <div className="space-y-2.5">
-              <div className="w-10 h-10 rounded-xl bg-purple-950/80 border border-purple-400/50 flex items-center justify-center text-purple-300 shadow-[0_0_15px_rgba(177,66,240,0.3)]">
-                <FolderDown className="w-5 h-5 text-purple-400" />
-              </div>
-              <span className="text-[10px] font-mono font-bold text-purple-400 uppercase tracking-wider block">
-                PILLAR 02 · ALL-ACCESS MEMBER VAULT
-              </span>
-              <h3 className="text-lg font-display font-extrabold text-white">
-                5-Folder Drive Asset Vault
-              </h3>
-              <p className="text-xs sm:text-sm text-white/75 font-sans leading-relaxed">
-                Five dedicated member folders inside one clean directory: 2D Production Workflow Dossier,
-                Logic Template &amp; Vocal Chain, Monthly A Cappella Stems (unlocking on the 9th),
-                Unreleased Music, and the Digital Comic Book.
-              </p>
+            <div className="hidden sm:flex items-center gap-2 text-[10px] font-mono tracking-widest uppercase text-teal-200/85 px-3 py-1.5 rounded-xl bg-teal-950/40 border border-teal-400/25 shrink-0 self-start sm:self-center">
+              <Globe2 className="w-3.5 h-3.5 text-teal-300 shrink-0" />
+              <span>FEATURED IN UPCOMING VISUALIZERS</span>
             </div>
-
-            <button
-              type="button"
-              onClick={onNavigateToVault}
-              className="pt-2 text-xs font-mono font-bold text-purple-300 hover:text-purple-100 flex items-center gap-1.5 transition-colors cursor-pointer group"
-            >
-              <span>Inspect Drive Asset Vault</span>
-              <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
-            </button>
           </div>
 
-          {/* Pillar 3: Sovereign Planet Governance & VR Meta-Experience */}
-          <div className="p-6 rounded-3xl bg-[#070b16] border border-amber-500/35 space-y-3.5 shadow-[0_0_30px_rgba(245,158,11,0.12)] flex flex-col justify-between">
-            <div className="space-y-2.5">
-              <div className="w-10 h-10 rounded-xl bg-amber-950/80 border border-amber-400/50 flex items-center justify-center text-amber-300 shadow-[0_0_15px_rgba(245,158,11,0.3)]">
-                <Globe2 className="w-5 h-5 text-amber-400" />
-              </div>
-              <span className="text-[10px] font-mono font-bold text-amber-400 uppercase tracking-wider block">
-                PILLAR 03 · THE META-VISION
-              </span>
-              <h3 className="text-lg font-display font-extrabold text-white">
-                Planetary Governance &amp; VR Galaxy
-              </h3>
-              <p className="text-xs sm:text-sm text-white/75 font-sans leading-relaxed">
-                Every member will forge, name, and govern their own custom planet. What begins as
-                lore dossiers and leaderboard voting will directly evolve into a fully immersive,
-                interconnected VR/Meta-Experience in the future.
-              </p>
+          {/* 4-Step Interactive Roadmap:
+              - Mobile (< 640px): Vertical timeline rail with glowing numbered nodes
+              - Tablet (640px..1023px): Balanced 2x2 grid
+              - Desktop (>= 1024px): 4-column horizontal roadmap with glowing gradient connector line */}
+          <div className="relative z-10 p-5 sm:p-8">
+            <div className="relative">
+              {/* Mobile Vertical Glowing Timeline Rail (< sm only) */}
+              <div
+                aria-hidden="true"
+                className="sm:hidden absolute left-[19px] top-6 bottom-6 w-[2px] bg-gradient-to-b from-cyan-400/75 via-teal-400/65 via-purple-400/65 to-amber-400/75 shadow-[0_0_12px_rgba(45,212,191,0.4)] rounded-full pointer-events-none"
+              />
+
+              {/* Desktop Horizontal Glowing Gradient Connector Line (lg+ only) */}
+              <div
+                aria-hidden="true"
+                className="hidden lg:block absolute top-1/2 left-8 right-8 h-[2px] -translate-y-1/2 bg-gradient-to-r from-cyan-400/60 via-teal-300/60 via-purple-400/60 to-amber-400/65 shadow-[0_0_14px_rgba(56,189,248,0.4)] pointer-events-none"
+              />
+
+              <ol className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-5 items-stretch">
+                {CREATE_WORLD_STEPS.map((step, index) => {
+                  const Icon = step.icon;
+                  const isLast = index === CREATE_WORLD_STEPS.length - 1;
+
+                  return (
+                    <li key={step.number} className="relative flex items-stretch gap-3 sm:block">
+                      {/* Mobile Timeline Node (< sm only) */}
+                      <div
+                        aria-hidden="true"
+                        className="sm:hidden relative z-10 mt-4 w-10 h-10 rounded-xl bg-[#050c19] border border-cyan-400/45 flex items-center justify-center shrink-0 shadow-[0_0_16px_rgba(0,0,0,0.85),0_0_12px_rgba(56,189,248,0.2)]"
+                      >
+                        <span className={`font-mono text-xs font-black ${step.accent.badgeText}`}>
+                          {step.number}
+                        </span>
+                      </div>
+
+                      {/* Equal-Height Glassmorphic Roadmap Step Card */}
+                      <div
+                        className={`hub-card-interactive relative flex-1 h-full rounded-2xl bg-gradient-to-br ${step.accent.cardTint} border ${step.accent.border} p-4 sm:p-5 flex flex-col justify-between gap-3 shadow-[0_10px_30px_rgba(0,0,0,0.6)] overflow-hidden`}
+                      >
+                        {/* Soft Top-Edge Accent Highlight */}
+                        <div
+                          aria-hidden="true"
+                          className={`absolute inset-x-4 top-0 h-[1.5px] bg-gradient-to-r from-transparent ${step.accent.topLine} to-transparent pointer-events-none`}
+                        />
+
+                        {/* Large Subtle Translucent Watermark Step Number */}
+                        <span
+                          aria-hidden="true"
+                          className={`absolute -top-2 right-2.5 text-6xl sm:text-[4.25rem] font-display font-black tracking-tighter leading-none opacity-[0.075] select-none pointer-events-none ${step.accent.watermarkText}`}
+                        >
+                          {step.number}
+                        </span>
+
+                        <div className="relative z-10 space-y-3">
+                          <div
+                            className={`w-10 h-10 rounded-xl ${step.accent.iconBg} border ${step.accent.iconBorder} flex items-center justify-center ${step.accent.iconText} shrink-0 shadow-[0_0_16px_rgba(0,0,0,0.5)]`}
+                          >
+                            <Icon className="w-5 h-5" />
+                          </div>
+
+                          <div className="space-y-1.5 min-w-0">
+                            <h3 className="text-sm sm:text-base font-display font-extrabold text-white tracking-wide leading-snug">
+                              {step.title}
+                            </h3>
+                            <p className="text-xs sm:text-[13px] text-white/75 font-sans leading-relaxed">
+                              {step.description}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Desktop Roadmap Connector Node between Cards (lg+ only) */}
+                      {!isLast && (
+                        <div
+                          aria-hidden="true"
+                          className="hidden lg:flex absolute top-1/2 -right-4 -translate-y-1/2 z-20 w-6 h-6 rounded-full bg-[#060f1f] border border-cyan-300/55 items-center justify-center text-cyan-200 shadow-[0_0_14px_rgba(56,189,248,0.4)] pointer-events-none"
+                        >
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+            </div>
+          </div>
+
+          {/* Widget 02 Bottom Bar */}
+          <div className="relative z-10 px-5 py-4 sm:px-8 bg-[#030712]/92 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-[10px] sm:text-[11px] font-mono font-bold tracking-widest uppercase text-cyan-200/80">
+              <Sparkles className="w-3.5 h-3.5 text-teal-300 shrink-0" />
+              <span>NO VIDEO NEEDED · JUST SCAN, NAME &amp; CREATE</span>
             </div>
 
             <a
@@ -334,108 +376,264 @@ export const WelcomeVisionPortal: React.FC<WelcomeVisionPortalProps> = ({
                 e.preventDefault();
                 handleClaimPlanetClick();
               }}
-              className="pt-2 text-xs font-mono font-bold text-amber-300 hover:text-amber-100 flex items-center gap-1.5 transition-colors cursor-pointer group"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[44px] rounded-xl bg-gradient-to-r from-cyan-400 via-teal-300 to-cyan-400 hover:from-cyan-300 hover:via-teal-200 hover:to-cyan-300 active:scale-[0.985] text-[#020812] font-mono font-extrabold text-xs tracking-wider uppercase shadow-[0_0_26px_rgba(45,212,191,0.42)] hover:shadow-[0_0_34px_rgba(45,212,191,0.62)] transition-all cursor-pointer shrink-0"
+              style={{ touchAction: 'manipulation' }}
             >
-              <Globe2 className="w-3.5 h-3.5 text-amber-400 group-hover:scale-110 transition-transform shrink-0" />
-              <span>Catch your comic to create your world →</span>
+              <BookOpen className="w-4 h-4 shrink-0" />
+              <span>GET THE ÄKINOYA COMIC BOOK</span>
+              <ArrowRight className="w-3.5 h-3.5 shrink-0" />
             </a>
           </div>
-        </div>
+        </motion.section>
 
         {/* ======================================================== */}
-        {/* INTERACTIVE CALL-TO-ACTIONS (PRIMARY NAVIGATION CTAS)    */}
+        {/* WIDGET 03 — INSIDE THE COMMUNITY HUB (CLICKABLE CARDS)   */}
         {/* ======================================================== */}
-        <div className="p-6 sm:p-8 rounded-3xl bg-[#060a14] border border-cyan-500/40 shadow-[0_0_45px_rgba(0,242,254,0.2)] space-y-6">
-          <div className="text-center space-y-2 max-w-2xl mx-auto">
-            <span className="text-[10.5px] font-mono text-cyan-300 font-extrabold uppercase tracking-widest">
-              COMMENCE YOUR JOURNEY
-            </span>
-            <h2 className="text-xl sm:text-3xl font-display font-black text-white">
-              Where would you like to begin?
+        <motion.section
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.1 }}
+          aria-labelledby="inside-hub-heading"
+          className="relative rounded-2xl sm:rounded-3xl overflow-hidden border border-purple-400/35 bg-gradient-to-br from-[#080c1e]/95 via-[#050915]/96 to-[#0c0719]/96 backdrop-blur-xl shadow-[0_16px_54px_rgba(0,0,0,0.75),0_0_38px_rgba(168,85,247,0.13)]"
+        >
+          {/* Top Bioluminescent Hairline & Ambient Glows */}
+          <div className="absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-purple-400/85 via-cyan-400/80 via-amber-300/80 to-transparent pointer-events-none" />
+          <div className="absolute -top-24 -left-24 w-72 h-72 bg-purple-600/12 rounded-full blur-3xl pointer-events-none" />
+          <div className="absolute -bottom-24 -right-24 w-72 h-72 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
+
+          {/* Widget 03 Header */}
+          <div className="relative z-10 px-5 py-4 sm:px-8 sm:py-6 border-b border-white/10 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-purple-950/90 border border-purple-400/50 text-[10px] font-mono font-extrabold tracking-widest uppercase text-purple-200 shadow-[0_0_12px_rgba(177,66,240,0.22)]">
+                <span className="w-1.5 h-1.5 rounded-full bg-purple-400 shrink-0" />
+                <span>03 · INSIDE THE COMMUNITY HUB</span>
+              </span>
+            </div>
+
+            <h2
+              id="inside-hub-heading"
+              className="text-xl sm:text-2xl lg:text-3xl font-display font-black text-white tracking-wide leading-tight"
+            >
+              Everything Waiting Inside
             </h2>
-            <p className="text-xs sm:text-sm text-white/70 font-sans">
-              Choose your portal into the Äkinoya universe. From step-by-step production theory to
-              real-time community discussion and live planet voting.
+            <p className="text-xs sm:text-sm text-white/75 font-sans leading-relaxed max-w-2xl">
+              Explore the production workflow, unlock member vault drops, and shape the galaxy.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 max-w-4xl mx-auto">
-            {/* CTA 1 */}
-            <button
-              type="button"
-              onClick={() => {
-                soundManager.playTone(600, 0.05);
-                onNavigateToWorkflows();
-              }}
-              className="p-4 sm:p-5 rounded-2xl bg-cyan-400 hover:bg-cyan-300 text-black font-mono font-bold text-xs sm:text-sm transition-all cursor-pointer shadow-[0_0_25px_rgba(0,242,254,0.5)] flex flex-col items-center justify-center gap-2 group hover:scale-[1.02]"
-            >
-              <Sliders className="w-6 h-6 text-black" />
-              <span>Open 2D Workflow Dossier →</span>
-              <span className="text-[10px] font-sans font-normal text-black/70">
-                One living studio dossier
-              </span>
-            </button>
+          {/* 3 Fully Clickable Equal-Height Premium Cards */}
+          <div className="relative z-10 p-5 sm:p-8">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 lg:gap-5 items-stretch">
+              {/* Clickable Card 1: Odi's 2D Production Workflow (Cyan Accent) */}
+              <button
+                type="button"
+                data-accent="cyan"
+                onClick={() => {
+                  soundManager.playTone(600, 0.05);
+                  onNavigateToWorkflows();
+                }}
+                style={{ touchAction: 'manipulation' }}
+                className="hub-pillar-card relative h-full w-full text-left flex flex-col p-5 lg:p-6 rounded-2xl bg-[#050c19]/95 border border-cyan-500/35 shadow-[0_10px_30px_rgba(0,0,0,0.55)] overflow-hidden cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              >
+                {/* Soft Top-Edge Specular Line & Radial Corner Aura Glow */}
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-x-5 top-0 h-px bg-gradient-to-r from-transparent via-cyan-400/65 to-transparent pointer-events-none"
+                />
+                <div
+                  aria-hidden="true"
+                  className="hub-pillar-aura absolute -top-12 -right-12 w-44 h-44 rounded-full bg-cyan-500/20 blur-3xl pointer-events-none"
+                />
 
-            {/* CTA 2 */}
-            <button
-              type="button"
-              onClick={() => {
-                soundManager.playTone(600, 0.05);
-                onNavigateToVault();
-              }}
-              className="p-4 sm:p-5 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/20 hover:border-cyan-400 text-white font-mono font-bold text-xs sm:text-sm transition-all cursor-pointer flex flex-col items-center justify-center gap-2 group hover:scale-[1.02]"
-            >
-              <FolderDown className="w-6 h-6 text-cyan-400" />
-              <span>Inspect Drive Asset Vault →</span>
-              <span className="text-[10px] font-sans font-normal text-white/60">
-                5 Exclusive Member Folders
-              </span>
-            </button>
+                <div className="relative z-10 space-y-3 flex-1 pb-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="w-10 h-10 rounded-xl bg-cyan-950/90 border border-cyan-400/55 flex items-center justify-center text-cyan-300 shadow-[0_0_16px_rgba(0,242,254,0.25)] shrink-0">
+                      <Sliders className="w-5 h-5 text-cyan-300" />
+                    </div>
+                    <span
+                      aria-hidden="true"
+                      className="hub-pillar-corner-arrow w-8 h-8 rounded-full bg-cyan-950/70 border border-cyan-400/35 flex items-center justify-center text-cyan-300 shrink-0"
+                    >
+                      <ArrowUpRight className="w-4 h-4" />
+                    </span>
+                  </div>
 
-            {/* CTA 3 */}
-            <a
-              href="/#edition"
-              onClick={(e) => {
-                e.preventDefault();
-                handleClaimPlanetClick();
-              }}
-              className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-amber-500/25 via-yellow-500/20 to-amber-500/25 hover:from-amber-500/35 hover:to-yellow-500/30 border border-amber-400/60 text-amber-300 font-mono font-bold text-xs sm:text-sm transition-all cursor-pointer flex flex-col items-center justify-center gap-2 group hover:scale-[1.02] shadow-[0_0_20px_rgba(245,158,11,0.2)] text-center"
-            >
-              <div className="flex items-center gap-1.5">
-                <Globe2 className="w-5 h-5 text-amber-400 shrink-0" />
-                <span className="text-[10px] px-2 py-0.5 rounded bg-amber-400/20 border border-amber-400/40 text-amber-300 font-mono font-extrabold uppercase">
-                  Physical Comic Exclusive
-                </span>
-              </div>
-              <span>Catch your comic to create your world</span>
-              <span className="text-[10px] font-sans font-normal text-amber-200/80">
-                Get your comic to create your planet via the final page QR code
-              </span>
-            </a>
+                  <div className="space-y-1.5">
+                    <span className="text-[10px] font-mono font-bold text-cyan-400 uppercase tracking-wider block">
+                      FOLDER 01 · PRODUCTION DOSSIER
+                    </span>
+                    <h3 className="text-base lg:text-lg font-display font-extrabold text-white leading-snug">
+                      Odi&apos;s 2D Production Workflow
+                    </h3>
+                    <p className="text-xs sm:text-[13px] text-white/75 font-sans leading-relaxed">
+                      Download Odi&apos;s living 2D Production Workflow dossier covering Sillow
+                      Mill&apos;s visual style, Higgsfield-to-2D visualizer recipes, seamless
+                      looping, and direct Q&amp;A inside the Pioneer Lounge.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Tactile Pill CTA (Aligned on Exact Bottom Baseline) */}
+                <div className="relative z-10 mt-auto w-full">
+                  <span className="w-full min-h-[44px] px-4 py-2 rounded-full bg-cyan-500/15 border border-cyan-400/45 text-cyan-200 font-mono font-bold text-[11px] sm:text-xs tracking-wide inline-flex items-center justify-between gap-2 shadow-[0_0_16px_rgba(34,211,238,0.12)]">
+                    <span className="leading-snug">Open 2D Workflow Dossier</span>
+                    <ArrowRight className="hub-pillar-cta-arrow w-3.5 h-3.5 shrink-0 text-cyan-300" />
+                  </span>
+                </div>
+              </button>
+
+              {/* Clickable Card 2: 5-Folder Drive Asset Vault (Purple Accent) */}
+              <button
+                type="button"
+                data-accent="purple"
+                onClick={() => {
+                  soundManager.playTone(600, 0.05);
+                  onNavigateToVault();
+                }}
+                style={{ touchAction: 'manipulation' }}
+                className="hub-pillar-card relative h-full w-full text-left flex flex-col p-5 lg:p-6 rounded-2xl bg-[#08091a]/95 border border-purple-500/35 shadow-[0_10px_30px_rgba(0,0,0,0.55)] overflow-hidden cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
+              >
+                {/* Soft Top-Edge Specular Line & Radial Corner Aura Glow */}
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-x-5 top-0 h-px bg-gradient-to-r from-transparent via-purple-400/65 to-transparent pointer-events-none"
+                />
+                <div
+                  aria-hidden="true"
+                  className="hub-pillar-aura absolute -top-12 -right-12 w-44 h-44 rounded-full bg-purple-500/20 blur-3xl pointer-events-none"
+                />
+
+                <div className="relative z-10 space-y-3 flex-1 pb-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="w-10 h-10 rounded-xl bg-purple-950/90 border border-purple-400/55 flex items-center justify-center text-purple-300 shadow-[0_0_16px_rgba(177,66,240,0.25)] shrink-0">
+                      <FolderDown className="w-5 h-5 text-purple-300" />
+                    </div>
+                    <span
+                      aria-hidden="true"
+                      className="hub-pillar-corner-arrow w-8 h-8 rounded-full bg-purple-950/70 border border-purple-400/35 flex items-center justify-center text-purple-300 shrink-0"
+                    >
+                      <ArrowUpRight className="w-4 h-4" />
+                    </span>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <span className="text-[10px] font-mono font-bold text-purple-400 uppercase tracking-wider block">
+                      ALL-ACCESS MEMBER VAULT
+                    </span>
+                    <h3 className="text-base lg:text-lg font-display font-extrabold text-white leading-snug">
+                      5-Folder Drive Asset Vault
+                    </h3>
+                    <p className="text-xs sm:text-[13px] text-white/75 font-sans leading-relaxed">
+                      Five dedicated member folders in one directory: 2D Production Workflow
+                      Dossier, Logic Template &amp; Vocal Chain, Monthly A Cappella Stems,
+                      Unreleased Music, and the Digital Comic Book.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Tactile Pill CTA (Aligned on Exact Bottom Baseline) */}
+                <div className="relative z-10 mt-auto w-full">
+                  <span className="w-full min-h-[44px] px-4 py-2 rounded-full bg-purple-500/15 border border-purple-400/45 text-purple-200 font-mono font-bold text-[11px] sm:text-xs tracking-wide inline-flex items-center justify-between gap-2 shadow-[0_0_16px_rgba(168,85,247,0.12)]">
+                    <span className="leading-snug">Inspect Drive Asset Vault</span>
+                    <ArrowRight className="hub-pillar-cta-arrow w-3.5 h-3.5 shrink-0 text-purple-300" />
+                  </span>
+                </div>
+              </button>
+
+              {/* Clickable Card 3: Community Planets & Visualizers (Amber/Gold Accent) */}
+              <a
+                href="/#edition"
+                data-accent="amber"
+                onClick={(e) => {
+                  e.preventDefault();
+                  handleClaimPlanetClick();
+                }}
+                style={{ touchAction: 'manipulation' }}
+                className="hub-pillar-card relative h-full w-full text-left flex flex-col p-5 lg:p-6 rounded-2xl bg-[#0c0a17]/95 border border-amber-500/35 shadow-[0_10px_30px_rgba(0,0,0,0.55)] overflow-hidden cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+              >
+                {/* Soft Top-Edge Specular Line & Radial Corner Aura Glow */}
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-x-5 top-0 h-px bg-gradient-to-r from-transparent via-amber-400/65 to-transparent pointer-events-none"
+                />
+                <div
+                  aria-hidden="true"
+                  className="hub-pillar-aura absolute -top-12 -right-12 w-44 h-44 rounded-full bg-amber-500/20 blur-3xl pointer-events-none"
+                />
+
+                <div className="relative z-10 space-y-3 flex-1 pb-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="w-10 h-10 rounded-xl bg-amber-950/90 border border-amber-400/55 flex items-center justify-center text-amber-300 shadow-[0_0_16px_rgba(245,158,11,0.25)] shrink-0">
+                      <Globe2 className="w-5 h-5 text-amber-300" />
+                    </div>
+                    <span
+                      aria-hidden="true"
+                      className="hub-pillar-corner-arrow w-8 h-8 rounded-full bg-amber-950/70 border border-amber-400/35 flex items-center justify-center text-amber-300 shrink-0"
+                    >
+                      <ArrowUpRight className="w-4 h-4" />
+                    </span>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <span className="text-[10px] font-mono font-bold text-amber-400 uppercase tracking-wider block">
+                      SHARED SCI-FI UNIVERSE
+                    </span>
+                    <h3 className="text-base lg:text-lg font-display font-extrabold text-white leading-snug">
+                      Community Planets &amp; Visualizers
+                    </h3>
+                    <p className="text-xs sm:text-[13px] text-white/75 font-sans leading-relaxed">
+                      Every fan can forge, name, and shape their own custom planet. Community worlds
+                      join the living Sillow Mill galaxy and can be featured directly in upcoming{' '}
+                      <em>Äkinoya</em> visualizers.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Tactile Pill CTA (Aligned on Exact Bottom Baseline) */}
+                <div className="relative z-10 mt-auto w-full">
+                  <span className="w-full min-h-[44px] px-4 py-2 rounded-full bg-amber-500/15 border border-amber-400/45 text-amber-200 font-mono font-bold text-[11px] sm:text-xs tracking-wide inline-flex items-center justify-between gap-2 shadow-[0_0_16px_rgba(245,158,11,0.12)]">
+                    <span className="leading-snug">Get Comic &amp; Create World</span>
+                    <ArrowRight className="hub-pillar-cta-arrow w-3.5 h-3.5 shrink-0 text-amber-300" />
+                  </span>
+                </div>
+              </a>
+            </div>
           </div>
 
-          {/* Quick Sub-Links to Chat & Leaderboard */}
-          <div className="pt-4 border-t border-white/10 flex flex-wrap items-center justify-center gap-4 text-xs font-mono text-white/60">
-            <span>Also explore:</span>
-            <button
-              type="button"
-              onClick={onNavigateToDiscussion}
-              className="text-cyan-300 hover:text-white flex items-center gap-1 underline transition-colors cursor-pointer"
-            >
-              <MessageSquare className="w-3.5 h-3.5" />
-              <span>Pioneer Lounge &amp; Vault Drops</span>
-            </button>
-            <span>·</span>
-            <button
-              type="button"
-              onClick={onNavigateToLeaderboard}
-              className="text-amber-300 hover:text-white flex items-center gap-1 underline transition-colors cursor-pointer"
-            >
-              <Trophy className="w-3.5 h-3.5" />
-              <span>Favorite Planets Leaderboard</span>
-            </button>
+          {/* Subtle Quick-Jump Footer Strip for Lounge & Leaderboard (44px touch targets on mobile) */}
+          <div className="relative z-10 px-5 py-3.5 sm:px-8 bg-[#030712]/92 border-t border-white/10 flex flex-wrap items-center justify-center sm:justify-between gap-3 text-xs font-mono text-white/60">
+            <span className="text-[10.5px] tracking-wider uppercase text-white/50">
+              ALSO INSIDE THE COMMUNITY HUB:
+            </span>
+            <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-4">
+              <button
+                type="button"
+                onClick={() => {
+                  soundManager.playTone(580, 0.04);
+                  onNavigateToDiscussion();
+                }}
+                className="px-2 py-1 text-cyan-300 hover:text-white inline-flex items-center gap-1.5 transition-colors cursor-pointer min-h-[44px] sm:min-h-0"
+                style={{ touchAction: 'manipulation' }}
+              >
+                <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+                <span>Pioneer Lounge &amp; Vault Drops</span>
+              </button>
+              <span className="hidden sm:inline text-white/25">·</span>
+              <button
+                type="button"
+                onClick={() => {
+                  soundManager.playTone(580, 0.04);
+                  onNavigateToLeaderboard();
+                }}
+                className="px-2 py-1 text-amber-300 hover:text-white inline-flex items-center gap-1.5 transition-colors cursor-pointer min-h-[44px] sm:min-h-0"
+                style={{ touchAction: 'manipulation' }}
+              >
+                <Trophy className="w-3.5 h-3.5 shrink-0" />
+                <span>Favorite Planets Leaderboard</span>
+              </button>
+            </div>
           </div>
-        </div>
+        </motion.section>
       </div>
     </div>
   );

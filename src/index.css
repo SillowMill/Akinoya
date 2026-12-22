@@ -106,6 +106,60 @@
   transform: scale(0.99) translateZ(0);
 }
 
+/* Fully clickable premium pillar cards in Welcome & Vision (Widget 03)
+   Hover lift, corner aura boost, and arrow nudges strictly gated to hover-capable pointers */
+.hub-pillar-card {
+  transition: border-color 260ms ease, box-shadow 260ms ease, transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.hub-pillar-card .hub-pillar-aura {
+  opacity: 0.45;
+  transition: opacity 320ms ease, transform 320ms ease;
+}
+.hub-pillar-card .hub-pillar-corner-arrow,
+.hub-pillar-card .hub-pillar-cta-arrow {
+  transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1), background-color 240ms ease, border-color 240ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .hub-pillar-card:hover {
+    transform: translateY(-3px) translateZ(0);
+  }
+  .hub-pillar-card:hover .hub-pillar-aura {
+    opacity: 0.95;
+    transform: scale(1.12);
+  }
+  .hub-pillar-card:hover .hub-pillar-corner-arrow {
+    transform: translate(2px, -2px);
+  }
+  .hub-pillar-card:hover .hub-pillar-cta-arrow {
+    transform: translateX(3px);
+  }
+  .hub-pillar-card[data-accent="cyan"]:hover {
+    border-color: rgba(34, 211, 238, 0.78);
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.75), 0 0 30px rgba(34, 211, 238, 0.24);
+  }
+  .hub-pillar-card[data-accent="purple"]:hover {
+    border-color: rgba(192, 132, 252, 0.78);
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.75), 0 0 30px rgba(177, 66, 240, 0.24);
+  }
+  .hub-pillar-card[data-accent="amber"]:hover {
+    border-color: rgba(251, 191, 36, 0.78);
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.75), 0 0 30px rgba(245, 158, 11, 0.24);
+  }
+}
+.hub-pillar-card:active {
+  transform: scale(0.985) translateZ(0);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hub-card-interactive,
+  .hub-pillar-card,
+  .hub-pillar-card .hub-pillar-aura,
+  .hub-pillar-card .hub-pillar-corner-arrow,
+  .hub-pillar-card .hub-pillar-cta-arrow {
+    transition: none !important;
+    transform: none !important;
+  }
+}
+
 /* Auth Gateway & Workflow Deep-Dive Mobile Viewport & Scroll Containment */
 .auth-gateway {
   max-height: 92vh;
