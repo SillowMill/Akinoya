@@ -277,10 +277,10 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
                   </p>
                 </div>
 
-                {/* Desktop & Tablet (>=768px) Inline Price Block — Completely Untouched */}
+                {/* Desktop & Tablet (>=768px) Inline Price Block — Clean Bright Sky/Cyan Text (Zero Background Box) */}
                 <div className="hidden md:block pt-1 space-y-1.5">
-                  <div className="flex flex-wrap items-baseline gap-2">
-                    <span className="text-4xl xl:text-[44px] font-display font-black text-sky-300 tracking-tight drop-shadow-[0_2px_16px_rgba(56,189,248,0.4)] whitespace-nowrap inline-flex items-baseline gap-0.5 leading-none">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span className="text-4xl xl:text-[44px] font-display font-black text-sky-300 tracking-tight leading-none whitespace-nowrap inline-flex items-baseline gap-0.5 bg-transparent">
                       <span>€</span>
                       <span>19,99</span>
                     </span>
@@ -295,14 +295,14 @@ export const TwoColumnPricingSection: React.FC<TwoColumnPricingSectionProps> = (
               </div>
             </div>
 
-            {/* Mobile-Only (<768px) Full-Width Price Strip Directly Below Cover + Title Row (Zero Empty Void) */}
-            <div className="md:hidden rounded-2xl bg-sky-950/45 border border-sky-300/30 px-3.5 py-2.5 flex flex-col gap-1 shadow-[inset_0_1px_0_rgba(125,211,252,0.12)]">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[22px] xs:text-2xl font-display font-black text-sky-300 tracking-tight drop-shadow-[0_2px_14px_rgba(56,189,248,0.4)] whitespace-nowrap inline-flex items-baseline gap-0.5 leading-none">
+            {/* Mobile-Only (<768px) Price Block Directly on Dark Card Surface (Zero Background Box, Mirrors €60,00) */}
+            <div className="md:hidden pt-0.5 flex flex-col gap-1.5 bg-transparent">
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
+                <span className="text-[24px] sm:text-2xl font-display font-black text-sky-300 tracking-tight leading-none whitespace-nowrap inline-flex items-baseline gap-0.5 bg-transparent">
                   <span>€</span>
                   <span>19,99</span>
                 </span>
-                <span className="px-2 py-0.5 rounded-full bg-sky-400/15 border border-sky-300/40 text-sky-200 font-mono text-[9px] font-bold uppercase tracking-wider whitespace-nowrap shrink-0">
+                <span className="px-2 py-0.5 rounded-full bg-sky-400/15 border border-sky-300/40 text-sky-200 font-mono text-[8.5px] sm:text-[9.5px] font-bold uppercase tracking-wide whitespace-nowrap shrink-0">
                   ONE-TIME PURCHASE
                 </span>
               </div>
