@@ -840,10 +840,11 @@ export default function App() {
         </aside>
       )}
 
-      {/* Creative Studio Top Announcement Bar (above main header, hidden inside fullscreen Galaxy & on /services itself) */}
+      {/* Creative Studio Top Announcement Bar (above main header, hidden inside fullscreen Galaxy, on /services, and on mobile inside Community Hub) */}
       {route !== 'galaxy' && route !== 'services' && (
         <PioneerCampaignBanner
           isUnlocked={isSiteUnlocked}
+          hideOnMobile={route === 'community'}
           onNavigateToServices={() => navigateTo('services', '/services')}
         />
       )}

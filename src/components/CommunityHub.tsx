@@ -1117,7 +1117,10 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
       {/* Top Universal Header Bar (static: sits above the internal scroller, never repositions during scroll) */}
       <header
         ref={hubHeaderRef}
-        className="hub-sticky-header hub-static-header relative shrink-0 z-50 transform-gpu w-full border-b border-white/10 bg-[#0a0b10] px-2.5 sm:px-6 py-2.5 flex items-center justify-between gap-2 sm:gap-3 w-full max-w-full overflow-visible"
+        className="hub-sticky-header hub-static-header relative shrink-0 z-50 transform-gpu w-full border-b border-white/10 bg-[#0a0b10] px-2.5 sm:px-6 py-2.5 flex items-center justify-between gap-2 sm:gap-3 max-w-full overflow-visible"
+        style={{
+          paddingTop: 'max(0.625rem, env(safe-area-inset-top, 0px))',
+        }}
       >
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <button

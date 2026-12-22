@@ -9,6 +9,8 @@ import { soundManager } from '../utils/audio';
 
 interface PioneerCampaignBannerProps {
   onNavigateToServices?: () => void;
+  /** Hide the announcement bar on mobile (< 768px) while keeping it on tablet & desktop */
+  hideOnMobile?: boolean;
   /** Legacy props retained for backwards compatibility */
   onOpenClaimModal?: () => void;
   isUnlocked?: boolean;
@@ -20,6 +22,7 @@ interface PioneerCampaignBannerProps {
  */
 export const PioneerCampaignBanner: React.FC<PioneerCampaignBannerProps> = ({
   onNavigateToServices,
+  hideOnMobile = false,
 }) => {
   const handleOpenServices = (e: React.MouseEvent<HTMLAnchorElement>) => {
     // Preserve native new-tab / modifier-click behavior
@@ -44,7 +47,9 @@ export const PioneerCampaignBanner: React.FC<PioneerCampaignBannerProps> = ({
   return (
     <aside
       aria-label="Creative Studio Services Announcement"
-      className="relative z-40 w-full shrink-0 bg-[#030712]/98 border-b border-cyan-500/25 px-3 sm:px-4 md:px-6 py-1.5 sm:py-2 shadow-[0_2px_18px_rgba(0,0,0,0.65)] overflow-hidden m-0"
+      className={`${
+        hideOnMobile ? 'hidden md:flex' : 'flex'
+      } relative z-40 w-full shrink-0 bg-[#030712]/98 border-b border-cyan-500/25 px-3 sm:px-4 md:px-6 py-1.5 sm:py-2 shadow-[0_2px_18px_rgba(0,0,0,0.65)] overflow-hidden m-0`}
       style={{
         paddingTop: 'max(0.375rem, env(safe-area-inset-top, 0px))',
       }}
@@ -59,7 +64,7 @@ export const PioneerCampaignBanner: React.FC<PioneerCampaignBannerProps> = ({
         className="absolute inset-x-12 bottom-0 h-px bg-gradient-to-r from-transparent via-amber-400/35 via-cyan-400/40 to-transparent pointer-events-none"
       />
 
-      <div className="relative max-w-7xl mx-auto flex items-center justify-between min-w-0">
+      <div className="relative w-full max-w-7xl mx-auto flex items-center justify-between min-w-0">
         {/* Permanently visible, full-bar clickable link routing cleanly to /services */}
         <a
           href="/services"
