@@ -54,3 +54,12 @@ declare module '*.MP4' {
   const src: string;
   export default src;
 }
+
+declare module 'virtual:environment-shorts' {
+  export interface RawEnvironmentShortFile {
+    filename: string;
+    posterFilename: string | null;
+    webFilename?: string | null;
+  }
+  export const ENVIRONMENT_SHORT_FILES: RawEnvironmentShortFile[];
+}

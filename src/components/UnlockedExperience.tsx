@@ -93,6 +93,8 @@ import {
 } from '../utils/pioneer';
 import { PlanetDossierModal } from './PlanetDossierModal';
 import { VisualizerPlayerModal } from './VisualizerPlayerModal';
+import { EnvironmentShortsSection } from './EnvironmentShortsSection';
+import { ENVIRONMENT_SHORTS_COUNTS } from '../data/environmentShorts';
 import { MyAssetsMasterCarousel } from './MyAssetsMasterCarousel';
 import { WorldReleaseStatusBanner } from './WorldReleaseStatusBanner';
 import { PlanetCardStarfield } from './PlanetCardStarfield';
@@ -299,6 +301,8 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
     }
     return 'pass';
   });
+
+  const [visualizerHubTab, setVisualizerHubTab] = useState<'project' | 'environment'>('project');
 
   const [passSubView, setPassSubView] = useState<'overview' | 'hub'>(() => {
     if (typeof window !== 'undefined') {
@@ -2134,49 +2138,94 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                     {/* Clean Header: Äkinoya Visualizer Hub (Open Access) */}
                     <div
                       id="akinoya-visualizer-archive-header"
-                      className="flex items-start justify-between gap-3 sm:gap-4 border-b border-white/10 pb-3 sm:pb-4 mb-4 sm:mb-5 scroll-mt-20 sm:scroll-mt-24 md:scroll-mt-28"
+                      className="border-b border-white/10 pb-3 sm:pb-4 mb-4 sm:mb-5 space-y-3 sm:space-y-3.5 scroll-mt-20 sm:scroll-mt-24 md:scroll-mt-28"
                     >
-                      <div className="space-y-1.5 min-w-0 flex-1">
-                        {/* Badges in a tight, clean row */}
-                        <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-                          <span className="text-[9px] sm:text-[10px] font-mono px-2 py-0.5 rounded-full bg-cyan-950/80 border border-cyan-400/35 text-cyan-300 font-bold tracking-wider uppercase whitespace-nowrap shadow-sm">
-                            11 PROJECT VISUALIZERS
-                          </span>
-                          <span className="text-[9px] sm:text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-950/80 border border-emerald-400/35 text-emerald-300 font-bold tracking-wider uppercase inline-flex items-center gap-1 whitespace-nowrap shadow-sm">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0 shadow-[0_0_8px_rgba(52,211,153,0.8)]" />
-                            <span>OPEN ACCESS</span>
-                          </span>
+                      <div className="flex items-start justify-between gap-3 sm:gap-4">
+                        <div className="space-y-1.5 min-w-0 flex-1">
+                          {/* Badges in a tight, clean row */}
+                          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                            <span className="text-[9px] sm:text-[10px] font-mono px-2 py-0.5 rounded-full bg-cyan-950/80 border border-cyan-400/35 text-cyan-300 font-bold tracking-wider uppercase whitespace-nowrap shadow-sm">
+                              11 PROJECT VISUALIZERS
+                            </span>
+                            <span className="text-[9px] sm:text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-950/80 border border-emerald-400/35 text-emerald-300 font-bold tracking-wider uppercase inline-flex items-center gap-1 whitespace-nowrap shadow-sm">
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0 shadow-[0_0_8px_rgba(52,211,153,0.8)]" />
+                              <span>OPEN ACCESS</span>
+                            </span>
+                          </div>
+
+                          {/* Title: prominent, beautifully scaled and never overlaps with Back button */}
+                          <h2 className="text-base xs:text-lg sm:text-2xl lg:text-3xl font-display font-black text-white tracking-wide leading-tight">
+                            Äkinoya Visualizer Hub
+                          </h2>
                         </div>
 
-                        {/* Title: prominent, beautifully scaled and never overlaps with Back button */}
-                        <h2 className="text-base xs:text-lg sm:text-2xl lg:text-3xl font-display font-black text-white tracking-wide leading-tight">
-                          Äkinoya Visualizer Hub
-                        </h2>
+                        {/* Compact High-End Back Button: Anchored at Top-Right on All Devices */}
+                        <button
+                          onClick={() => {
+                            setPassSubView('overview');
+                            try {
+                              sessionStorage.setItem('akinoya_portal_pass_subview', 'overview');
+                              const url = new URL(window.location.href);
+                              url.searchParams.delete('subview');
+                              url.searchParams.delete('track');
+                              url.hash = 'pass';
+                              window.history.replaceState(null, '', url.toString());
+                            } catch {}
+                          }}
+                          className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg bg-gradient-to-r from-cyan-950/90 via-[#0a1829] to-cyan-950/90 hover:from-cyan-900/90 hover:to-cyan-800/90 text-cyan-200 hover:text-white border border-cyan-400/50 hover:border-cyan-300 font-mono font-bold text-[10px] sm:text-xs shadow-[0_0_12px_rgba(56,189,248,0.25)] hover:shadow-[0_0_18px_rgba(56,189,248,0.45)] transition-all cursor-pointer shrink-0 active:scale-95 backdrop-blur-md self-start"
+                          aria-label="Back to overview"
+                        >
+                          <ArrowLeft className="w-3 h-3 text-cyan-300 shrink-0" />
+                          <span className="tracking-wider uppercase">Back</span>
+                        </button>
                       </div>
 
-                      {/* Compact High-End Back Button: Anchored at Top-Right on All Devices */}
-                      <button
-                        onClick={() => {
-                          setPassSubView('overview');
-                          try {
-                            sessionStorage.setItem('akinoya_portal_pass_subview', 'overview');
-                            const url = new URL(window.location.href);
-                            url.searchParams.delete('subview');
-                            url.searchParams.delete('track');
-                            url.hash = 'pass';
-                            window.history.replaceState(null, '', url.toString());
-                          } catch {}
-                        }}
-                        className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg bg-gradient-to-r from-cyan-950/90 via-[#0a1829] to-cyan-950/90 hover:from-cyan-900/90 hover:to-cyan-800/90 text-cyan-200 hover:text-white border border-cyan-400/50 hover:border-cyan-300 font-mono font-bold text-[10px] sm:text-xs shadow-[0_0_12px_rgba(56,189,248,0.25)] hover:shadow-[0_0_18px_rgba(56,189,248,0.45)] transition-all cursor-pointer shrink-0 active:scale-95 backdrop-blur-md self-start"
-                        aria-label="Back to overview"
+                      {/* Hub Section Switcher: Project Visualizers (11) | Environment Shorts (20) */}
+                      <div
+                        role="tablist"
+                        aria-label="Äkinoya Visualizer Hub sections"
+                        className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto items-center gap-1 p-1 rounded-xl bg-[#030712]/90 border border-cyan-500/25 shadow-inner"
                       >
-                        <ArrowLeft className="w-3 h-3 text-cyan-300 shrink-0" />
-                        <span className="tracking-wider uppercase">Back</span>
-                      </button>
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={visualizerHubTab === 'project'}
+                          onClick={() => {
+                            soundManager.playTone(620, 0.04);
+                            setVisualizerHubTab('project');
+                          }}
+                          className={`px-2 sm:px-4 py-2 rounded-lg font-mono text-[9.5px] sm:text-[11px] font-bold tracking-wide sm:tracking-wider uppercase leading-tight transition-all cursor-pointer sm:whitespace-nowrap text-center border ${
+                            visualizerHubTab === 'project'
+                              ? 'bg-gradient-to-r from-cyan-500/25 via-teal-500/20 to-cyan-500/25 border-cyan-400/70 text-cyan-200 shadow-[0_0_18px_rgba(56,189,248,0.28)]'
+                              : 'bg-transparent border-transparent text-white/55 hover:text-cyan-200 hover:bg-white/5'
+                          }`}
+                        >
+                          PROJECT VISUALIZERS ({VISUALIZER_TRACKS.length})
+                        </button>
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={visualizerHubTab === 'environment'}
+                          onClick={() => {
+                            soundManager.playTone(680, 0.04);
+                            setVisualizerHubTab('environment');
+                          }}
+                          className={`px-2 sm:px-4 py-2 rounded-lg font-mono text-[9.5px] sm:text-[11px] font-bold tracking-wide sm:tracking-wider uppercase leading-tight transition-all cursor-pointer sm:whitespace-nowrap text-center border ${
+                            visualizerHubTab === 'environment'
+                              ? 'bg-gradient-to-r from-cyan-500/25 via-teal-500/20 to-cyan-500/25 border-cyan-400/70 text-cyan-200 shadow-[0_0_18px_rgba(56,189,248,0.28)]'
+                              : 'bg-transparent border-transparent text-white/55 hover:text-cyan-200 hover:bg-white/5'
+                          }`}
+                        >
+                          ENVIRONMENT SHORTS ({ENVIRONMENT_SHORTS_COUNTS.ALL})
+                        </button>
+                      </div>
                     </div>
 
-                    {/* Visualizer Track Cards: 16:9 Artwork/Video Previews (Tracks 01 & 02) followed by Compact Scheduled Tracks */}
-                    {(() => {
+                    {visualizerHubTab === 'environment' ? (
+                      <EnvironmentShortsSection />
+                    ) : (
+                      /* Visualizer Track Cards: 16:9 Artwork/Video Previews (Tracks 01 & 02) followed by Compact Scheduled Tracks */
+                      (() => {
                       const tracksWithArtwork = VISUALIZER_TRACKS.filter((t) => Boolean(t.artworkUrl || t.videoUrl));
                       const scheduledTracks = VISUALIZER_TRACKS.filter((t) => !t.artworkUrl && !t.videoUrl);
 
@@ -2306,7 +2355,7 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                           )}
                         </div>
                       );
-                    })()}
+                    })())}
                   </div>
                 </motion.div>
               )}

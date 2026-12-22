@@ -44,7 +44,10 @@ export const PioneerCampaignBanner: React.FC<PioneerCampaignBannerProps> = ({
   return (
     <aside
       aria-label="Creative Studio Services Announcement"
-      className="relative z-40 w-full shrink-0 bg-[#030712]/98 border-b border-cyan-500/25 px-3 sm:px-4 md:px-6 py-1.5 sm:py-2 shadow-[0_2px_18px_rgba(0,0,0,0.65)] overflow-hidden"
+      className="relative z-40 w-full shrink-0 bg-[#030712]/98 border-b border-cyan-500/25 px-3 sm:px-4 md:px-6 py-1.5 sm:py-2 shadow-[0_2px_18px_rgba(0,0,0,0.65)] overflow-hidden m-0"
+      style={{
+        paddingTop: 'max(0.375rem, env(safe-area-inset-top, 0px))',
+      }}
     >
       {/* Subtle dark cyan / gold Äkinoya ambient sheen (pure CSS, GPU-light) */}
       <div

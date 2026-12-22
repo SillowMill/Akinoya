@@ -1,7 +1,70 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import fs from 'fs';
 import path from 'path';
 import { defineConfig, type Plugin } from 'vite';
+
+/**
+ * Build-time manifest plugin that scans `public/Environment/` for `.mp4` files
+ * and matching poster frames in `public/Environment/posters/`, exposing them via
+ * `virtual:environment-shorts` so future clips can be dropped in seamlessly.
+ */
+function environmentShortsManifest(): Plugin {
+  const virtualModuleId = 'virtual:environment-shorts';
+  const resolvedVirtualModuleId = '\0' + virtualModuleId;
+
+  const readManifest = () => {
+    const envDir = path.resolve(process.cwd(), 'public/Environment');
+    const postersDir = path.resolve(envDir, 'posters');
+    const webDir = path.resolve(envDir, 'web');
+
+    const filenameSet = new Set<string>();
+    if (fs.existsSync(envDir)) {
+      for (const f of fs.readdirSync(envDir)) {
+        if (/\.mp4$/i.test(f) && !f.startsWith('.')) {
+          filenameSet.add(f);
+        }
+      }
+    }
+    if (fs.existsSync(webDir)) {
+      for (const f of fs.readdirSync(webDir)) {
+        if (/\.mp4$/i.test(f) && !f.startsWith('.')) {
+          filenameSet.add(f);
+        }
+      }
+    }
+
+    const files = Array.from(filenameSet).sort();
+
+    return files.map((filename) => {
+      const base = filename.replace(/\.mp4$/i, '');
+      let posterFilename: string | null = null;
+      for (const ext of ['.jpg', '.jpeg', '.webp', '.png']) {
+        if (fs.existsSync(path.join(postersDir, `${base}${ext}`))) {
+          posterFilename = `${base}${ext}`;
+          break;
+        }
+      }
+      const webFilename = fs.existsSync(path.join(webDir, filename)) ? filename : null;
+      return { filename, posterFilename, webFilename };
+    });
+  };
+
+  return {
+    name: 'environment-shorts-manifest',
+    resolveId(id) {
+      if (id === virtualModuleId) {
+        return resolvedVirtualModuleId;
+      }
+    },
+    load(id) {
+      if (id === resolvedVirtualModuleId) {
+        const entries = readManifest();
+        return `export const ENVIRONMENT_SHORT_FILES = ${JSON.stringify(entries)};`;
+      }
+    },
+  };
+}
 
 /**
  * Rewrites `/src/assets/...` entries inside `<link rel="preload" imagesrcset="...">`
@@ -40,7 +103,7 @@ function rewritePreloadImageSrcSet(): Plugin {
 export default defineConfig(() => {
   const buildTimestamp = Date.now();
   return {
-    plugins: [react(), tailwindcss(), rewritePreloadImageSrcSet()],
+    plugins: [react(), tailwindcss(), environmentShortsManifest(), rewritePreloadImageSrcSet()],
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname || process.cwd(), '.'),
