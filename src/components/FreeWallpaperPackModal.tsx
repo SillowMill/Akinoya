@@ -19,6 +19,8 @@ import {
   ChevronRight,
   ArrowRight,
   Maximize2,
+  Maximize,
+  Minimize,
 } from 'lucide-react';
 import { soundManager } from '../utils/audio';
 
@@ -37,6 +39,8 @@ export interface WallpaperDeviceSlot {
   colSpanClass: string;
   previewWidth: number;
   previewHeight: number;
+  lightboxWidth: number;
+  lightboxHeight: number;
 }
 
 export const FREE_WALLPAPER_SLOTS: WallpaperDeviceSlot[] = [
@@ -48,6 +52,8 @@ export const FREE_WALLPAPER_SLOTS: WallpaperDeviceSlot[] = [
     colSpanClass: 'sm:col-span-3',
     previewWidth: 640,
     previewHeight: 1387,
+    lightboxWidth: 1290,
+    lightboxHeight: 2796,
   },
   {
     id: 'tablet',
@@ -57,6 +63,8 @@ export const FREE_WALLPAPER_SLOTS: WallpaperDeviceSlot[] = [
     colSpanClass: 'sm:col-span-4',
     previewWidth: 640,
     previewHeight: 480,
+    lightboxWidth: 2048,
+    lightboxHeight: 1536,
   },
   {
     id: 'desktop',
@@ -66,6 +74,8 @@ export const FREE_WALLPAPER_SLOTS: WallpaperDeviceSlot[] = [
     colSpanClass: 'sm:col-span-5',
     previewWidth: 800,
     previewHeight: 450,
+    lightboxWidth: 2560,
+    lightboxHeight: 1440,
   },
 ];
 
@@ -76,6 +86,7 @@ export interface WallpaperPackDefinition {
   displayName: string;
   stepLabel: string;
   previews: Record<WallpaperDeviceId, string>;
+  lightbox: Record<WallpaperDeviceId, string>;
   theme: {
     topLineClass: string;
     modalBorderClass: string;
@@ -102,6 +113,11 @@ export const WALLPAPER_PACKS: WallpaperPackDefinition[] = [
       mobile: '/Wallpaper/previews/aurora-night-mobile.webp',
       tablet: '/Wallpaper/previews/aurora-night-tablet.webp',
       desktop: '/Wallpaper/previews/aurora-night-desktop.webp',
+    },
+    lightbox: {
+      mobile: '/Wallpaper/lightbox/aurora-night-mobile.webp',
+      tablet: '/Wallpaper/lightbox/aurora-night-tablet.webp',
+      desktop: '/Wallpaper/lightbox/aurora-night-desktop.webp',
     },
     theme: {
       topLineClass: 'from-transparent via-emerald-400 via-cyan-300 to-purple-400',
@@ -132,6 +148,11 @@ export const WALLPAPER_PACKS: WallpaperPackDefinition[] = [
       tablet: '/Wallpaper/previews/campfire-tablet.webp',
       desktop: '/Wallpaper/previews/campfire-desktop.webp',
     },
+    lightbox: {
+      mobile: '/Wallpaper/lightbox/campfire-mobile.webp',
+      tablet: '/Wallpaper/lightbox/campfire-tablet.webp',
+      desktop: '/Wallpaper/lightbox/campfire-desktop.webp',
+    },
     theme: {
       topLineClass: 'from-transparent via-amber-400 via-orange-400 to-yellow-300',
       modalBorderClass: 'border-amber-400/35',
@@ -160,6 +181,11 @@ export const WALLPAPER_PACKS: WallpaperPackDefinition[] = [
       mobile: '/Wallpaper/previews/river-of-light-mobile.webp',
       tablet: '/Wallpaper/previews/river-of-light-tablet.webp',
       desktop: '/Wallpaper/previews/river-of-light-desktop.webp',
+    },
+    lightbox: {
+      mobile: '/Wallpaper/lightbox/river-of-light-mobile.webp',
+      tablet: '/Wallpaper/lightbox/river-of-light-tablet.webp',
+      desktop: '/Wallpaper/lightbox/river-of-light-desktop.webp',
     },
     theme: {
       topLineClass: 'from-transparent via-sky-400 via-teal-300 to-violet-400',
@@ -202,6 +228,7 @@ export const FreeWallpaperPackModal: React.FC<FreeWallpaperPackModalProps> = () 
   const [mobileFormat, setMobileFormat] = useState<WallpaperDeviceId>('mobile');
   const [zoomedDevice, setZoomedDevice] = useState<WallpaperDeviceId | null>(null);
   const [loadedUrls, setLoadedUrls] = useState<Record<string, boolean>>({});
+  const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
 
   const [email, setEmail] = useState('');
   const [registeredEmail, setRegisteredEmail] = useState<string | null>(() => {
@@ -217,6 +244,36 @@ export const FreeWallpaperPackModal: React.FC<FreeWallpaperPackModalProps> = () 
 
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const preloadedSecondaryRef = useRef(false);
+  const lightboxContainerRef = useRef<HTMLDivElement | null>(null);
+
+  const canUseFullscreen =
+    typeof document !== 'undefined' &&
+    Boolean(document.fullscreenEnabled);
+
+  const closeLightbox = useCallback(() => {
+    if (typeof document !== 'undefined' && document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+    }
+    setZoomedDevice(null);
+  }, []);
+
+  const toggleNativeFullscreen = useCallback(() => {
+    if (typeof document === 'undefined' || !document.fullscreenEnabled) return;
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+    } else if (lightboxContainerRef.current?.requestFullscreen) {
+      lightboxContainerRef.current.requestFullscreen().catch(() => {});
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const onFsChange = () => {
+      setIsNativeFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
 
   const activePack = WALLPAPER_PACKS[activePackIndex] || WALLPAPER_PACKS[0];
 
@@ -226,9 +283,9 @@ export const FreeWallpaperPackModal: React.FC<FreeWallpaperPackModalProps> = () 
 
   const handleClose = useCallback(() => {
     soundManager.playTone(420, 0.04);
-    setZoomedDevice(null);
+    closeLightbox();
     setIsOpen(false);
-  }, []);
+  }, [closeLightbox]);
 
   const goToPack = useCallback(
     (nextIndex: number) => {
@@ -311,7 +368,7 @@ export const FreeWallpaperPackModal: React.FC<FreeWallpaperPackModalProps> = () 
       if (e.key === 'Escape') {
         e.preventDefault();
         if (zoomedDevice) {
-          setZoomedDevice(null);
+          closeLightbox();
         } else {
           handleClose();
         }
@@ -334,7 +391,7 @@ export const FreeWallpaperPackModal: React.FC<FreeWallpaperPackModalProps> = () 
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [isOpen, zoomedDevice, handleClose, handleNextPack, handlePrevPack]);
+  }, [isOpen, zoomedDevice, closeLightbox, handleClose, handleNextPack, handlePrevPack]);
 
   // Native touch swipe left/right to switch packs
   const handleTouchStart = (e: React.TouchEvent) => {
@@ -819,73 +876,189 @@ export const FreeWallpaperPackModal: React.FC<FreeWallpaperPackModalProps> = () 
             </div>
           </motion.div>
 
-          {/* Tap-to-Zoom Lightbox Overlay (Full-Viewport Above Modal Card) */}
+          {/* True Fullscreen Tap-to-Zoom Lightbox (On-Demand High-Res WebP with Zero-Flicker Blur-Up) */}
           <AnimatePresence>
-            {zoomedSlot && (
-              <motion.div
-                key="wallpaper-zoom-lightbox"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.18, ease: 'easeOut' }}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setZoomedDevice(null);
-                }}
-                style={{ zIndex: 160000 }}
-                className="fixed inset-0 z-[160000] flex flex-col items-center justify-center p-4 sm:p-8 bg-[#02050d]/94 backdrop-blur-2xl"
-              >
-                <button
-                  type="button"
+            {zoomedSlot && (() => {
+              const thumbSrc = activePack.previews[zoomedSlot.id];
+              const hiResSrc = activePack.lightbox[zoomedSlot.id];
+              const isHiResLoaded = Boolean(loadedUrls[hiResSrc]);
+
+              return (
+                <motion.div
+                  ref={lightboxContainerRef}
+                  key="wallpaper-zoom-lightbox"
+                  data-wallpaper-lightbox="open"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.18, ease: 'easeOut' }}
+                  onTouchStart={handleTouchStart}
+                  onTouchEnd={handleTouchEnd}
                   onClick={(e) => {
                     e.stopPropagation();
-                    setZoomedDevice(null);
+                    closeLightbox();
                   }}
-                  aria-label="Close zoomed preview"
-                  className="absolute top-4 right-4 z-10 min-w-[44px] min-h-[44px] w-11 h-11 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white flex items-center justify-center transition-colors cursor-pointer touch-manipulation"
+                  style={{ zIndex: 160000 }}
+                  className="fixed inset-0 z-[160000] flex items-center justify-center p-2 sm:p-4 bg-black/95 backdrop-blur-2xl select-none"
                 >
-                  <X className="w-5 h-5" />
-                </button>
-
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.94 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.95 }}
-                  transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                  onClick={(e) => e.stopPropagation()}
-                  className="relative flex flex-col items-center gap-3 max-w-[92vw] max-h-[86dvh]"
-                >
+                  {/* Top-Right Floating Controls (Optional Native Fullscreen + Close) */}
                   <div
-                    className={`relative overflow-hidden rounded-2xl border border-white/20 bg-[#050a16] shadow-[0_24px_80px_rgba(0,0,0,0.95)] ${zoomedSlot.aspectClass} ${
-                      zoomedSlot.id === 'mobile'
-                        ? 'h-[72dvh] max-h-[680px] w-auto max-w-[88vw]'
-                        : zoomedSlot.id === 'tablet'
-                        ? 'w-[86vw] max-w-[740px] max-h-[72dvh]'
-                        : 'w-[90vw] max-w-[920px] max-h-[72dvh]'
-                    }`}
+                    onClick={(e) => e.stopPropagation()}
+                    className="fixed top-3 right-3 sm:top-4 sm:right-4 z-30 flex items-center gap-2"
                   >
+                    {canUseFullscreen && (
+                      <button
+                        type="button"
+                        onClick={toggleNativeFullscreen}
+                        aria-label={isNativeFullscreen ? 'Exit fullscreen' : 'Toggle fullscreen'}
+                        title={isNativeFullscreen ? 'Exit fullscreen' : 'Fullscreen (or double-click image)'}
+                        className="hidden sm:flex min-w-[44px] min-h-[44px] w-11 h-11 rounded-xl bg-black/65 hover:bg-black/85 backdrop-blur-md border border-white/20 hover:border-white/40 text-white/85 hover:text-white items-center justify-center transition-colors cursor-pointer"
+                      >
+                        {isNativeFullscreen ? (
+                          <Minimize className="w-4 h-4" />
+                        ) : (
+                          <Maximize className="w-4 h-4" />
+                        )}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={closeLightbox}
+                      aria-label="Close zoomed preview"
+                      title="Close (Esc)"
+                      className="min-w-[44px] min-h-[44px] w-11 h-11 rounded-xl bg-black/65 hover:bg-black/85 backdrop-blur-md border border-white/20 hover:border-white/40 text-white flex items-center justify-center transition-colors cursor-pointer touch-manipulation"
+                    >
+                      <X className="w-5 h-5" />
+                    </button>
+                  </div>
+
+                  {/* Side Floating Pack Navigation Arrows */}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handlePrevPack();
+                    }}
+                    aria-label="Previous wallpaper pack"
+                    title="Previous pack (←)"
+                    className="fixed left-2 sm:left-4 top-1/2 -translate-y-1/2 z-30 min-w-[44px] min-h-[44px] w-11 h-11 rounded-full bg-black/60 hover:bg-black/85 backdrop-blur-md border border-white/15 hover:border-white/35 text-white/85 hover:text-white flex items-center justify-center transition-all cursor-pointer touch-manipulation"
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleNextPack();
+                    }}
+                    aria-label="Next wallpaper pack"
+                    title="Next pack (→)"
+                    className="fixed right-2 sm:right-4 top-1/2 -translate-y-1/2 z-30 min-w-[44px] min-h-[44px] w-11 h-11 rounded-full bg-black/60 hover:bg-black/85 backdrop-blur-md border border-white/15 hover:border-white/35 text-white/85 hover:text-white flex items-center justify-center transition-all cursor-pointer touch-manipulation"
+                  >
+                    <ChevronRight className="w-5 h-5" />
+                  </button>
+
+                  {/* Edge-to-Edge Artwork Frame (Exact Viewport-Fitted 96vw × 92dvh Ratio, Zero Jump, Instant Blur-Up) */}
+                  <motion.div
+                    key={`${activePack.id}-${zoomedSlot.id}`}
+                    initial={{ opacity: 0, scale: 0.97 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.97 }}
+                    transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                    onClick={(e) => e.stopPropagation()}
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      toggleNativeFullscreen();
+                    }}
+                    style={{
+                      width: `min(96vw, calc(92dvh * ${zoomedSlot.lightboxWidth / zoomedSlot.lightboxHeight}))`,
+                      height: `min(92dvh, calc(96vw * ${zoomedSlot.lightboxHeight / zoomedSlot.lightboxWidth}))`,
+                    }}
+                    className="relative flex items-center justify-center rounded-xl overflow-hidden bg-[#040812] shadow-[0_24px_90px_rgba(0,0,0,0.95)] ring-1 ring-white/15"
+                  >
+                    {/* Layer 1: Already-Cached Preview Thumbnail (Instant Base Layer, Zero Flicker) */}
                     <img
-                      src={activePack.previews[zoomedSlot.id]}
-                      alt={`${activePack.displayName} — ${zoomedSlot.label} Preview (${zoomedSlot.spec})`}
-                      width={zoomedSlot.previewWidth}
-                      height={zoomedSlot.previewHeight}
+                      src={thumbSrc}
+                      alt={`${activePack.displayName} — ${zoomedSlot.label} Preview`}
+                      width={zoomedSlot.lightboxWidth}
+                      height={zoomedSlot.lightboxHeight}
                       loading="eager"
                       decoding="async"
                       draggable={false}
-                      className="w-full h-full object-cover"
+                      className={`absolute inset-0 w-full h-full object-contain transition-[opacity,filter] duration-300 ${
+                        isHiResLoaded ? 'opacity-0' : 'opacity-100 blur-[1.5px]'
+                      }`}
                     />
-                  </div>
 
-                  <div className="inline-flex flex-wrap items-center justify-center gap-2 px-3.5 py-1.5 rounded-full bg-white/[0.08] border border-white/15 text-[11px] font-mono text-white/90">
-                    <span className="font-bold text-white">{activePack.displayName}</span>
-                    <span className="text-white/35">·</span>
-                    <span>{zoomedSlot.label}</span>
-                    <span className="text-white/35">·</span>
-                    <span className="text-cyan-200">{zoomedSlot.spec} (4K via Email)</span>
+                    {/* Layer 2: On-Demand High-Res Lightbox WebP (Crisp 2560p/2048p/1290p) */}
+                    <img
+                      ref={(el) => {
+                        if (el?.complete && el.naturalWidth > 0) markLoaded(hiResSrc);
+                      }}
+                      src={hiResSrc}
+                      alt={`${activePack.displayName} — ${zoomedSlot.label} High-Res (${zoomedSlot.spec})`}
+                      width={zoomedSlot.lightboxWidth}
+                      height={zoomedSlot.lightboxHeight}
+                      loading="eager"
+                      decoding="async"
+                      fetchPriority="high"
+                      draggable={false}
+                      onLoad={() => markLoaded(hiResSrc)}
+                      className={`relative z-10 w-full h-full object-contain transition-opacity duration-300 ease-out ${
+                        isHiResLoaded ? 'opacity-100' : 'opacity-0'
+                      }`}
+                    />
+                  </motion.div>
+
+                  {/* Minimal Floating Bottom HUD Pill (Caption + Quick Format Switch + HD Indicator) */}
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className="fixed bottom-3 sm:bottom-5 left-1/2 -translate-x-1/2 z-30 max-w-[94vw] flex flex-wrap items-center justify-center gap-2 px-3.5 py-2 rounded-full bg-black/75 backdrop-blur-xl border border-white/15 shadow-[0_10px_34px_rgba(0,0,0,0.85)] text-[10.5px] sm:text-[11px] font-mono text-white/90"
+                  >
+                    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                          isHiResLoaded
+                            ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]'
+                            : 'bg-cyan-300 animate-pulse'
+                        }`}
+                      />
+                      <span className="font-bold text-white">{activePack.displayName}</span>
+                      <span className="text-white/35">·</span>
+                      <span>{zoomedSlot.label}</span>
+                      <span className="text-white/35">·</span>
+                      <span className="text-cyan-200">{zoomedSlot.spec}</span>
+                    </span>
+
+                    <span className="hidden sm:inline text-white/25">|</span>
+
+                    {/* Quick Format Switcher Pills Inside Floating HUD */}
+                    <div className="flex items-center gap-1">
+                      {FREE_WALLPAPER_SLOTS.map((slot) => {
+                        const active = slot.id === zoomedSlot.id;
+                        return (
+                          <button
+                            key={slot.id}
+                            type="button"
+                            onClick={() => {
+                              soundManager.playTone(540, 0.03);
+                              setZoomedDevice(slot.id);
+                            }}
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold transition-colors cursor-pointer touch-manipulation ${
+                              active
+                                ? 'bg-white/20 text-white border border-white/30'
+                                : 'text-white/55 hover:text-white hover:bg-white/10 border border-transparent'
+                            }`}
+                          >
+                            {slot.label}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </motion.div>
-              </motion.div>
-            )}
+              );
+            })()}
           </AnimatePresence>
         </motion.div>
       )}
