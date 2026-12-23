@@ -57,3 +57,6 @@ public/Environment/web/*.sb-*
 # Raw 4K Don't Need master (~101 MB) stays local; 720p faststart public/videos/dn-loop-web.mp4 is committed
 public/DN_LOOP.mp4
 public/videos/*.sb-*
+
+# Raw 4K Wallpaper Pack PNG masters (~78 MB) stay local for email delivery; lightweight WebP previews are committed
+public/Wallpaper/TR-*/*.png
