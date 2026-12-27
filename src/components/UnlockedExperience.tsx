@@ -134,6 +134,8 @@ export interface VisualizerTrack {
   defaultUnlocked?: boolean;
   artworkUrl?: string;
   videoUrl?: string;
+  audioOnly?: boolean;
+  comingSoon?: boolean;
 }
 
 export const DN_VIDEO_URL = '/videos/dn-loop-web.mp4';
@@ -160,14 +162,16 @@ const VISUALIZER_TRACKS: VisualizerTrack[] = [
   },
   { id: '03', title: "Could Forget", code: 'COULDFORGET' },
   { id: '04', title: "Why", code: 'WHY' },
-  { id: '05', title: "Hurry", code: 'HURRY' },
-  { id: '06', title: "Know Me", code: 'KNOWME' },
-  { id: '07', title: "Bingäa II", code: 'BIGNAA2' },
-  { id: '08', title: "Everyday", code: 'EVERYDAY' },
-  { id: '09', title: "Yea Yeah Yeah", code: 'YEAYEAHYEAH' },
-  { id: '10', title: "Sideways", code: 'SIDEWAYS' },
-  { id: '11', title: "Goodbye", code: 'GOODBYE' },
+  { id: '05', title: "Know Me", code: 'KNOWME', audioOnly: true },
+  { id: '06', title: "Hurry", code: 'HURRY', comingSoon: true },
+  { id: '07', title: "Bingäa II", code: 'BIGNAA2', comingSoon: true },
+  { id: '08', title: "Everyday", code: 'EVERYDAY', comingSoon: true },
+  { id: '09', title: "Yea Yeah Yeah", code: 'YEAYEAHYEAH', comingSoon: true },
+  { id: '10', title: "Sideways", code: 'SIDEWAYS', comingSoon: true },
+  { id: '11', title: "Goodbye", code: 'GOODBYE', comingSoon: true },
 ];
+
+const PLAYABLE_VISUALIZER_TRACKS = VISUALIZER_TRACKS.filter((t) => !t.comingSoon);
 
 export interface PerkModule {
   id: string;
@@ -1439,7 +1443,8 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
       const params = new URLSearchParams(window.location.search);
       const savedTrackId = params.get('track') || sessionStorage.getItem('akinoya_active_visualizer_track_id');
       if (savedTrackId) {
-        return VISUALIZER_TRACKS.find((t) => t.id === savedTrackId) || null;
+        const found = VISUALIZER_TRACKS.find((t) => t.id === savedTrackId);
+        return found && !found.comingSoon ? found : null;
       }
     }
     return null;
@@ -1623,7 +1628,40 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
     };
   };
 
+  const [comingSoonTrack, setComingSoonTrack] = useState<VisualizerTrack | null>(null);
+  const comingSoonTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!comingSoonTrack || typeof window === 'undefined') return;
+    if (comingSoonTimerRef.current !== null) {
+      window.clearTimeout(comingSoonTimerRef.current);
+    }
+    comingSoonTimerRef.current = window.setTimeout(() => {
+      setComingSoonTrack(null);
+      comingSoonTimerRef.current = null;
+    }, 4000);
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setComingSoonTrack(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      if (comingSoonTimerRef.current !== null) {
+        window.clearTimeout(comingSoonTimerRef.current);
+        comingSoonTimerRef.current = null;
+      }
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [comingSoonTrack]);
+
   const startTrackStream = (track: VisualizerTrack, sequential = false) => {
+    if (track.comingSoon) {
+      soundManager.playTone(420, 0.05);
+      setComingSoonTrack(track);
+      return;
+    }
     if (dnVideoRef.current) {
       dnVideoRef.current.muted = true;
     }
@@ -1632,13 +1670,18 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
   };
 
   const handleTrackCardClick = (track: VisualizerTrack) => {
+    if (track.comingSoon) {
+      soundManager.playTone(420, 0.05);
+      setComingSoonTrack(track);
+      return;
+    }
     startTrackStream(track, false);
   };
 
   const handlePlayFullProject = () => {
     soundManager.playTone(680, 0.05);
-    if (VISUALIZER_TRACKS.length > 0) {
-      startTrackStream(VISUALIZER_TRACKS[0], true);
+    if (PLAYABLE_VISUALIZER_TRACKS.length > 0) {
+      startTrackStream(PLAYABLE_VISUALIZER_TRACKS[0], true);
     }
   };
 
@@ -2409,56 +2452,134 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                           {/* 3. Remaining Track Cards (#03–#11) in Clean Uniform Grid (1 col mobile, 2 cols tablet, 3 cols desktop) */}
                           {remainingTracks.length > 0 && (
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
-                              {remainingTracks.map((track, index) => (
-                                <motion.div
-                                  key={track.id}
-                                  initial={{ opacity: 0, y: 6 }}
-                                  animate={{ opacity: 1, y: 0 }}
-                                  transition={{
-                                    duration: 0.18,
-                                    delay: Math.min(index * 0.015, 0.12),
-                                    ease: [0.16, 1, 0.3, 1],
-                                  }}
-                                  onClick={() => handleTrackCardClick(track)}
-                                  style={{
-                                    transform: 'translateZ(0)',
-                                    WebkitTransform: 'translateZ(0)',
-                                    touchAction: 'manipulation',
-                                  }}
-                                  className="hub-card-interactive p-3.5 sm:p-4 rounded-xl border border-white/10 bg-gradient-to-br from-[#060c18]/85 via-[#040812]/90 to-[#020409]/95 backdrop-blur-xl shadow-[0_6px_24px_rgba(0,0,0,0.6),0_0_12px_rgba(56,189,248,0.06)] cursor-pointer relative group flex flex-col justify-between gap-3 overflow-hidden"
-                                >
-                                  {/* Subtle Ambient Top Border Highlight */}
-                                  <div className="absolute inset-x-4 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-cyan-400/60 to-transparent pointer-events-none opacity-45 group-hover:opacity-100 transition-opacity duration-300" />
+                              {remainingTracks.map((track, index) => {
+                                const isComingSoon = Boolean(track.comingSoon);
+                                const isAudioOnly = Boolean(track.audioOnly);
+                                return (
+                                  <motion.div
+                                    key={track.id}
+                                    data-visualizer-track={track.id}
+                                    data-track-status={isComingSoon ? 'coming-soon' : isAudioOnly ? 'audio-only' : 'stream'}
+                                    initial={{ opacity: 0, y: 6 }}
+                                    animate={{ opacity: isComingSoon ? 0.7 : 1, y: 0 }}
+                                    transition={{
+                                      duration: 0.18,
+                                      delay: Math.min(index * 0.015, 0.12),
+                                      ease: [0.16, 1, 0.3, 1],
+                                    }}
+                                    onClick={() => handleTrackCardClick(track)}
+                                    style={{
+                                      transform: 'translateZ(0)',
+                                      WebkitTransform: 'translateZ(0)',
+                                      touchAction: 'manipulation',
+                                    }}
+                                    className={`hub-card-interactive p-3.5 sm:p-4 rounded-xl border backdrop-blur-xl cursor-pointer relative group flex flex-col justify-between gap-3 overflow-hidden transition-all ${
+                                      isComingSoon
+                                        ? 'opacity-70 hover:opacity-85 border-white/10 hover:border-white/20 bg-gradient-to-br from-[#060a14]/75 via-[#04070f]/80 to-[#020409]/90 shadow-[0_6px_20px_rgba(0,0,0,0.45)]'
+                                        : isAudioOnly
+                                          ? 'border-teal-400/25 hover:border-teal-300/55 bg-gradient-to-br from-[#061320]/85 via-[#040914]/90 to-[#020409]/95 shadow-[0_6px_24px_rgba(0,0,0,0.6),0_0_14px_rgba(45,212,191,0.08)]'
+                                          : 'border-white/10 bg-gradient-to-br from-[#060c18]/85 via-[#040812]/90 to-[#020409]/95 shadow-[0_6px_24px_rgba(0,0,0,0.6),0_0_12px_rgba(56,189,248,0.06)]'
+                                    }`}
+                                  >
+                                    {/* Subtle Ambient Top Border Highlight */}
+                                    <div
+                                      className={`absolute inset-x-4 top-0 h-[1.5px] bg-gradient-to-r from-transparent to-transparent pointer-events-none transition-opacity duration-300 ${
+                                        isComingSoon
+                                          ? 'via-white/20 opacity-30 group-hover:opacity-60'
+                                          : isAudioOnly
+                                            ? 'via-teal-300/65 opacity-50 group-hover:opacity-100'
+                                            : 'via-cyan-400/60 opacity-45 group-hover:opacity-100'
+                                      }`}
+                                    />
 
-                                  {/* Card Header: Track Number, Name & 44px Touch-Friendly Stream Button */}
-                                  <div className="flex items-center justify-between gap-2.5 min-w-0">
-                                    <div className="flex items-center gap-2 min-w-0 flex-1">
-                                      <span className="text-[10px] sm:text-[11px] font-mono text-cyan-300 font-black px-2 py-0.5 rounded-md bg-cyan-950/80 border border-cyan-400/35 tracking-wider shrink-0 shadow-[0_0_8px_rgba(56,189,248,0.2)]">
-                                        #{track.id}
+                                    {/* Card Header: Track Number, Name & Action/Status Pill */}
+                                    <div className="flex items-center justify-between gap-2.5 min-w-0">
+                                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                                        <span
+                                          className={`text-[10px] sm:text-[11px] font-mono font-black px-2 py-0.5 rounded-md border tracking-wider shrink-0 ${
+                                            isComingSoon
+                                              ? 'text-white/55 bg-white/[0.04] border-white/15'
+                                              : isAudioOnly
+                                                ? 'text-teal-200 bg-teal-950/80 border-teal-400/40 shadow-[0_0_8px_rgba(45,212,191,0.2)]'
+                                                : 'text-cyan-300 bg-cyan-950/80 border-cyan-400/35 shadow-[0_0_8px_rgba(56,189,248,0.2)]'
+                                          }`}
+                                        >
+                                          #{track.id}
+                                        </span>
+                                        <h4
+                                          className={`text-xs sm:text-sm font-display font-bold tracking-tight sm:tracking-normal transition-colors drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)] leading-snug break-words min-w-0 ${
+                                            isComingSoon
+                                              ? 'text-white/75 group-hover:text-white/90'
+                                              : isAudioOnly
+                                                ? 'text-white group-hover:text-teal-200'
+                                                : 'text-white group-hover:text-cyan-200'
+                                          }`}
+                                        >
+                                          {track.title}
+                                        </h4>
+                                      </div>
+
+                                      {isComingSoon ? (
+                                        <div className="shrink-0 inline-flex items-center justify-center gap-1.5 px-2.5 h-[36px] sm:h-[34px] rounded-lg bg-white/[0.04] text-white/60 border border-white/15 text-[9.5px] sm:text-[10px] font-mono font-semibold tracking-wider whitespace-nowrap">
+                                          <Lock className="w-3 h-3 shrink-0 text-white/50" />
+                                          <span>COMING SOON</span>
+                                        </div>
+                                      ) : isAudioOnly ? (
+                                        <div className="shrink-0 inline-flex items-center justify-center gap-1.5 px-2.5 h-[44px] sm:h-[36px] rounded-lg bg-teal-950/80 text-teal-200 border border-teal-400/45 text-[9.5px] sm:text-[10.5px] font-mono font-bold tracking-wider whitespace-nowrap shadow-[0_0_10px_rgba(45,212,191,0.18)]">
+                                          <AudioWaveform className="w-3 h-3 shrink-0" />
+                                          <span>AUDIO ONLY</span>
+                                        </div>
+                                      ) : (
+                                        <div className="shrink-0 flex items-center justify-center gap-1.5 px-3 h-[44px] sm:h-[36px] rounded-lg bg-cyan-950/80 text-cyan-200 border border-cyan-400/40 text-[10px] sm:text-[11px] font-mono font-bold tracking-wider shadow-[0_0_10px_rgba(56,189,248,0.2)]">
+                                          <Play className="w-3 h-3 fill-current ml-0.5 shrink-0" />
+                                          <span className="tracking-wider">STREAM</span>
+                                        </div>
+                                      )}
+                                    </div>
+
+                                    {/* Uniform Track Footer: Acoustic Log Metadata + Slug */}
+                                    <div
+                                      className={`flex items-center justify-between gap-2 text-[9.5px] sm:text-[10px] font-mono pt-2 border-t border-white/5 transition-colors ${
+                                        isComingSoon
+                                          ? 'text-white/40'
+                                          : isAudioOnly
+                                            ? 'text-teal-200/65 group-hover:text-teal-200/90'
+                                            : 'text-white/50 group-hover:text-cyan-300/85'
+                                      }`}
+                                    >
+                                      <span className="flex items-center gap-1.5 min-w-0 truncate">
+                                        {isComingSoon ? (
+                                          <>
+                                            <Lock className="w-3 h-3 text-white/40 shrink-0" />
+                                            <span className="truncate">UNRELEASED · COMING SOON</span>
+                                          </>
+                                        ) : isAudioOnly ? (
+                                          <>
+                                            <Volume2 className="w-3 h-3 text-teal-300/80 shrink-0" />
+                                            <span className="truncate">AUDIO STREAM · NO VISUALIZER</span>
+                                          </>
+                                        ) : (
+                                          <>
+                                            <AudioWaveform className="w-3 h-3 text-cyan-400/70 shrink-0" />
+                                            <span className="truncate">ACOUSTIC LOG · 4K</span>
+                                          </>
+                                        )}
                                       </span>
-                                      <h4 className="text-xs sm:text-sm font-display font-bold text-white tracking-tight sm:tracking-normal group-hover:text-cyan-200 transition-colors drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)] leading-snug break-words min-w-0">
-                                        {track.title}
-                                      </h4>
+                                      <span
+                                        className={`uppercase text-[9px] tracking-widest font-bold shrink-0 ${
+                                          isComingSoon
+                                            ? 'text-white/35'
+                                            : isAudioOnly
+                                              ? 'text-teal-300/75'
+                                              : 'text-cyan-400/65'
+                                        }`}
+                                      >
+                                        {track.code || 'STEREO'}
+                                      </span>
                                     </div>
-
-                                    <div className="shrink-0 flex items-center justify-center gap-1.5 px-3 h-[44px] sm:h-[36px] rounded-lg bg-cyan-950/80 text-cyan-200 border border-cyan-400/40 text-[10px] sm:text-[11px] font-mono font-bold tracking-wider shadow-[0_0_10px_rgba(56,189,248,0.2)]">
-                                      <Play className="w-3 h-3 fill-current ml-0.5 shrink-0" />
-                                      <span className="tracking-wider">STREAM</span>
-                                    </div>
-                                  </div>
-
-                                  {/* Uniform Track Footer: Acoustic Log Metadata + Slug */}
-                                  <div className="flex items-center justify-between gap-2 text-[9.5px] sm:text-[10px] font-mono text-white/50 group-hover:text-cyan-300/85 pt-2 border-t border-white/5 transition-colors">
-                                    <span className="flex items-center gap-1.5 min-w-0 truncate">
-                                      <AudioWaveform className="w-3 h-3 text-cyan-400/70 shrink-0" />
-                                      <span className="truncate">ACOUSTIC LOG · 4K</span>
-                                    </span>
-                                    <span className="uppercase text-[9px] tracking-widest text-cyan-400/65 font-bold shrink-0">
-                                      {track.code || 'STEREO'}
-                                    </span>
-                                  </div>
-                                </motion.div>
-                              ))}
+                                  </motion.div>
+                                );
+                              })}
                             </div>
                           )}
                         </div>
@@ -3911,11 +4032,11 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
           {renderPassCardWidget()}
         </div>
 
-      {/* Visualizer Player Modal: High-End Immersive Open Access Modal */}
+      {/* Visualizer Player Modal: High-End Immersive Open Access Modal (queues #01–#05 only) */}
       <VisualizerPlayerModal
         isOpen={Boolean(activePlayingTrack)}
         activeTrack={activePlayingTrack}
-        tracks={VISUALIZER_TRACKS}
+        tracks={PLAYABLE_VISUALIZER_TRACKS}
         isVipMode={true}
         autoAdvance={isSequentialProjectPlay}
         onClose={() => {
@@ -3923,9 +4044,65 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
           setIsSequentialProjectPlay(false);
         }}
         onSelectTrack={(track) => {
-          setActivePlayingTrack(track);
+          if (!track.comingSoon) {
+            setActivePlayingTrack(track);
+          }
         }}
       />
+
+      {/* Dark-Glass Coming Soon Toast / Small Modal for Unreleased Tracks (#06–#11) */}
+      {comingSoonTrack &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${comingSoonTrack.title} — Coming Soon`}
+            data-coming-soon-modal="true"
+            onClick={() => setComingSoonTrack(null)}
+            className="fixed inset-0 z-[130] bg-black/65 backdrop-blur-md flex items-center justify-center p-4"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="relative w-full max-w-sm rounded-2xl bg-[#070D19]/95 border border-cyan-400/35 p-5 shadow-[0_24px_70px_rgba(0,0,0,0.88),0_0_32px_rgba(56,189,248,0.16)] space-y-3"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-white/[0.05] border border-white/15 flex items-center justify-center text-cyan-300 shrink-0">
+                    <Lock className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-mono font-bold text-cyan-300 uppercase tracking-wider">
+                        TRACK #{comingSoonTrack.id}
+                      </span>
+                      <span className="text-white/25 text-[10px]">·</span>
+                      <span className="text-[10px] font-mono font-semibold text-white/55 uppercase tracking-wider">
+                        COMING SOON
+                      </span>
+                    </div>
+                    <h4 className="text-sm sm:text-base font-display font-bold text-white truncate">
+                      {comingSoonTrack.title}
+                    </h4>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  data-coming-soon-close="true"
+                  aria-label="Close coming soon notice"
+                  onClick={() => setComingSoonTrack(null)}
+                  className="w-9 h-9 rounded-full bg-white/[0.06] hover:bg-white/15 border border-white/10 text-white/75 hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0 touch-manipulation"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <p className="text-xs sm:text-sm font-sans text-white/80 leading-relaxed">
+                This track hasn&apos;t been released yet — coming soon.
+              </p>
+            </div>
+          </div>,
+          document.body
+        )}
 
       {/* Comic Reader modal (accessible to all visitors; verified holders get 32 pages, public visitors get 2-page preview + whitelist lock) */}
       {showComicReader && (

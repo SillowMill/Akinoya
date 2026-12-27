@@ -807,7 +807,7 @@ export const VisualizerPlayerModal: React.FC<VisualizerPlayerModalProps> = React
                   </div>
                   <div>
                     <span className="text-[9px] sm:text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-emerald-950/90 border border-emerald-400/40 text-emerald-300 font-semibold tracking-wider uppercase">
-                      ● AUDIO TRANSMISSION MATRIX
+                      {activeTrack.audioOnly ? '● AUDIO ONLY · NO VISUALIZER' : '● AUDIO TRANSMISSION MATRIX'}
                     </span>
                     <h3 className="text-base sm:text-xl font-display font-extrabold text-white mt-1">
                       {activeTrack.title}
