@@ -40,23 +40,49 @@ if (typeof window !== 'undefined') {
   });
 }
 
-// Safari / WebKit Cache Invalidator (offloaded to idle thread so startup renders immediately)
+// Safari / WebKit Cache Invalidator & BFCache Sync (offloaded so startup renders immediately)
+const CURRENT_BUILD_VERSION = '1.0.4-20261228';
+
 const runCacheInvalidator = () => {
-  const BUILD_VERSION = '1.0.3-20261227';
   try {
     const storedVersion = localStorage.getItem('akinoya_app_build_version');
-    if (storedVersion && storedVersion !== BUILD_VERSION) {
-      localStorage.setItem('akinoya_app_build_version', BUILD_VERSION);
+    if (storedVersion && storedVersion !== CURRENT_BUILD_VERSION) {
+      localStorage.setItem('akinoya_app_build_version', CURRENT_BUILD_VERSION);
       if ('caches' in window) {
         caches.keys().then((names) => {
           names.forEach((name) => caches.delete(name));
         });
       }
     } else if (!storedVersion) {
-      localStorage.setItem('akinoya_app_build_version', BUILD_VERSION);
+      localStorage.setItem('akinoya_app_build_version', CURRENT_BUILD_VERSION);
     }
   } catch {}
 };
+
+if (typeof window !== 'undefined') {
+  let lastVersionCheck = 0;
+  const checkLiveBuildVersion = () => {
+    const now = Date.now();
+    if (now - lastVersionCheck < 30000) return;
+    lastVersionCheck = now;
+    fetch('/index.html', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.text() : ''))
+      .then((html) => {
+        const match = html.match(/name="build-version"\s+content="([^"]+)"/i);
+        if (match && match[1] && match[1] !== CURRENT_BUILD_VERSION) {
+          window.location.reload();
+        }
+      })
+      .catch(() => {});
+  };
+
+  // Refresh stale iOS Safari BFCache tabs automatically when a newer deploy is live
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) {
+      checkLiveBuildVersion();
+    }
+  });
+}
 
 if (typeof window !== 'undefined') {
   if ('requestIdleCallback' in window) {

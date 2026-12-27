@@ -1332,10 +1332,10 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
                                     setActiveLightboxMedia(sheet);
                                   }}
                                   aria-label={`Inspect ${sheet.label} full screen`}
-                                  className="group/sheet flex flex-col gap-1 sm:flex-1 min-h-0 min-w-0 cursor-pointer active:scale-[0.985] touch-manipulation text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 rounded-lg"
+                                  className="group/sheet w-full flex flex-col gap-1 sm:flex-1 min-h-0 min-w-0 cursor-pointer active:scale-[0.985] touch-manipulation text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 rounded-lg"
                                 >
                                   {/* 100% Unobstructed Artwork Frame (Static on Hover — Border/Glow Shift Only) */}
-                                  <div className="relative w-full aspect-[16/10] sm:aspect-auto sm:flex-1 min-h-0 rounded-lg overflow-hidden border border-cyan-400/35 group-hover/sheet:border-cyan-300/90 bg-[#030712] shadow-[0_8px_20px_rgba(0,0,0,0.72)] group-hover/sheet:shadow-[0_8px_22px_rgba(0,0,0,0.75),0_0_18px_rgba(56,189,248,0.28)] transition-[border-color,box-shadow] duration-300">
+                                  <div className="relative block w-full aspect-[16/10] sm:aspect-auto sm:flex-1 min-h-0 rounded-lg overflow-hidden border border-cyan-400/35 group-hover/sheet:border-cyan-300/90 bg-[#030712] shadow-[0_8px_20px_rgba(0,0,0,0.72)] group-hover/sheet:shadow-[0_8px_22px_rgba(0,0,0,0.75),0_0_18px_rgba(56,189,248,0.28)] transition-[border-color,box-shadow] duration-300">
                                     <img
                                       src={sheet.src}
                                       alt={sheet.alt}
