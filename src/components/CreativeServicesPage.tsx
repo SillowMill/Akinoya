@@ -193,6 +193,38 @@ const PACKAGE_OPTIONS: Array<{
 
 const TIMELINE_OPTIONS: TimelineOption[] = ['Flexible', 'Within 1 month', '1–3 months', 'Urgent'];
 
+const CONTENT_ENGINE_CLIPS = [
+  {
+    id: 'reels',
+    label: 'Reels / TikTok',
+    src: '/videos/services/tier2-mil-720p.mp4',
+    poster: '/videos/services/tier2-mil-poster.webp',
+  },
+  {
+    id: 'shorts',
+    label: 'Shorts Loop',
+    src: '/videos/services/tier2-sil-720p.mp4',
+    poster: '/videos/services/tier2-sil-poster.webp',
+  },
+  {
+    id: 'lyric',
+    label: 'Lyric Video',
+    src: '/videos/services/tier2-lyric-720p.mp4',
+    poster: '/videos/services/tier2-lyric-poster.webp',
+  },
+] as const;
+
+// 6-slot seamless circular track for 3 items with 2 visible at a time:
+// idx 0: [Lyric, Reels] (clone of idx 3) | idx 1..3: real pairs | idx 4: [Reels, Shorts] (clone of idx 1)
+const CONTENT_ENGINE_TRACK = [
+  { ...CONTENT_ENGINE_CLIPS[2], trackKey: 'clone-head-lyric' },
+  { ...CONTENT_ENGINE_CLIPS[0], trackKey: 'real-reels' },
+  { ...CONTENT_ENGINE_CLIPS[1], trackKey: 'real-shorts' },
+  { ...CONTENT_ENGINE_CLIPS[2], trackKey: 'real-lyric' },
+  { ...CONTENT_ENGINE_CLIPS[0], trackKey: 'clone-tail-reels' },
+  { ...CONTENT_ENGINE_CLIPS[1], trackKey: 'clone-tail-shorts' },
+] as const;
+
 interface TierPreviewVideoProps {
   src: string;
   poster: string;
@@ -248,7 +280,7 @@ const TierPreviewVideo: React.FC<TierPreviewVideoProps> = React.memo(
           const entry = entries[0];
           if (entry) setIsInView(entry.isIntersecting);
         },
-        { rootMargin: '80px 0px', threshold: 0.1 }
+        { rootMargin: '80px 320px', threshold: 0.05 }
       );
       observer.observe(node);
       return () => observer.disconnect();
@@ -395,7 +427,13 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
 
   const [copiedEmail, setCopiedEmail] = useState(false);
   const [copiedBrief, setCopiedBrief] = useState(false);
-  const [contentEngineSlide, setContentEngineSlide] = useState<0 | 1>(0);
+  const [contentEngineTrackIdx, setContentEngineTrackIdx] = useState<number>(1);
+  const [contentEngineAnimated, setContentEngineAnimated] = useState<boolean>(true);
+  const contentEngineTrackIdxRef = useRef<number>(1);
+  const contentEngineLockRef = useRef<boolean>(false);
+  const contentEnginePendingDirRef = useRef<-1 | 0 | 1>(0);
+  const contentEngineFallbackTimerRef = useRef<number | null>(null);
+  const contentEngineSnapRafRef = useRef<number>(0);
   const contentEngineTouchStartX = useRef<number | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -408,6 +446,86 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
   const briefSectionRef = useRef<HTMLElement | null>(null);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
   const tiersSectionRef = useRef<HTMLElement | null>(null);
+
+  const contentEngineRealIndex = (((contentEngineTrackIdx - 1) % 3) + 3) % 3;
+
+  const finishContentEngineSlide = () => {
+    if (contentEngineFallbackTimerRef.current !== null) {
+      window.clearTimeout(contentEngineFallbackTimerRef.current);
+      contentEngineFallbackTimerRef.current = null;
+    }
+    if (!contentEngineLockRef.current) return;
+
+    const idx = contentEngineTrackIdxRef.current;
+    const snappedIdx = idx === 4 ? 1 : idx === 0 ? 3 : idx;
+
+    if (snappedIdx !== idx) {
+      contentEngineTrackIdxRef.current = snappedIdx;
+      setContentEngineAnimated(false);
+      setContentEngineTrackIdx(snappedIdx);
+
+      contentEngineSnapRafRef.current = window.requestAnimationFrame(() => {
+        contentEngineSnapRafRef.current = window.requestAnimationFrame(() => {
+          setContentEngineAnimated(true);
+          contentEngineLockRef.current = false;
+          const queued = contentEnginePendingDirRef.current;
+          contentEnginePendingDirRef.current = 0;
+          if (queued !== 0) {
+            stepContentEngine(queued);
+          }
+        });
+      });
+      return;
+    }
+
+    contentEngineLockRef.current = false;
+    const queued = contentEnginePendingDirRef.current;
+    contentEnginePendingDirRef.current = 0;
+    if (queued !== 0) {
+      stepContentEngine(queued);
+    }
+  };
+
+  const stepContentEngine = (dir: 1 | -1) => {
+    if (contentEngineLockRef.current) {
+      contentEnginePendingDirRef.current = dir;
+      return;
+    }
+    const current = contentEngineTrackIdxRef.current;
+    const next = Math.max(0, Math.min(4, current + dir));
+    if (next === current) return;
+
+    contentEngineLockRef.current = true;
+    contentEngineTrackIdxRef.current = next;
+    setContentEngineAnimated(true);
+    setContentEngineTrackIdx(next);
+
+    if (contentEngineFallbackTimerRef.current !== null) {
+      window.clearTimeout(contentEngineFallbackTimerRef.current);
+    }
+    contentEngineFallbackTimerRef.current = window.setTimeout(() => {
+      finishContentEngineSlide();
+    }, 460);
+  };
+
+  const jumpContentEngineDot = (targetReal: 0 | 1 | 2) => {
+    if (contentEngineLockRef.current) return;
+    const currentReal = (((contentEngineTrackIdxRef.current - 1) % 3) + 3) % 3;
+    if (currentReal === targetReal) return;
+    const dir: 1 | -1 = (targetReal - currentReal + 3) % 3 === 1 ? 1 : -1;
+    stepContentEngine(dir);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (contentEngineFallbackTimerRef.current !== null) {
+        window.clearTimeout(contentEngineFallbackTimerRef.current);
+      }
+      if (contentEngineSnapRafRef.current) {
+        window.cancelAnimationFrame(contentEngineSnapRafRef.current);
+      }
+    };
+  }, []);
 
   // Direct anchor smooth-scroll to #production-tiers when arriving from Visualizer Hub or deep link
   useEffect(() => {
@@ -1092,7 +1210,7 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
                           className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_40%,rgba(245,184,46,0.14),transparent_70%)] pointer-events-none"
                         />
 
-                        {/* Harmonized Stage Height (3-Video 2-Up 9:16 Carousel with Glass Arrows & Touch Swipe) */}
+                        {/* Harmonized Stage Height (True Infinite Circular 2-Up 9:16 Carousel with Cloned Track) */}
                         <div className="relative z-10 flex flex-col items-center gap-2.5">
                           <div
                             className="relative w-full flex items-center justify-center"
@@ -1106,8 +1224,9 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
                               const endX = e.changedTouches[0]?.clientX ?? startX;
                               const deltaX = endX - startX;
                               if (Math.abs(deltaX) >= 35) {
-                                soundManager.playTone(deltaX < 0 ? 640 : 560, 0.04);
-                                setContentEngineSlide((prev) => (prev === 0 ? 1 : 0));
+                                const dir: 1 | -1 = deltaX < 0 ? 1 : -1;
+                                soundManager.playTone(dir > 0 ? 640 : 560, 0.04);
+                                stepContentEngine(dir);
                               }
                             }}
                           >
@@ -1119,41 +1238,34 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
                               onClick={(e) => {
                                 e.stopPropagation();
                                 soundManager.playTone(560, 0.04);
-                                setContentEngineSlide((prev) => (prev === 0 ? 1 : 0));
+                                stepContentEngine(-1);
                               }}
                               className="absolute left-0 z-30 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#060c1a]/85 backdrop-blur-md border border-[#F5B82E]/45 hover:border-[#F5B82E] hover:bg-[#F5B82E]/20 text-amber-200 hover:text-amber-100 flex items-center justify-center shadow-[0_4px_14px_rgba(0,0,0,0.75)] transition-all duration-200 active:scale-95 cursor-pointer touch-manipulation"
                             >
                               <ChevronLeft className="w-4 h-4" />
                             </button>
 
-                            {/* 2-Up Sliding Viewport */}
+                            {/* 2-Up Infinite Circular Sliding Viewport */}
                             <div className="w-[218px] sm:w-[232px] max-w-[calc(100%-36px)] overflow-hidden">
                               <div
                                 data-carousel-track="content-engine"
-                                data-slide-index={contentEngineSlide}
-                                style={{
-                                  transform: `translate3d(-${contentEngineSlide * 50}%, 0, 0)`,
+                                data-track-index={contentEngineTrackIdx}
+                                data-real-index={contentEngineRealIndex}
+                                onTransitionEnd={(e) => {
+                                  if (e.target === e.currentTarget && e.propertyName === 'transform') {
+                                    finishContentEngineSlide();
+                                  }
                                 }}
-                                className="flex -mx-1.5 transition-transform duration-300 ease-out will-change-transform"
+                                style={{
+                                  transform: `translate3d(-${contentEngineTrackIdx * 50}%, 0, 0)`,
+                                  transition: contentEngineAnimated
+                                    ? 'transform 400ms cubic-bezier(0.22, 1, 0.36, 1)'
+                                    : 'none',
+                                }}
+                                className="flex -mx-1.5 will-change-transform"
                               >
-                                {[
-                                  {
-                                    label: 'Reels / TikTok',
-                                    src: '/videos/services/tier2-mil-720p.mp4',
-                                    poster: '/videos/services/tier2-mil-poster.webp',
-                                  },
-                                  {
-                                    label: 'Shorts Loop',
-                                    src: '/videos/services/tier2-sil-720p.mp4',
-                                    poster: '/videos/services/tier2-sil-poster.webp',
-                                  },
-                                  {
-                                    label: 'Lyric Video',
-                                    src: '/videos/services/tier2-lyric-720p.mp4',
-                                    poster: '/videos/services/tier2-lyric-poster.webp',
-                                  },
-                                ].map((clip) => (
-                                  <div key={clip.label} className="w-1/2 shrink-0 px-1.5">
+                                {CONTENT_ENGINE_TRACK.map((clip) => (
+                                  <div key={clip.trackKey} className="w-1/2 shrink-0 px-1.5">
                                     <div
                                       onClick={() => handleSelectPackageFromCard(tier.packageValue)}
                                       role="button"
@@ -1193,7 +1305,7 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
                               onClick={(e) => {
                                 e.stopPropagation();
                                 soundManager.playTone(640, 0.04);
-                                setContentEngineSlide((prev) => (prev === 0 ? 1 : 0));
+                                stepContentEngine(1);
                               }}
                               className="absolute right-0 z-30 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#060c1a]/85 backdrop-blur-md border border-[#F5B82E]/45 hover:border-[#F5B82E] hover:bg-[#F5B82E]/20 text-amber-200 hover:text-amber-100 flex items-center justify-center shadow-[0_4px_14px_rgba(0,0,0,0.75)] transition-all duration-200 active:scale-95 cursor-pointer touch-manipulation"
                             >
@@ -1201,7 +1313,7 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
                             </button>
                           </div>
 
-                          {/* Output Telemetry Strip + Pagination Dots + Animated Gold Equalizer */}
+                          {/* Output Telemetry Strip + 3-Dot Circular Indicator + Animated Gold Equalizer */}
                           <div className="w-full flex items-center justify-between gap-2 pt-0.5">
                             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#F5B82E]/12 border border-[#F5B82E]/35 text-[9px] sm:text-[9.5px] font-mono font-bold text-amber-200 tracking-wide whitespace-nowrap">
                               <span className="w-1.5 h-1.5 rounded-full bg-[#F5B82E] animate-pulse shrink-0" />
@@ -1209,20 +1321,26 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
                             </span>
                             <div className="inline-flex items-center gap-2 shrink-0">
                               <div className="inline-flex items-center gap-1.5" role="tablist" aria-label="Release Content Engine preview slides">
-                                {([0, 1] as const).map((idx) => (
+                                {([0, 1, 2] as const).map((idx) => (
                                   <button
                                     key={idx}
                                     type="button"
                                     role="tab"
-                                    aria-selected={contentEngineSlide === idx}
-                                    aria-label={idx === 0 ? 'Show Reels and Shorts previews' : 'Show Shorts and Lyric Video previews'}
+                                    aria-selected={contentEngineRealIndex === idx}
+                                    aria-label={
+                                      idx === 0
+                                        ? 'Show Reels and Shorts previews'
+                                        : idx === 1
+                                          ? 'Show Shorts and Lyric Video previews'
+                                          : 'Show Lyric Video and Reels previews'
+                                    }
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      soundManager.playTone(idx === 0 ? 580 : 640, 0.04);
-                                      setContentEngineSlide(idx);
+                                      soundManager.playTone(580 + idx * 35, 0.04);
+                                      jumpContentEngineDot(idx);
                                     }}
                                     className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
-                                      contentEngineSlide === idx
+                                      contentEngineRealIndex === idx
                                         ? 'w-4 bg-[#F5B82E] shadow-[0_0_8px_rgba(245,184,46,0.75)]'
                                         : 'w-1.5 bg-white/25 hover:bg-amber-200/60'
                                     }`}
