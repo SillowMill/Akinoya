@@ -7,6 +7,8 @@ import React, { useState, useRef, useEffect } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  ChevronLeft,
+  ChevronRight,
   Check,
   Copy,
   Sparkles,
@@ -393,6 +395,8 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
 
   const [copiedEmail, setCopiedEmail] = useState(false);
   const [copiedBrief, setCopiedBrief] = useState(false);
+  const [contentEngineSlide, setContentEngineSlide] = useState<0 | 1>(0);
+  const contentEngineTouchStartX = useRef<number | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [submitState, setSubmitState] = useState<{
@@ -1088,58 +1092,145 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
                           className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_40%,rgba(245,184,46,0.14),transparent_70%)] pointer-events-none"
                         />
 
-                        {/* Harmonized Stage Height (Side-by-Side Dual 9:16 Frames) */}
+                        {/* Harmonized Stage Height (3-Video 2-Up 9:16 Carousel with Glass Arrows & Touch Swipe) */}
                         <div className="relative z-10 flex flex-col items-center gap-2.5">
-                          <div className="w-full flex items-center justify-center gap-3">
-                            {[
-                              {
-                                label: 'Reels / TikTok',
-                                src: '/videos/services/tier2-mil-720p.mp4',
-                                poster: '/videos/services/tier2-mil-poster.webp',
-                              },
-                              {
-                                label: 'Shorts Loop',
-                                src: '/videos/services/tier2-sil-720p.mp4',
-                                poster: '/videos/services/tier2-sil-poster.webp',
-                              },
-                            ].map((clip) => (
+                          <div
+                            className="relative w-full flex items-center justify-center"
+                            onTouchStart={(e) => {
+                              contentEngineTouchStartX.current = e.touches[0]?.clientX ?? null;
+                            }}
+                            onTouchEnd={(e) => {
+                              const startX = contentEngineTouchStartX.current;
+                              contentEngineTouchStartX.current = null;
+                              if (startX === null) return;
+                              const endX = e.changedTouches[0]?.clientX ?? startX;
+                              const deltaX = endX - startX;
+                              if (Math.abs(deltaX) >= 35) {
+                                soundManager.playTone(deltaX < 0 ? 640 : 560, 0.04);
+                                setContentEngineSlide((prev) => (prev === 0 ? 1 : 0));
+                              }
+                            }}
+                          >
+                            {/* Left Glassmorphic Arrow */}
+                            <button
+                              type="button"
+                              aria-label="Previous preview pair"
+                              data-carousel-arrow="prev"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                soundManager.playTone(560, 0.04);
+                                setContentEngineSlide((prev) => (prev === 0 ? 1 : 0));
+                              }}
+                              className="absolute left-0 z-30 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#060c1a]/85 backdrop-blur-md border border-[#F5B82E]/45 hover:border-[#F5B82E] hover:bg-[#F5B82E]/20 text-amber-200 hover:text-amber-100 flex items-center justify-center shadow-[0_4px_14px_rgba(0,0,0,0.75)] transition-all duration-200 active:scale-95 cursor-pointer touch-manipulation"
+                            >
+                              <ChevronLeft className="w-4 h-4" />
+                            </button>
+
+                            {/* 2-Up Sliding Viewport */}
+                            <div className="w-[218px] sm:w-[232px] max-w-[calc(100%-36px)] overflow-hidden">
                               <div
-                                key={clip.label}
-                                onClick={() => handleSelectPackageFromCard(tier.packageValue)}
-                                role="button"
-                                tabIndex={0}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter' || e.key === ' ') {
-                                    e.preventDefault();
-                                    handleSelectPackageFromCard(tier.packageValue);
-                                  }
+                                data-carousel-track="content-engine"
+                                data-slide-index={contentEngineSlide}
+                                style={{
+                                  transform: `translate3d(-${contentEngineSlide * 50}%, 0, 0)`,
                                 }}
-                                aria-label={`Preview ${clip.label}`}
-                                className="service-media-frame-hover relative h-[184px] sm:h-[196px] aspect-[9/16] rounded-xl overflow-hidden border border-[#F5B82E]/40 bg-[#030712] shadow-[0_10px_26px_rgba(0,0,0,0.8),0_0_20px_rgba(245,184,46,0.14)] cursor-pointer transition-all duration-300 active:scale-[0.985] touch-manipulation"
+                                className="flex -mx-1.5 transition-transform duration-300 ease-out will-change-transform"
                               >
-                                <TierPreviewVideo
-                                  src={clip.src}
-                                  poster={clip.poster}
-                                  alt={`${clip.label} 9:16 preview`}
-                                  width={540}
-                                  height={960}
-                                  accent="gold"
-                                />
-                                <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/20 pointer-events-none z-10" />
-                                <span className="absolute bottom-2 inset-x-1.5 z-20 text-center px-1.5 py-0.5 rounded-md bg-[#050a15]/88 border border-[#F5B82E]/35 text-[8.5px] font-mono font-bold text-amber-200 tracking-wide truncate pointer-events-none">
-                                  {clip.label}
-                                </span>
+                                {[
+                                  {
+                                    label: 'Reels / TikTok',
+                                    src: '/videos/services/tier2-mil-720p.mp4',
+                                    poster: '/videos/services/tier2-mil-poster.webp',
+                                  },
+                                  {
+                                    label: 'Shorts Loop',
+                                    src: '/videos/services/tier2-sil-720p.mp4',
+                                    poster: '/videos/services/tier2-sil-poster.webp',
+                                  },
+                                  {
+                                    label: 'Lyric Video',
+                                    src: '/videos/services/tier2-lyric-720p.mp4',
+                                    poster: '/videos/services/tier2-lyric-poster.webp',
+                                  },
+                                ].map((clip) => (
+                                  <div key={clip.label} className="w-1/2 shrink-0 px-1.5">
+                                    <div
+                                      onClick={() => handleSelectPackageFromCard(tier.packageValue)}
+                                      role="button"
+                                      tabIndex={0}
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Enter' || e.key === ' ') {
+                                          e.preventDefault();
+                                          handleSelectPackageFromCard(tier.packageValue);
+                                        }
+                                      }}
+                                      aria-label={`Preview ${clip.label}`}
+                                      className="service-media-frame-hover relative w-full aspect-[9/16] rounded-xl overflow-hidden border border-[#F5B82E]/40 bg-[#030712] shadow-[0_10px_26px_rgba(0,0,0,0.8),0_0_20px_rgba(245,184,46,0.14)] cursor-pointer transition-all duration-300 active:scale-[0.985] touch-manipulation"
+                                    >
+                                      <TierPreviewVideo
+                                        src={clip.src}
+                                        poster={clip.poster}
+                                        alt={`${clip.label} 9:16 preview`}
+                                        width={540}
+                                        height={960}
+                                        accent="gold"
+                                      />
+                                      <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/20 pointer-events-none z-10" />
+                                      <span className="absolute bottom-2 inset-x-1.5 z-20 text-center px-1.5 py-0.5 rounded-md bg-[#050a15]/88 border border-[#F5B82E]/35 text-[8.5px] font-mono font-bold text-amber-200 tracking-wide truncate pointer-events-none">
+                                        {clip.label}
+                                      </span>
+                                    </div>
+                                  </div>
+                                ))}
                               </div>
-                            ))}
+                            </div>
+
+                            {/* Right Glassmorphic Arrow */}
+                            <button
+                              type="button"
+                              aria-label="Next preview pair"
+                              data-carousel-arrow="next"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                soundManager.playTone(640, 0.04);
+                                setContentEngineSlide((prev) => (prev === 0 ? 1 : 0));
+                              }}
+                              className="absolute right-0 z-30 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#060c1a]/85 backdrop-blur-md border border-[#F5B82E]/45 hover:border-[#F5B82E] hover:bg-[#F5B82E]/20 text-amber-200 hover:text-amber-100 flex items-center justify-center shadow-[0_4px_14px_rgba(0,0,0,0.75)] transition-all duration-200 active:scale-95 cursor-pointer touch-manipulation"
+                            >
+                              <ChevronRight className="w-4 h-4" />
+                            </button>
                           </div>
 
-                          {/* Dual Output Telemetry Strip + Animated Gold Equalizer */}
+                          {/* Output Telemetry Strip + Pagination Dots + Animated Gold Equalizer */}
                           <div className="w-full flex items-center justify-between gap-2 pt-0.5">
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#F5B82E]/12 border border-[#F5B82E]/35 text-[9.5px] font-mono font-bold text-amber-200 tracking-wide whitespace-nowrap">
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#F5B82E]/12 border border-[#F5B82E]/35 text-[9px] sm:text-[9.5px] font-mono font-bold text-amber-200 tracking-wide whitespace-nowrap">
                               <span className="w-1.5 h-1.5 rounded-full bg-[#F5B82E] animate-pulse shrink-0" />
-                              <span>Dual 9:16 · Reels &amp; Shorts</span>
+                              <span>3× 9:16 · Reels &amp; Lyrics</span>
                             </span>
-                            <EqualizerMicroBars colorClass="bg-[#F5B82E]" />
+                            <div className="inline-flex items-center gap-2 shrink-0">
+                              <div className="inline-flex items-center gap-1.5" role="tablist" aria-label="Release Content Engine preview slides">
+                                {([0, 1] as const).map((idx) => (
+                                  <button
+                                    key={idx}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={contentEngineSlide === idx}
+                                    aria-label={idx === 0 ? 'Show Reels and Shorts previews' : 'Show Shorts and Lyric Video previews'}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      soundManager.playTone(idx === 0 ? 580 : 640, 0.04);
+                                      setContentEngineSlide(idx);
+                                    }}
+                                    className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
+                                      contentEngineSlide === idx
+                                        ? 'w-4 bg-[#F5B82E] shadow-[0_0_8px_rgba(245,184,46,0.75)]'
+                                        : 'w-1.5 bg-white/25 hover:bg-amber-200/60'
+                                    }`}
+                                  />
+                                ))}
+                              </div>
+                              <EqualizerMicroBars colorClass="bg-[#F5B82E]" />
+                            </div>
                           </div>
                         </div>
                       </div>
