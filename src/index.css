@@ -1556,6 +1556,73 @@ a.logo-wrapper {
   will-change: transform, opacity;
 }
 
+/* Creative Services Tier Media Widgets — Equalizer, Play Pulse & Hover-Only Lift */
+@keyframes serviceEqBounce {
+  0%, 100% {
+    transform: scaleY(0.28);
+    opacity: 0.68;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes servicePlayRingPulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scale(1.22);
+    opacity: 0.85;
+  }
+}
+
+.service-eq-bar {
+  transform-origin: bottom center;
+  animation: serviceEqBounce 1.15s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.service-play-ring {
+  animation: servicePlayRingPulse 2.4s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .service-tier-card-cyan:hover {
+    border-color: rgba(56, 189, 248, 0.58);
+    box-shadow: 0 20px 54px rgba(0, 0, 0, 0.76), 0 0 34px rgba(56, 189, 248, 0.16);
+  }
+
+  .service-tier-card-gold:hover {
+    border-color: rgba(245, 184, 46, 0.92);
+    box-shadow: 0 22px 58px rgba(0, 0, 0, 0.82), 0 0 42px rgba(245, 184, 46, 0.24);
+  }
+
+  .service-media-zoom:hover .service-media-target {
+    transform: translate3d(0, 0, 0) scale(1.03);
+  }
+
+  .service-media-frame-hover:hover {
+    border-color: rgba(245, 184, 46, 0.85);
+    transform: translate3d(0, 0, 0) scale(1.02);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .service-eq-bar,
+  .service-play-ring {
+    animation: none !important;
+  }
+
+  .service-media-zoom:hover .service-media-target,
+  .service-media-frame-hover:hover {
+    transform: none !important;
+  }
+}
+
 
 
 

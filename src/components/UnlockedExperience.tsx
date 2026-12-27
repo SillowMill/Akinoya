@@ -2191,44 +2191,73 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                         </button>
                       </div>
 
-                      {/* Hub Section Switcher: Project Visualizers (11) | Environment Shorts (20) */}
-                      <div
-                        role="tablist"
-                        aria-label="Äkinoya Visualizer Hub sections"
-                        className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto items-center gap-1 p-1 rounded-xl bg-[#030712]/90 border border-cyan-500/25 shadow-inner"
-                      >
-                        <button
-                          type="button"
-                          role="tab"
-                          aria-selected={visualizerHubTab === 'project'}
-                          onClick={() => {
-                            soundManager.playTone(620, 0.04);
-                            setVisualizerHubTab('project');
-                          }}
-                          className={`px-2 sm:px-4 py-2 rounded-lg font-mono text-[9.5px] sm:text-[11px] font-bold tracking-wide sm:tracking-wider uppercase leading-tight transition-all cursor-pointer sm:whitespace-nowrap text-center border ${
-                            visualizerHubTab === 'project'
-                              ? 'bg-gradient-to-r from-cyan-500/25 via-teal-500/20 to-cyan-500/25 border-cyan-400/70 text-cyan-200 shadow-[0_0_18px_rgba(56,189,248,0.28)]'
-                              : 'bg-transparent border-transparent text-white/55 hover:text-cyan-200 hover:bg-white/5'
-                          }`}
+                      {/* Hub Section Switcher + Non-Intrusive Conversion CTA Back to Production Tiers */}
+                      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 sm:gap-3">
+                        <div
+                          role="tablist"
+                          aria-label="Äkinoya Visualizer Hub sections"
+                          className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto items-center gap-1 p-1 rounded-xl bg-[#030712]/90 border border-cyan-500/25 shadow-inner shrink-0"
                         >
-                          PROJECT VISUALIZERS ({VISUALIZER_TRACKS.length})
-                        </button>
-                        <button
-                          type="button"
-                          role="tab"
-                          aria-selected={visualizerHubTab === 'environment'}
-                          onClick={() => {
-                            soundManager.playTone(680, 0.04);
-                            setVisualizerHubTab('environment');
-                          }}
-                          className={`px-2 sm:px-4 py-2 rounded-lg font-mono text-[9.5px] sm:text-[11px] font-bold tracking-wide sm:tracking-wider uppercase leading-tight transition-all cursor-pointer sm:whitespace-nowrap text-center border ${
-                            visualizerHubTab === 'environment'
-                              ? 'bg-gradient-to-r from-cyan-500/25 via-teal-500/20 to-cyan-500/25 border-cyan-400/70 text-cyan-200 shadow-[0_0_18px_rgba(56,189,248,0.28)]'
-                              : 'bg-transparent border-transparent text-white/55 hover:text-cyan-200 hover:bg-white/5'
-                          }`}
+                          <button
+                            type="button"
+                            role="tab"
+                            aria-selected={visualizerHubTab === 'project'}
+                            onClick={() => {
+                              soundManager.playTone(620, 0.04);
+                              setVisualizerHubTab('project');
+                            }}
+                            className={`px-2 sm:px-4 py-2 rounded-lg font-mono text-[9.5px] sm:text-[11px] font-bold tracking-wide sm:tracking-wider uppercase leading-tight transition-all cursor-pointer sm:whitespace-nowrap text-center border ${
+                              visualizerHubTab === 'project'
+                                ? 'bg-gradient-to-r from-cyan-500/25 via-teal-500/20 to-cyan-500/25 border-cyan-400/70 text-cyan-200 shadow-[0_0_18px_rgba(56,189,248,0.28)]'
+                                : 'bg-transparent border-transparent text-white/55 hover:text-cyan-200 hover:bg-white/5'
+                            }`}
+                          >
+                            PROJECT VISUALIZERS ({VISUALIZER_TRACKS.length})
+                          </button>
+                          <button
+                            type="button"
+                            role="tab"
+                            aria-selected={visualizerHubTab === 'environment'}
+                            onClick={() => {
+                              soundManager.playTone(680, 0.04);
+                              setVisualizerHubTab('environment');
+                            }}
+                            className={`px-2 sm:px-4 py-2 rounded-lg font-mono text-[9.5px] sm:text-[11px] font-bold tracking-wide sm:tracking-wider uppercase leading-tight transition-all cursor-pointer sm:whitespace-nowrap text-center border ${
+                              visualizerHubTab === 'environment'
+                                ? 'bg-gradient-to-r from-cyan-500/25 via-teal-500/20 to-cyan-500/25 border-cyan-400/70 text-cyan-200 shadow-[0_0_18px_rgba(56,189,248,0.28)]'
+                                : 'bg-transparent border-transparent text-white/55 hover:text-cyan-200 hover:bg-white/5'
+                            }`}
+                          >
+                            ENVIRONMENT SHORTS ({ENVIRONMENT_SHORTS_COUNTS.ALL})
+                          </button>
+                        </div>
+
+                        {/* Sleek Bidirectional Conversion CTA → /services#production-tiers */}
+                        <div
+                          data-hub-production-cta="true"
+                          className="w-full lg:w-auto flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 sm:gap-3 px-3 py-2.5 sm:px-3.5 sm:py-1.5 rounded-xl bg-[#070D19]/80 backdrop-blur-xl border border-white/10 hover:border-[#F5B82E]/45 shadow-[0_6px_22px_rgba(0,0,0,0.45)] transition-all duration-300"
                         >
-                          ENVIRONMENT SHORTS ({ENVIRONMENT_SHORTS_COUNTS.ALL})
-                        </button>
+                          <span className="inline-flex items-center justify-center sm:justify-start gap-1.5 text-[11.5px] sm:text-xs font-sans text-white/80 leading-snug min-w-0">
+                            <Sparkles className="w-3.5 h-3.5 text-[#F5B82E] shrink-0" />
+                            <span>Want this for your music release?</span>
+                          </span>
+                          <a
+                            href="/services#production-tiers"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              soundManager.playTone(640, 0.05);
+                              window.dispatchEvent(
+                                new CustomEvent('akinoya-navigate-route', {
+                                  detail: { route: 'services', path: '/services#production-tiers' },
+                                })
+                              );
+                            }}
+                            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 sm:px-3 sm:py-1.5 min-h-[44px] sm:min-h-[34px] rounded-lg bg-[#F5B82E]/15 hover:bg-[#F5B82E] text-[#F5B82E] hover:text-slate-950 border border-[#F5B82E]/50 hover:border-[#F5B82E] font-mono text-[10.5px] font-extrabold tracking-wider uppercase whitespace-nowrap shadow-[0_0_16px_rgba(245,184,46,0.16)] hover:shadow-[0_0_24px_rgba(245,184,46,0.38)] transition-all duration-300 active:scale-[0.98] touch-manipulation shrink-0"
+                          >
+                            <span>View Production Tiers</span>
+                            <ArrowRight className="w-3.5 h-3.5 sm:w-3 sm:h-3 shrink-0" />
+                          </a>
+                        </div>
                       </div>
                     </div>
 

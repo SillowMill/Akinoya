@@ -628,7 +628,9 @@ export default function App() {
       // Fallback
     }
     setRoute(newRoute);
-    scrollToTopInstant();
+    if (!path.includes('#production-tiers')) {
+      scrollToTopInstant();
+    }
   };
 
   // Force top-of-page scroll position (y = 0) on initial load, unlock transitions, and route changes
@@ -645,6 +647,9 @@ export default function App() {
     if (route === 'home' && isBuyComicUrl()) {
       normalizeBuyComicUrl();
       scrollToBuyComic(true, 80);
+      return;
+    }
+    if (route === 'services' && window.location.hash === '#production-tiers') {
       return;
     }
     scrollToTopInstant();

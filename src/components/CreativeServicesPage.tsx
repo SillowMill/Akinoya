@@ -191,6 +191,185 @@ const PACKAGE_OPTIONS: Array<{
 
 const TIMELINE_OPTIONS: TimelineOption[] = ['Flexible', 'Within 1 month', '1–3 months', 'Urgent'];
 
+interface TierPreviewVideoProps {
+  src: string;
+  poster: string;
+  alt: string;
+  width: number;
+  height: number;
+  accent?: 'cyan' | 'gold';
+}
+
+/**
+ * Hardware-composited, intersection-aware looping media preview for Creative Services tier cards.
+ * - Renders instant WebP poster underneath (CLS = 0, zero black flash at t = 0ms).
+ * - Isolates each <video> on its own GPU compositor layer (translateZ(0), will-change-transform, backface-hidden).
+ * - Auto-pauses when scrolled off-screen or tab is hidden; respects prefers-reduced-motion & Save-Data.
+ * - Falls back cleanly to animated glassmorphic placeholder on error (zero 404 UI breakage).
+ */
+const TierPreviewVideo: React.FC<TierPreviewVideoProps> = React.memo(
+  ({ src, poster, alt, width, height, accent = 'cyan' }) => {
+    const containerRef = useRef<HTMLDivElement | null>(null);
+    const videoRef = useRef<HTMLVideoElement | null>(null);
+    const [isInView, setIsInView] = useState(false);
+    const [isVideoReady, setIsVideoReady] = useState(false);
+    const [hasError, setHasError] = useState(false);
+    const [prefersReducedMotion, setPrefersReducedMotion] = useState<boolean>(() => {
+      if (typeof window === 'undefined' || !window.matchMedia) return false;
+      return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    });
+    const [isSaveData] = useState<boolean>(() => {
+      if (typeof navigator === 'undefined') return false;
+      const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+      return Boolean(conn?.saveData);
+    });
+
+    const suppressAutoplay = prefersReducedMotion || isSaveData;
+
+    useEffect(() => {
+      if (typeof window === 'undefined' || !window.matchMedia) return;
+      const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+      const onChange = () => setPrefersReducedMotion(mq.matches);
+      onChange();
+      mq.addEventListener?.('change', onChange);
+      return () => mq.removeEventListener?.('change', onChange);
+    }, []);
+
+    useEffect(() => {
+      const node = containerRef.current;
+      if (!node || typeof IntersectionObserver === 'undefined') {
+        setIsInView(true);
+        return;
+      }
+      const observer = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          if (entry) setIsInView(entry.isIntersecting);
+        },
+        { rootMargin: '80px 0px', threshold: 0.1 }
+      );
+      observer.observe(node);
+      return () => observer.disconnect();
+    }, []);
+
+    useEffect(() => {
+      const video = videoRef.current;
+      if (!video) return;
+
+      const syncPlayback = () => {
+        if (!isInView || suppressAutoplay || hasError || document.hidden) {
+          if (!video.paused) video.pause();
+          return;
+        }
+        video.defaultMuted = true;
+        video.muted = true;
+        video.playsInline = true;
+        video.play().catch(() => {});
+      };
+
+      syncPlayback();
+      document.addEventListener('visibilitychange', syncPlayback);
+      return () => document.removeEventListener('visibilitychange', syncPlayback);
+    }, [isInView, suppressAutoplay, hasError]);
+
+    return (
+      <div
+        ref={containerRef}
+        className="relative w-full h-full overflow-hidden bg-[#040915]"
+        style={{
+          transform: 'translateZ(0)',
+          WebkitTransform: 'translateZ(0)',
+          contain: 'layout paint',
+        }}
+      >
+        {/* Animated Glassmorphic Fallback Layer (always safe if network/video fails) */}
+        <div
+          aria-hidden="true"
+          className={`absolute inset-0 bg-gradient-to-br ${
+            accent === 'gold'
+              ? 'from-amber-500/20 via-[#0a1020] to-orange-500/15'
+              : 'from-cyan-500/20 via-[#071022] to-indigo-500/15'
+          }`}
+        />
+
+        {/* Crisp WebP Poster Backdrop (t = 0ms instant frame, static fallback under reduced motion) */}
+        {!hasError && (
+          <img
+            src={poster}
+            alt={alt}
+            width={width}
+            height={height}
+            loading="lazy"
+            decoding="async"
+            draggable={false}
+            onError={() => setHasError(true)}
+            style={{
+              transform: 'translateZ(0)',
+              WebkitTransform: 'translateZ(0)',
+              backfaceVisibility: 'hidden',
+              WebkitBackfaceVisibility: 'hidden',
+            }}
+            className={`service-media-target will-change-transform absolute inset-0 w-full h-full object-cover transition-[opacity,transform] duration-500 ease-out ${
+              isVideoReady && !suppressAutoplay ? 'opacity-0' : 'opacity-100'
+            }`}
+          />
+        )}
+
+        {/* Hardware-Composited Faststart Video Loop (Isolated GPU Layer) */}
+        {!suppressAutoplay && !hasError && (
+          <video
+            ref={(el) => {
+              videoRef.current = el;
+              if (el) {
+                el.defaultMuted = true;
+                el.muted = true;
+                el.setAttribute('playsinline', '');
+                el.setAttribute('webkit-playsinline', 'true');
+              }
+            }}
+            src={src}
+            poster={poster}
+            autoPlay={isInView}
+            muted
+            loop
+            playsInline
+            preload="metadata"
+            disablePictureInPicture
+            disableRemotePlayback
+            onLoadedData={() => setIsVideoReady(true)}
+            onCanPlay={() => setIsVideoReady(true)}
+            onPlaying={() => setIsVideoReady(true)}
+            onError={() => setHasError(true)}
+            style={{
+              transform: 'translateZ(0)',
+              WebkitTransform: 'translateZ(0)',
+              backfaceVisibility: 'hidden',
+              WebkitBackfaceVisibility: 'hidden',
+            }}
+            className={`service-media-target will-change-transform relative z-10 w-full h-full object-cover transition-[opacity,transform] duration-500 ease-out pointer-events-none ${
+              isVideoReady ? 'opacity-100' : 'opacity-0'
+            }`}
+          />
+        )}
+      </div>
+    );
+  }
+);
+
+TierPreviewVideo.displayName = 'TierPreviewVideo';
+
+const EqualizerMicroBars: React.FC<{ colorClass?: string }> = ({ colorClass = 'bg-amber-300' }) => (
+  <span aria-hidden="true" className="inline-flex items-end gap-[2.5px] h-3 shrink-0">
+    {[0, 0.22, 0.42, 0.14].map((delay, i) => (
+      <span
+        key={i}
+        style={{ animationDelay: `${delay}s` }}
+        className={`service-eq-bar w-[2.5px] h-full rounded-full ${colorClass}`}
+      />
+    ))}
+  </span>
+);
+
 export interface CreativeServicesPageProps {
   onBackToHub?: () => void;
   onExploreVisualizerHub?: () => void;
@@ -224,6 +403,36 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
 
   const briefSectionRef = useRef<HTMLElement | null>(null);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
+  const tiersSectionRef = useRef<HTMLElement | null>(null);
+
+  // Direct anchor smooth-scroll to #production-tiers when arriving from Visualizer Hub or deep link
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let timerId: number | null = null;
+    let rafId = 0;
+
+    const scrollToTiersIfTargeted = () => {
+      if (window.location.hash !== '#production-tiers') return;
+      const scrollNow = () => {
+        const el = tiersSectionRef.current || document.getElementById('production-tiers');
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      };
+      rafId = window.requestAnimationFrame(() => {
+        scrollNow();
+        timerId = window.setTimeout(scrollNow, 140);
+      });
+    };
+
+    scrollToTiersIfTargeted();
+    window.addEventListener('hashchange', scrollToTiersIfTargeted);
+    return () => {
+      window.removeEventListener('hashchange', scrollToTiersIfTargeted);
+      window.cancelAnimationFrame(rafId);
+      if (timerId !== null) window.clearTimeout(timerId);
+    };
+  }, []);
 
   // Subtle smart auto-fill for already signed-in visitors (non-intrusive)
   useEffect(() => {
@@ -688,7 +897,12 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
         {/* ================================================================= */}
         {/* SECTION B — 3 SERVICE / PRODUCT CARDS                             */}
         {/* ================================================================= */}
-        <section aria-labelledby="services-packages-heading" className="space-y-6 sm:space-y-8">
+        <section
+          id="production-tiers"
+          ref={tiersSectionRef}
+          aria-labelledby="services-packages-heading"
+          className="space-y-6 sm:space-y-8 scroll-mt-24"
+        >
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
             <div className="space-y-1.5 drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]">
               <span className="text-[10.5px] font-mono font-bold uppercase tracking-[0.18em] text-cyan-300">
@@ -711,76 +925,91 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
             {SERVICE_TIERS.map((tier, idx) => {
               const isSelected = selectedPackage === tier.packageValue;
               const isPopular = Boolean(tier.popular);
+              const isGoldAccent = isPopular || isSelected;
               const isThirdTabletSpan = idx === 2;
 
               return (
                 <article
                   key={tier.id}
-                  className={`relative flex flex-col justify-between h-full rounded-2xl p-5 sm:p-6 lg:p-7 overflow-hidden backdrop-blur-md transition-colors ${
+                  data-service-tier={tier.id}
+                  data-selected={isSelected ? 'true' : 'false'}
+                  className={`relative flex flex-col h-full rounded-2xl p-5 sm:p-6 lg:p-6 xl:p-7 overflow-hidden bg-[#070D19]/85 backdrop-blur-xl transition-all duration-300 ${
                     isThirdTabletSpan ? 'md:col-span-2 lg:col-span-1' : ''
                   } ${
                     isSelected
-                      ? 'bg-[rgba(8,13,26,0.86)] border-2 border-amber-400/80 shadow-[0_16px_44px_rgba(0,0,0,0.7),0_0_28px_rgba(251,191,36,0.18)]'
+                      ? 'service-tier-card-gold border-2 border-[#F5B82E] shadow-[0_18px_52px_rgba(0,0,0,0.78),0_0_36px_rgba(245,184,46,0.22)]'
                       : isPopular
-                      ? 'bg-[rgba(8,13,26,0.84)] border border-amber-400/50 hover:border-amber-300/80 shadow-[0_14px_42px_rgba(0,0,0,0.62),0_0_24px_rgba(251,191,36,0.14)]'
-                      : 'bg-[rgba(8,13,26,0.82)] border border-cyan-400/30 hover:border-cyan-300/60 shadow-[0_14px_38px_rgba(0,0,0,0.6)]'
+                      ? 'service-tier-card-gold border border-[#F5B82E]/70 shadow-[0_16px_46px_rgba(0,0,0,0.72),0_0_30px_rgba(245,184,46,0.16)]'
+                      : 'service-tier-card-cyan border border-white/10 shadow-[0_16px_42px_rgba(0,0,0,0.68)]'
                   }`}
                 >
                   {/* Top Edge Highlight Beam */}
                   <div
                     aria-hidden="true"
-                    className={`absolute inset-x-8 top-0 h-px pointer-events-none ${
-                      isPopular || isSelected
-                        ? 'bg-gradient-to-r from-transparent via-amber-300/85 to-transparent'
-                        : 'bg-gradient-to-r from-transparent via-cyan-400/60 to-transparent'
+                    className={`absolute inset-x-8 top-0 h-[1.5px] pointer-events-none ${
+                      isGoldAccent
+                        ? 'bg-gradient-to-r from-transparent via-[#F5B82E] to-transparent'
+                        : 'bg-gradient-to-r from-transparent via-cyan-400/70 to-transparent'
                     }`}
                   />
 
-                  <div className="space-y-4">
-                    {/* Optional Subtle Popular Top Pill (Card 2) */}
-                    {tier.topPill && (
-                      <div className="flex items-center">
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/50 text-amber-200 font-mono text-[9px] font-extrabold uppercase tracking-[0.14em]">
-                          <Sparkles className="w-2.5 h-2.5 text-amber-300 shrink-0" />
-                          <span>{tier.topPill}</span>
+                  {/* Subtle Corner Radial Ambient Glow */}
+                  <div
+                    aria-hidden="true"
+                    className={`absolute -top-20 -right-20 w-52 h-52 rounded-full blur-3xl pointer-events-none ${
+                      isGoldAccent ? 'bg-[#F5B82E]/12' : 'bg-cyan-500/10'
+                    }`}
+                  />
+
+                  <div className="relative z-10 flex flex-col flex-1 space-y-4">
+                    {/* Consistent Top Header Block (Top Pill Slot + Phase Badge + Selected Pill) */}
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-1.5 min-h-[24px]">
+                        {tier.topPill ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F5B82E]/15 border border-[#F5B82E]/55 text-amber-200 font-mono text-[8.5px] font-extrabold uppercase tracking-[0.09em] shadow-[0_0_12px_rgba(245,184,46,0.18)] whitespace-nowrap">
+                            <Sparkles className="w-2.5 h-2.5 text-[#F5B82E] shrink-0" />
+                            <span>{tier.topPill}</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-white/10 text-cyan-200/80 font-mono text-[8.5px] font-bold uppercase tracking-[0.12em] whitespace-nowrap">
+                            <span>{tier.id === 'direction' ? 'VISUAL BLUEPRINT' : 'END-TO-END RELEASE'}</span>
+                          </span>
+                        )}
+
+                        {isSelected && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/50 text-[8.5px] font-mono font-bold text-emerald-300 uppercase tracking-wider shrink-0 whitespace-nowrap shadow-[0_0_12px_rgba(16,185,129,0.2)]">
+                            <Check className="w-2.5 h-2.5 shrink-0" />
+                            <span>Selected</span>
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-mono text-[9.5px] font-extrabold uppercase tracking-wider whitespace-nowrap ${
+                            isPopular
+                              ? 'bg-[#F5B82E]/12 text-amber-200 border border-[#F5B82E]/40'
+                              : 'bg-cyan-950/80 text-cyan-200 border border-cyan-400/35'
+                          }`}
+                        >
+                          {renderTierIcon(tier.icon, isPopular)}
+                          <span>{tier.badge}</span>
                         </span>
                       </div>
-                    )}
-
-                    {/* Phase Badge + Selected Indicator */}
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-mono text-[9.5px] font-extrabold uppercase tracking-wider whitespace-nowrap ${
-                          isPopular
-                            ? 'bg-amber-400/12 text-amber-200 border border-amber-400/35'
-                            : 'bg-cyan-950/80 text-cyan-200 border border-cyan-400/35'
-                        }`}
-                      >
-                        {renderTierIcon(tier.icon, isPopular)}
-                        <span>{tier.badge}</span>
-                      </span>
-
-                      {isSelected && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/45 text-[9px] font-mono font-bold text-emerald-300 uppercase tracking-wider shrink-0">
-                          <Check className="w-2.5 h-2.5 shrink-0" />
-                          <span>Selected</span>
-                        </span>
-                      )}
                     </div>
 
-                    {/* Title, Artist-First Price Tag & Description */}
-                    <div className="space-y-2.5">
+                    {/* Title, Price Tag & Description */}
+                    <div className="space-y-2">
                       <h3 className="text-lg sm:text-xl font-display font-extrabold text-white leading-snug tracking-tight">
                         {tier.title}
                       </h3>
 
-                      {/* Clean Gold / Cyan Price Accent Strip */}
                       <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 pt-0.5">
                         <span
                           className={`text-xl sm:text-2xl font-display font-extrabold tracking-tight whitespace-nowrap ${
                             isPopular
-                              ? 'text-amber-300 drop-shadow-[0_0_12px_rgba(251,191,36,0.28)]'
-                              : 'text-cyan-300 drop-shadow-[0_0_12px_rgba(56,189,248,0.28)]'
+                              ? 'text-[#F5B82E] drop-shadow-[0_0_14px_rgba(245,184,46,0.3)]'
+                              : 'text-cyan-300 drop-shadow-[0_0_14px_rgba(56,189,248,0.28)]'
                           }`}
                         >
                           {tier.priceAmount}
@@ -793,10 +1022,181 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
                         </span>
                       </div>
 
-                      <p className="text-xs sm:text-[13.5px] font-sans text-white/70 leading-relaxed">
+                      <p className="text-xs sm:text-[13px] font-sans text-white/72 leading-relaxed">
                         {tier.description}
                       </p>
                     </div>
+
+                    {/* ===================================================== */}
+                    {/* INTERACTIVE MEDIA PREVIEW WIDGET ZONE                 */}
+                    {/* ===================================================== */}
+                    {tier.id === 'direction' && (
+                      <div
+                        data-tier-media="direction-canvas"
+                        className="service-media-zoom relative rounded-xl bg-[#040814]/90 border border-white/10 hover:border-cyan-400/45 p-3.5 overflow-hidden transition-all duration-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
+                      >
+                        <div
+                          aria-hidden="true"
+                          className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_40%,rgba(56,189,248,0.14),transparent_70%)] pointer-events-none"
+                        />
+
+                        {/* Harmonized Stage Height (Centered 9:16 Spotify Canvas / Direction Loop) */}
+                        <div className="relative z-10 flex flex-col items-center justify-center gap-2.5">
+                          <div
+                            onClick={() => handleSelectPackageFromCard(tier.packageValue)}
+                            role="button"
+                            tabIndex={0}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                handleSelectPackageFromCard(tier.packageValue);
+                              }
+                            }}
+                            aria-label="Preview 9:16 Direction & Spotify Canvas Loop"
+                            className="group/preview relative h-[184px] sm:h-[196px] aspect-[9/16] rounded-xl overflow-hidden border border-cyan-300/40 bg-[#030712] shadow-[0_12px_30px_rgba(0,0,0,0.8),0_0_22px_rgba(56,189,248,0.16)] cursor-pointer transition-all duration-300 hover:border-cyan-300/80"
+                          >
+                            <TierPreviewVideo
+                              src="/videos/services/tier1-canvas-720p.mp4"
+                              poster="/videos/services/tier1-canvas-poster.webp"
+                              alt="World-Building & Visual Direction 9:16 Canvas Preview"
+                              width={540}
+                              height={960}
+                              accent="cyan"
+                            />
+                            <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/20 pointer-events-none z-10" />
+                          </div>
+
+                          {/* Format Pill & Live Waveform */}
+                          <div className="w-full flex items-center justify-between gap-2 pt-0.5">
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-cyan-950/85 border border-cyan-400/35 text-[9.5px] font-mono font-bold text-cyan-200 tracking-wide whitespace-nowrap">
+                              <span className="w-1.5 h-1.5 rounded-full bg-cyan-300 animate-pulse shrink-0" />
+                              <span>9:16 · Direction &amp; Canvas</span>
+                            </span>
+                            <EqualizerMicroBars colorClass="bg-cyan-300" />
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {tier.id === 'content-engine' && (
+                      <div
+                        data-tier-media="content-engine-dual"
+                        className="service-media-zoom relative rounded-xl bg-[#040814]/90 border border-[#F5B82E]/25 hover:border-[#F5B82E]/55 p-3.5 overflow-hidden transition-all duration-300 shadow-[inset_0_1px_0_rgba(245,184,46,0.1)]"
+                      >
+                        <div
+                          aria-hidden="true"
+                          className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_40%,rgba(245,184,46,0.14),transparent_70%)] pointer-events-none"
+                        />
+
+                        {/* Harmonized Stage Height (Side-by-Side Dual 9:16 Frames) */}
+                        <div className="relative z-10 flex flex-col items-center gap-2.5">
+                          <div className="w-full flex items-center justify-center gap-3">
+                            {[
+                              {
+                                label: 'Reels / TikTok',
+                                src: '/videos/services/tier2-mil-720p.mp4',
+                                poster: '/videos/services/tier2-mil-poster.webp',
+                              },
+                              {
+                                label: 'Shorts Loop',
+                                src: '/videos/services/tier2-sil-720p.mp4',
+                                poster: '/videos/services/tier2-sil-poster.webp',
+                              },
+                            ].map((clip) => (
+                              <div
+                                key={clip.label}
+                                onClick={() => handleSelectPackageFromCard(tier.packageValue)}
+                                role="button"
+                                tabIndex={0}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' || e.key === ' ') {
+                                    e.preventDefault();
+                                    handleSelectPackageFromCard(tier.packageValue);
+                                  }
+                                }}
+                                aria-label={`Preview ${clip.label}`}
+                                className="service-media-frame-hover relative h-[184px] sm:h-[196px] aspect-[9/16] rounded-xl overflow-hidden border border-[#F5B82E]/40 bg-[#030712] shadow-[0_10px_26px_rgba(0,0,0,0.8),0_0_20px_rgba(245,184,46,0.14)] cursor-pointer transition-all duration-300 active:scale-[0.985] touch-manipulation"
+                              >
+                                <TierPreviewVideo
+                                  src={clip.src}
+                                  poster={clip.poster}
+                                  alt={`${clip.label} 9:16 preview`}
+                                  width={540}
+                                  height={960}
+                                  accent="gold"
+                                />
+                                <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/20 pointer-events-none z-10" />
+                                <span className="absolute bottom-2 inset-x-1.5 z-20 text-center px-1.5 py-0.5 rounded-md bg-[#050a15]/88 border border-[#F5B82E]/35 text-[8.5px] font-mono font-bold text-amber-200 tracking-wide truncate pointer-events-none">
+                                  {clip.label}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+
+                          {/* Dual Output Telemetry Strip + Animated Gold Equalizer */}
+                          <div className="w-full flex items-center justify-between gap-2 pt-0.5">
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#F5B82E]/12 border border-[#F5B82E]/35 text-[9.5px] font-mono font-bold text-amber-200 tracking-wide whitespace-nowrap">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#F5B82E] animate-pulse shrink-0" />
+                              <span>Dual 9:16 · Reels &amp; Shorts</span>
+                            </span>
+                            <EqualizerMicroBars colorClass="bg-[#F5B82E]" />
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {tier.id === 'full-release' && (
+                      <div
+                        data-tier-media="full-release-hub"
+                        className="service-media-zoom relative rounded-xl bg-[#040814]/90 border border-white/10 hover:border-cyan-400/50 p-3.5 overflow-hidden transition-all duration-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
+                      >
+                        <div
+                          aria-hidden="true"
+                          className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_35%,rgba(56,189,248,0.16),transparent_72%)] pointer-events-none"
+                        />
+
+                        {/* Harmonized Stage Height (Wide 16:10 Interactive Release Hub Preview) */}
+                        <div className="relative z-10 flex flex-col justify-between gap-2.5">
+                          {/* Mini Interactive Browser / Telemetry Bar */}
+                          <div className="flex items-center justify-between gap-2 px-2.5 py-1 rounded-lg bg-white/[0.04] border border-white/10">
+                            <span className="inline-flex items-center gap-1.5 text-[9.5px] font-mono font-bold text-cyan-200 tracking-wide truncate">
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_8px_rgba(52,211,153,0.9)] shrink-0" />
+                              <span className="truncate">Live Hub · sillowmill.com</span>
+                            </span>
+                            <EqualizerMicroBars colorClass="bg-cyan-300" />
+                          </div>
+
+                          {/* Wide 16:10 Live Visualizer Preview + Direct Clickable Route */}
+                          <a
+                            href="/?subview=hub#visualizer-hub"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              handleExploreHub();
+                            }}
+                            className="group/hub relative block w-full max-w-[340px] mx-auto lg:max-w-none aspect-[16/10] rounded-xl overflow-hidden border border-cyan-400/40 bg-[#030712] shadow-[0_12px_28px_rgba(0,0,0,0.8),0_0_22px_rgba(56,189,248,0.16)] transition-all duration-300 hover:border-cyan-300/85 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                          >
+                            <TierPreviewVideo
+                              src="/videos/services/tier3-bingaa-720p.mp4"
+                              poster="/videos/services/tier3-bingaa-poster.webp"
+                              alt="Interactive Release Hub — Bingäa Visualizer Loop on sillowmill.com"
+                              width={800}
+                              height={449}
+                              accent="cyan"
+                            />
+                            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent pointer-events-none z-10" />
+
+                            {/* Subtle Pulsing Play Cue + Bottom-Pinned Route Pill */}
+                            <div className="absolute inset-0 z-20 flex flex-col items-center justify-end p-2.5">
+                              <span className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 min-h-[34px] rounded-lg bg-cyan-950/90 group-hover/hub:bg-cyan-300 border border-cyan-400/65 group-hover/hub:border-cyan-200 text-cyan-100 group-hover/hub:text-slate-950 font-mono text-[10.5px] font-extrabold tracking-wider uppercase shadow-[0_6px_20px_rgba(0,0,0,0.8),0_0_16px_rgba(56,189,248,0.28)] transition-all duration-300 whitespace-nowrap">
+                                <Play className="w-3 h-3 fill-current shrink-0" />
+                                <span>View Visualizer Hub</span>
+                                <ArrowRight className="w-3 h-3 shrink-0 transition-transform duration-300 group-hover/hub:translate-x-0.5" />
+                              </span>
+                            </div>
+                          </a>
+                        </div>
+                      </div>
+                    )}
 
                     {/* Deliverables Bullet List */}
                     <ul className="space-y-2.5 pt-3 border-t border-white/10">
@@ -812,7 +1212,7 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
                             <span
                               className={`mt-0.5 w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${
                                 isCreditBack || isPopular
-                                  ? 'bg-amber-400/15 border border-amber-400/45 text-amber-300'
+                                  ? 'bg-[#F5B82E]/15 border border-[#F5B82E]/50 text-[#F5B82E]'
                                   : 'bg-cyan-500/15 border border-cyan-400/40 text-cyan-300'
                               }`}
                             >
@@ -825,15 +1225,15 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
                     </ul>
                   </div>
 
-                  {/* Card CTA Button pinned cleanly to bottom */}
-                  <div className="pt-6 mt-2">
+                  {/* Card CTA Button pinned cleanly to the bottom of every card */}
+                  <div className="relative z-10 mt-auto pt-6">
                     <button
                       type="button"
                       onClick={() => handleSelectPackageFromCard(tier.packageValue)}
-                      className={`w-full min-h-[46px] py-3 px-4 rounded-xl font-mono text-xs font-extrabold tracking-wider uppercase flex items-center justify-center gap-2 transition-all cursor-pointer touch-manipulation transform-gpu active:scale-[0.99] ${
-                        isPopular || isSelected
-                          ? 'bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-300 hover:from-amber-300 hover:to-yellow-200 text-slate-950 shadow-[0_0_22px_rgba(251,191,36,0.28)]'
-                          : 'bg-cyan-950/70 hover:bg-cyan-400 text-cyan-200 hover:text-slate-950 border border-cyan-400/45 hover:border-cyan-300'
+                      className={`w-full min-h-[46px] py-3 px-4 rounded-xl font-mono text-xs font-extrabold tracking-wider uppercase flex items-center justify-center gap-2 transition-all duration-300 cursor-pointer touch-manipulation transform-gpu active:scale-[0.99] ${
+                        isGoldAccent
+                          ? 'bg-gradient-to-r from-[#F5B82E] via-amber-300 to-yellow-300 hover:from-amber-300 hover:to-yellow-200 text-slate-950 shadow-[0_0_26px_rgba(245,184,46,0.32)]'
+                          : 'bg-cyan-950/75 hover:bg-cyan-300 text-cyan-200 hover:text-slate-950 border border-cyan-400/45 hover:border-cyan-200 shadow-[0_0_16px_rgba(56,189,248,0.12)]'
                       }`}
                     >
                       <span>{tier.ctaLabel}</span>
