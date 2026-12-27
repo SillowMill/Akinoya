@@ -4,6 +4,8 @@ import { motion, AnimatePresence } from 'motion/react';
 import {
   X,
   Trophy,
+  Crown,
+  Zap,
   ThumbsUp,
   Globe2,
   Trees,
@@ -394,14 +396,18 @@ export const PlanetDossierModal: React.FC<PlanetDossierModalProps> = React.memo(
                       {activePlanet.planetName}
                     </h2>
                     {isPioneerPlanet(activePlanet) && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 rounded-full bg-gradient-to-r from-amber-500/25 via-yellow-500/20 to-amber-600/25 border border-amber-400/65 text-amber-200 text-[8.5px] sm:text-[9.5px] font-mono font-extrabold tracking-wider uppercase shadow-[0_0_12px_rgba(251,191,36,0.35)]">
-                        <Sparkles className="w-2.5 h-2.5 text-amber-300 shrink-0" />
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gradient-to-r from-amber-500/25 via-yellow-500/20 to-amber-600/25 border border-amber-400/60 text-amber-200 text-[10px] font-mono font-semibold tracking-wider uppercase leading-none whitespace-nowrap shrink-0 shadow-[0_0_12px_rgba(251,191,36,0.3)]">
+                        {isFoundingPioneerPlanet(activePlanet) || isVipPioneerPlanet(activePlanet) ? (
+                          <Crown className="w-3 h-3 text-amber-300 shrink-0" />
+                        ) : (
+                          <Zap className="w-3 h-3 text-amber-300 shrink-0" />
+                        )}
                         <span>
                           {isFoundingPioneerPlanet(activePlanet)
-                            ? '👑 FOUNDING PIONEER'
+                            ? 'FOUNDING PIONEER'
                             : isVipPioneerPlanet(activePlanet)
-                            ? '👑 VIP PIONEER'
-                            : activePlanet.pioneerBadge || '⚡ PIONEER 2027'}
+                            ? 'VIP PIONEER'
+                            : (activePlanet.pioneerBadge || 'PIONEER 2027').replace(/^[👑⚡]\s*/, '')}
                         </span>
                       </span>
                     )}

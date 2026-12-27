@@ -3,6 +3,8 @@ import { motion, AnimatePresence } from 'motion/react';
 import confetti from 'canvas-confetti';
 import {
   Trophy,
+  Crown,
+  Zap,
   Sparkles,
   Ticket,
   Lock,
@@ -1632,12 +1634,19 @@ export const ContestLaunchpad: React.FC<ContestLaunchpadProps> = ({
                         </span>
                       </div>
                       {isPioneer && (
-                        <div className="absolute bottom-2.5 left-3 px-2.5 py-0.5 rounded-full text-[9px] font-mono font-extrabold bg-gradient-to-r from-amber-500/85 via-yellow-400/90 to-amber-500/85 text-black border border-amber-200/80 shadow-[0_0_14px_rgba(251,191,36,0.6)] uppercase tracking-wider">
-                          {isFounder
-                            ? '👑 FOUNDING PIONEER · #01'
-                            : isVipPioneerPlanet(sub)
-                            ? '👑 VIP PIONEER'
-                            : '⚡ PIONEER 2027'}
+                        <div className="absolute bottom-2.5 left-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-mono font-semibold tracking-wider uppercase leading-none whitespace-nowrap bg-gradient-to-r from-amber-400/95 via-yellow-300/95 to-amber-400/95 text-black border border-amber-200/80 shadow-[0_0_14px_rgba(251,191,36,0.55)]">
+                          {isFounder || isVipPioneerPlanet(sub) ? (
+                            <Crown className="w-3 h-3 text-black shrink-0" />
+                          ) : (
+                            <Zap className="w-3 h-3 text-black shrink-0" />
+                          )}
+                          <span>
+                            {isFounder
+                              ? 'FOUNDING PIONEER · #01'
+                              : isVipPioneerPlanet(sub)
+                              ? 'VIP PIONEER'
+                              : 'PIONEER 2027'}
+                          </span>
                         </div>
                       )}
                     </div>
