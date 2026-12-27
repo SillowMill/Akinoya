@@ -196,9 +196,37 @@ const PACKAGE_OPTIONS: Array<{
 
 const TIMELINE_OPTIONS: TimelineOption[] = ['Flexible', 'Within 1 month', '1–3 months', 'Urgent'];
 
+interface TierLightboxMedia {
+  id: string;
+  kind: 'image' | 'video';
+  group: 'direction' | 'content-engine' | 'full-release';
+  label: string;
+  subtitle: string;
+  src: string;
+  poster?: string;
+  alt: string;
+  width: number;
+  height: number;
+}
+
+const DIRECTION_CANVAS_MEDIA: TierLightboxMedia = {
+  id: 'direction-canvas',
+  kind: 'video',
+  group: 'direction',
+  label: '9:16 Direction & Canvas',
+  subtitle: 'World-Building Atmospheric Motion Loop',
+  src: '/videos/services/tier1-canvas-720p.mp4',
+  poster: '/videos/services/tier1-canvas-poster.webp',
+  alt: 'World-Building & Visual Direction 9:16 Canvas Loop',
+  width: 720,
+  height: 1280,
+};
+
 const DIRECTION_REFERENCE_SHEETS = [
   {
     id: 'character-sheet',
+    kind: 'image' as const,
+    group: 'direction' as const,
     label: 'Character Sheet',
     subtitle: 'Full Turnaround & Proportions Reference',
     src: '/videos/services/odi-character-sheet.webp',
@@ -209,6 +237,8 @@ const DIRECTION_REFERENCE_SHEETS = [
   },
   {
     id: 'environment-sheet',
+    kind: 'image' as const,
+    group: 'direction' as const,
     label: 'Environment',
     subtitle: 'Twilight World & Atmosphere Blueprint',
     src: '/videos/services/environment-sheet.webp',
@@ -219,28 +249,63 @@ const DIRECTION_REFERENCE_SHEETS = [
   },
 ] as const;
 
-type DirectionReferenceSheet = (typeof DIRECTION_REFERENCE_SHEETS)[number];
-
 const CONTENT_ENGINE_CLIPS = [
   {
     id: 'reels',
+    kind: 'video' as const,
+    group: 'content-engine' as const,
     label: 'Reels / TikTok',
+    subtitle: 'Character-Locked Vertical Short-Form Reel',
     src: '/videos/services/tier2-mil-720p.mp4',
     poster: '/videos/services/tier2-mil-poster.webp',
+    alt: 'Reels / TikTok 9:16 preview',
+    width: 720,
+    height: 1280,
   },
   {
     id: 'shorts',
+    kind: 'video' as const,
+    group: 'content-engine' as const,
     label: 'Shorts Loop',
+    subtitle: 'Seamless Atmospheric Character Loop',
     src: '/videos/services/tier2-sil-720p.mp4',
     poster: '/videos/services/tier2-sil-poster.webp',
+    alt: 'Shorts Loop 9:16 preview',
+    width: 720,
+    height: 1280,
   },
   {
     id: 'lyric',
+    kind: 'video' as const,
+    group: 'content-engine' as const,
     label: 'Lyric Video',
+    subtitle: 'Custom Animated Vertical Lyric Visual',
     src: '/videos/services/tier2-lyric-720p.mp4',
     poster: '/videos/services/tier2-lyric-poster.webp',
+    alt: 'Lyric Video 9:16 preview',
+    width: 720,
+    height: 1280,
   },
 ] as const;
+
+const FULL_RELEASE_HUB_MEDIA: TierLightboxMedia = {
+  id: 'full-release-bingaa',
+  kind: 'video',
+  group: 'full-release',
+  label: 'Bingäa Visualizer Loop',
+  subtitle: 'Complete Visual Release Production · sillowmill.com',
+  src: '/videos/services/tier3-bingaa-720p.mp4',
+  poster: '/videos/services/tier3-bingaa-poster.webp',
+  alt: 'Interactive Release Hub — Bingäa Visualizer Loop on sillowmill.com',
+  width: 1280,
+  height: 720,
+};
+
+const TIER_LIGHTBOX_GROUPS: Record<TierLightboxMedia['group'], readonly TierLightboxMedia[]> = {
+  direction: [DIRECTION_CANVAS_MEDIA, ...DIRECTION_REFERENCE_SHEETS],
+  'content-engine': CONTENT_ENGINE_CLIPS,
+  'full-release': [FULL_RELEASE_HUB_MEDIA],
+};
 
 // 6-slot seamless circular track for 3 items with 2 visible at a time:
 // idx 0: [Lyric, Reels] (clone of idx 3) | idx 1..3: real pairs | idx 4: [Reels, Shorts] (clone of idx 1)
@@ -455,7 +520,7 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
 
   const [copiedEmail, setCopiedEmail] = useState(false);
   const [copiedBrief, setCopiedBrief] = useState(false);
-  const [activeReferenceSheet, setActiveReferenceSheet] = useState<DirectionReferenceSheet | null>(null);
+  const [activeLightboxMedia, setActiveLightboxMedia] = useState<TierLightboxMedia | null>(null);
   const [contentEngineTrackIdx, setContentEngineTrackIdx] = useState<number>(1);
   const [contentEngineAnimated, setContentEngineAnimated] = useState<boolean>(true);
   const contentEngineTrackIdxRef = useRef<number>(1);
@@ -546,19 +611,22 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
   };
 
   useEffect(() => {
-    if (!activeReferenceSheet || typeof window === 'undefined') return;
+    if (!activeLightboxMedia || typeof window === 'undefined') return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setActiveReferenceSheet(null);
+        setActiveLightboxMedia(null);
       } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-        setActiveReferenceSheet((curr) => {
+        setActiveLightboxMedia((curr) => {
           if (!curr) return null;
-          const idx = DIRECTION_REFERENCE_SHEETS.findIndex((s) => s.id === curr.id);
-          const nextIdx = (idx + 1) % DIRECTION_REFERENCE_SHEETS.length;
-          return DIRECTION_REFERENCE_SHEETS[nextIdx];
+          const items = TIER_LIGHTBOX_GROUPS[curr.group];
+          if (items.length <= 1) return curr;
+          const idx = items.findIndex((item) => item.id === curr.id);
+          const step = e.key === 'ArrowRight' ? 1 : -1;
+          const nextIdx = (idx + step + items.length) % items.length;
+          return items[nextIdx];
         });
       }
     };
@@ -568,7 +636,7 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [activeReferenceSheet]);
+  }, [activeLightboxMedia]);
 
   useEffect(() => {
     return () => {
@@ -1220,21 +1288,19 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
                         <div className="relative z-10 flex flex-col gap-2.5">
                           <div
                             data-direction-bento="true"
-                            className="w-full max-w-[390px] lg:max-w-none mx-auto flex flex-col sm:flex-row sm:items-stretch gap-2.5 sm:h-[210px] lg:h-[196px]"
+                            className="w-full max-w-[390px] lg:max-w-none mx-auto flex flex-col sm:flex-row sm:items-stretch gap-2.5 sm:h-[214px] lg:h-[196px]"
                           >
-                            {/* Left (~42% on Desktop/Tablet): Vertical 9:16 Direction & Canvas Loop (zero play overlay) */}
-                            <div
-                              onClick={() => handleSelectPackageFromCard(tier.packageValue)}
-                              role="button"
-                              tabIndex={0}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' || e.key === ' ') {
-                                  e.preventDefault();
-                                  handleSelectPackageFromCard(tier.packageValue);
-                                }
+                            {/* Left (~42% on Desktop/Tablet): Vertical 9:16 Direction & Canvas Loop (click opens silent lightbox) */}
+                            <button
+                              type="button"
+                              data-lightbox-trigger="direction-canvas"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                soundManager.playTone(620, 0.04);
+                                setActiveLightboxMedia(DIRECTION_CANVAS_MEDIA);
                               }}
-                              aria-label="Preview 9:16 Direction & Spotify Canvas Loop"
-                              className="group/preview relative h-[184px] sm:h-full w-auto aspect-[9/16] mx-auto sm:mx-0 shrink-0 rounded-xl overflow-hidden border border-cyan-300/40 bg-[#030712] shadow-[0_12px_28px_rgba(0,0,0,0.8),0_0_20px_rgba(56,189,248,0.16)] cursor-pointer transition-all duration-300 hover:border-cyan-300/80"
+                              aria-label="Inspect 9:16 Direction & Canvas Loop fullscreen"
+                              className="group/preview relative h-[184px] sm:h-full w-auto aspect-[9/16] mx-auto sm:mx-0 shrink-0 rounded-xl overflow-hidden border border-cyan-300/40 bg-[#030712] shadow-[0_12px_28px_rgba(0,0,0,0.8),0_0_20px_rgba(56,189,248,0.16)] cursor-pointer transition-all duration-300 hover:border-cyan-300/80 active:scale-[0.985] touch-manipulation focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                             >
                               <TierPreviewVideo
                                 src="/videos/services/tier1-canvas-720p.mp4"
@@ -1244,46 +1310,56 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
                                 height={960}
                                 accent="cyan"
                               />
-                              <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-black/15 pointer-events-none z-10" />
-                            </div>
+                              <span
+                                aria-hidden="true"
+                                className="hidden sm:flex opacity-0 group-hover/preview:opacity-100 absolute top-1.5 right-1.5 z-20 w-5 h-5 rounded-md bg-[#040a16]/75 border border-cyan-300/50 text-cyan-200 items-center justify-center transition-opacity duration-200 pointer-events-none"
+                              >
+                                <Maximize2 className="w-2.5 h-2.5" />
+                              </span>
+                            </button>
 
-                            {/* Right (~58% on Desktop/Tablet, 2-up grid below on Mobile): Click-to-Expand Reference Sheets */}
-                            <div className="grid grid-cols-2 sm:flex sm:flex-col sm:flex-1 gap-2 sm:gap-2.5 min-w-0">
+                            {/* Right (~58% on Desktop/Tablet, 2-up grid below on Mobile): Unobstructed Reference Sheets with Labels Below */}
+                            <div className="grid grid-cols-2 sm:flex sm:flex-col sm:flex-1 gap-2 min-w-0">
                               {DIRECTION_REFERENCE_SHEETS.map((sheet) => (
                                 <button
                                   key={sheet.id}
                                   type="button"
                                   data-reference-sheet={sheet.id}
+                                  data-lightbox-trigger={sheet.id}
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     soundManager.playTone(620, 0.04);
-                                    setActiveReferenceSheet(sheet);
+                                    setActiveLightboxMedia(sheet);
                                   }}
                                   aria-label={`Inspect ${sheet.label} full screen`}
-                                  className="group/sheet relative w-full aspect-[16/10] sm:aspect-auto sm:flex-1 min-h-0 rounded-xl overflow-hidden border border-cyan-400/35 hover:border-cyan-300/85 bg-[#030712] shadow-[0_8px_22px_rgba(0,0,0,0.75)] transition-all duration-300 active:scale-[0.98] cursor-pointer touch-manipulation text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                                  className="group/sheet flex flex-col gap-1 sm:flex-1 min-h-0 min-w-0 cursor-pointer active:scale-[0.985] touch-manipulation text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 rounded-lg"
                                 >
-                                  <img
-                                    src={sheet.src}
-                                    alt={sheet.alt}
-                                    width={sheet.width}
-                                    height={sheet.height}
-                                    loading="lazy"
-                                    decoding="async"
-                                    draggable={false}
-                                    className={`w-full h-full object-cover ${sheet.objectPosClass} transition-transform duration-300 ease-out group-hover/sheet:scale-[1.04]`}
-                                  />
-                                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-black/20 pointer-events-none" />
+                                  {/* 100% Unobstructed Artwork Frame */}
+                                  <div className="relative w-full aspect-[16/10] sm:aspect-auto sm:flex-1 min-h-0 rounded-lg overflow-hidden border border-cyan-400/35 group-hover/sheet:border-cyan-300/85 bg-[#030712] shadow-[0_8px_20px_rgba(0,0,0,0.72)] transition-colors duration-300">
+                                    <img
+                                      src={sheet.src}
+                                      alt={sheet.alt}
+                                      width={sheet.width}
+                                      height={sheet.height}
+                                      loading="lazy"
+                                      decoding="async"
+                                      draggable={false}
+                                      className={`w-full h-full object-cover ${sheet.objectPosClass} transition-transform duration-300 ease-out group-hover/sheet:scale-[1.04]`}
+                                    />
+                                    {/* Subtle Hover-Only Expand Cue (Desktop) */}
+                                    <span
+                                      aria-hidden="true"
+                                      className="hidden sm:flex opacity-0 group-hover/sheet:opacity-100 absolute top-1.5 right-1.5 z-20 w-5 h-5 rounded-md bg-[#040a16]/75 border border-cyan-300/50 text-cyan-200 items-center justify-center transition-opacity duration-200 pointer-events-none"
+                                    >
+                                      <Maximize2 className="w-2.5 h-2.5" />
+                                    </span>
+                                  </div>
 
-                                  {/* Subtle Top-Right Expand Cue */}
+                                  {/* Clean Below-Image Label (Zero Overlap on Artwork) */}
                                   <span
-                                    aria-hidden="true"
-                                    className="absolute top-1.5 right-1.5 z-20 w-5 h-5 rounded-md bg-[#040a16]/80 backdrop-blur-sm border border-white/15 group-hover/sheet:border-cyan-300/70 text-cyan-200/80 group-hover/sheet:text-cyan-200 flex items-center justify-center transition-colors duration-200"
+                                    data-sheet-caption={sheet.id}
+                                    className="text-[10px] font-mono font-semibold tracking-wide text-slate-300/90 group-hover/sheet:text-cyan-200 leading-none truncate transition-colors"
                                   >
-                                    <Maximize2 className="w-2.5 h-2.5" />
-                                  </span>
-
-                                  {/* Crisp Bottom Pill Label */}
-                                  <span className="absolute bottom-1.5 left-1.5 right-1.5 z-20 inline-flex items-center justify-center px-1.5 py-0.5 rounded-md bg-[#050a15]/88 backdrop-blur-sm border border-cyan-400/35 text-[8.5px] font-mono font-bold text-cyan-100 tracking-wide truncate pointer-events-none">
                                     {sheet.label}
                                   </span>
                                 </button>
@@ -1370,17 +1446,23 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
                                 {CONTENT_ENGINE_TRACK.map((clip) => (
                                   <div key={clip.trackKey} className="w-1/2 shrink-0 px-1.5">
                                     <div
-                                      onClick={() => handleSelectPackageFromCard(tier.packageValue)}
+                                      data-lightbox-trigger={clip.trackKey.startsWith('real-') ? clip.id : undefined}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        soundManager.playTone(620, 0.04);
+                                        setActiveLightboxMedia(clip);
+                                      }}
                                       role="button"
                                       tabIndex={0}
                                       onKeyDown={(e) => {
                                         if (e.key === 'Enter' || e.key === ' ') {
                                           e.preventDefault();
-                                          handleSelectPackageFromCard(tier.packageValue);
+                                          e.stopPropagation();
+                                          setActiveLightboxMedia(clip);
                                         }
                                       }}
-                                      aria-label={`Preview ${clip.label}`}
-                                      className="service-media-frame-hover relative w-full aspect-[9/16] rounded-xl overflow-hidden border border-[#F5B82E]/40 bg-[#030712] shadow-[0_10px_26px_rgba(0,0,0,0.8),0_0_20px_rgba(245,184,46,0.14)] cursor-pointer transition-all duration-300 active:scale-[0.985] touch-manipulation"
+                                      aria-label={`Inspect ${clip.label} fullscreen`}
+                                      className="group/reel service-media-frame-hover relative w-full aspect-[9/16] rounded-xl overflow-hidden border border-[#F5B82E]/40 bg-[#030712] shadow-[0_10px_26px_rgba(0,0,0,0.8),0_0_20px_rgba(245,184,46,0.14)] cursor-pointer transition-all duration-300 active:scale-[0.985] touch-manipulation"
                                     >
                                       <TierPreviewVideo
                                         src={clip.src}
@@ -1391,6 +1473,12 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
                                         accent="gold"
                                       />
                                       <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/20 pointer-events-none z-10" />
+                                      <span
+                                        aria-hidden="true"
+                                        className="hidden sm:flex opacity-0 group-hover/reel:opacity-100 absolute top-1.5 right-1.5 z-20 w-5 h-5 rounded-md bg-[#040a16]/75 border border-[#F5B82E]/55 text-amber-200 items-center justify-center transition-opacity duration-200 pointer-events-none"
+                                      >
+                                        <Maximize2 className="w-2.5 h-2.5" />
+                                      </span>
                                       <span className="absolute bottom-2 inset-x-1.5 z-20 text-center px-1.5 py-0.5 rounded-md bg-[#050a15]/88 border border-[#F5B82E]/35 text-[8.5px] font-mono font-bold text-amber-200 tracking-wide truncate pointer-events-none">
                                         {clip.label}
                                       </span>
@@ -1478,19 +1566,17 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
                             <EqualizerMicroBars colorClass="bg-cyan-300" />
                           </div>
 
-                          {/* Clean 100% Unobstructed Bingäa Visualizer Loop */}
-                          <div
-                            onClick={handleExploreHub}
-                            role="button"
-                            tabIndex={0}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
-                                handleExploreHub();
-                              }
+                          {/* Clean 100% Unobstructed Bingäa Visualizer Loop (click opens silent fullscreen lightbox) */}
+                          <button
+                            type="button"
+                            data-lightbox-trigger="full-release-bingaa"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              soundManager.playTone(620, 0.04);
+                              setActiveLightboxMedia(FULL_RELEASE_HUB_MEDIA);
                             }}
-                            aria-label="Preview Bingäa Visualizer Loop — Open Visualizer Hub"
-                            className="relative block w-full max-w-[340px] mx-auto lg:max-w-none aspect-video rounded-xl overflow-hidden border border-cyan-400/40 bg-[#030712] shadow-[0_12px_28px_rgba(0,0,0,0.8),0_0_22px_rgba(56,189,248,0.16)] cursor-pointer transition-all duration-300 hover:border-cyan-300/85 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                            aria-label="Inspect Bingäa Visualizer Loop fullscreen"
+                            className="group/bingaa relative block w-full max-w-[340px] mx-auto lg:max-w-none aspect-video rounded-xl overflow-hidden border border-cyan-400/40 bg-[#030712] shadow-[0_12px_28px_rgba(0,0,0,0.8),0_0_22px_rgba(56,189,248,0.16)] cursor-pointer transition-all duration-300 hover:border-cyan-300/85 active:scale-[0.985] touch-manipulation focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                           >
                             <TierPreviewVideo
                               src="/videos/services/tier3-bingaa-720p.mp4"
@@ -1500,7 +1586,13 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
                               height={449}
                               accent="cyan"
                             />
-                          </div>
+                            <span
+                              aria-hidden="true"
+                              className="hidden sm:flex opacity-0 group-hover/bingaa:opacity-100 absolute top-2 right-2 z-20 w-6 h-6 rounded-md bg-[#040a16]/75 border border-cyan-300/55 text-cyan-200 items-center justify-center transition-opacity duration-200 pointer-events-none"
+                            >
+                              <Maximize2 className="w-3 h-3" />
+                            </span>
+                          </button>
 
                           {/* Sleek Below-Frame Visualizer Hub CTA Pill (Aligned with Tier 1 & Tier 2 Bottom Strips) */}
                           <a
@@ -1982,81 +2074,115 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
       {/* Frosted Legal Footer rendered inside full-height 2 → 1 → 3 container so 3.png extends cleanly to bottom edge */}
       <SiteFooter variant="services" onNavigate={onNavigateLegal} />
 
-      {/* Touch-Friendly Fullscreen Dark-Glass Lightbox for €450 Reference Sheets */}
-      {activeReferenceSheet &&
+      {/* Universal Silent Fullscreen Dark-Glass Media Lightbox Across All 3 Production Tiers */}
+      {activeLightboxMedia &&
         typeof document !== 'undefined' &&
         createPortal(
           <div
             role="dialog"
             aria-modal="true"
-            aria-label={`${activeReferenceSheet.label} — Fullscreen Reference Preview`}
+            aria-label={`${activeLightboxMedia.label} — Fullscreen Media Preview`}
             data-reference-lightbox="true"
-            onClick={() => setActiveReferenceSheet(null)}
+            data-lightbox-kind={activeLightboxMedia.kind}
+            data-lightbox-id={activeLightboxMedia.id}
+            onClick={() => setActiveLightboxMedia(null)}
             className="fixed inset-0 z-[120] bg-black/92 backdrop-blur-xl flex flex-col items-center justify-center p-3 sm:p-6"
           >
             {/* Close Button (44px+ touch target) */}
             <button
               type="button"
               data-lightbox-close="true"
-              aria-label="Close reference sheet preview"
+              aria-label="Close media preview"
               onClick={(e) => {
                 e.stopPropagation();
-                setActiveReferenceSheet(null);
+                setActiveLightboxMedia(null);
               }}
               className="fixed top-4 right-4 sm:top-6 sm:right-6 z-30 min-w-[44px] min-h-[44px] rounded-full bg-[#070D19]/90 border border-white/20 hover:border-cyan-400/70 text-white/90 hover:text-cyan-200 flex items-center justify-center shadow-[0_8px_28px_rgba(0,0,0,0.85)] transition-all duration-200 active:scale-95 cursor-pointer touch-manipulation"
             >
               <X className="w-5 h-5" />
             </button>
 
-            {/* Artwork Stage */}
+            {/* Media Stage */}
             <div
               onClick={(e) => e.stopPropagation()}
-              className="relative max-w-[95vw] sm:max-w-[90vw] flex flex-col items-center gap-3.5"
+              className="relative max-w-[94vw] sm:max-w-[90vw] flex flex-col items-center gap-3"
             >
-              <div className="relative rounded-2xl overflow-hidden border border-cyan-400/35 bg-[#030712] shadow-[0_24px_80px_rgba(0,0,0,0.9),0_0_40px_rgba(56,189,248,0.16)]">
-                <img
-                  src={activeReferenceSheet.src}
-                  alt={activeReferenceSheet.alt}
-                  width={activeReferenceSheet.width}
-                  height={activeReferenceSheet.height}
-                  className="block max-w-[92vw] sm:max-w-[86vw] max-h-[76dvh] w-auto h-auto object-contain"
-                />
+              <div
+                className={`relative rounded-2xl overflow-hidden bg-[#030712] border shadow-[0_24px_80px_rgba(0,0,0,0.9)] ${
+                  activeLightboxMedia.group === 'content-engine'
+                    ? 'border-[#F5B82E]/45 shadow-[0_24px_80px_rgba(0,0,0,0.9),0_0_40px_rgba(245,184,46,0.16)]'
+                    : 'border-cyan-400/35 shadow-[0_24px_80px_rgba(0,0,0,0.9),0_0_40px_rgba(56,189,248,0.16)]'
+                }`}
+              >
+                {activeLightboxMedia.kind === 'video' ? (
+                  <video
+                    key={activeLightboxMedia.src}
+                    src={activeLightboxMedia.src}
+                    poster={activeLightboxMedia.poster}
+                    autoPlay
+                    muted
+                    loop
+                    playsInline
+                    disablePictureInPicture
+                    disableRemotePlayback
+                    aria-label={activeLightboxMedia.alt}
+                    style={{ transform: 'translateZ(0)', WebkitTransform: 'translateZ(0)' }}
+                    className="block max-w-[92vw] max-h-[78dvh] sm:max-h-[82dvh] w-auto h-auto object-contain"
+                  />
+                ) : (
+                  <img
+                    src={activeLightboxMedia.src}
+                    alt={activeLightboxMedia.alt}
+                    width={activeLightboxMedia.width}
+                    height={activeLightboxMedia.height}
+                    className="block max-w-[92vw] max-h-[78dvh] sm:max-h-[82dvh] w-auto h-auto object-contain"
+                  />
+                )}
               </div>
 
-              {/* Caption & Quick Switcher Pill */}
+              {/* Clean Caption & Sibling Switcher Bar */}
               <div className="w-full flex flex-col sm:flex-row items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#070D19]/90 border border-white/15 shadow-2xl">
                 <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2.5 text-center sm:text-left">
-                  <span className="font-mono text-xs font-extrabold text-cyan-200 uppercase tracking-wider">
-                    {activeReferenceSheet.label}
+                  <span
+                    className={`font-mono text-xs font-extrabold uppercase tracking-wider ${
+                      activeLightboxMedia.group === 'content-engine' ? 'text-[#F5B82E]' : 'text-cyan-200'
+                    }`}
+                  >
+                    {activeLightboxMedia.label}
                   </span>
                   <span className="hidden sm:inline text-white/25">·</span>
                   <span className="text-xs font-sans text-white/70">
-                    {activeReferenceSheet.subtitle}
+                    {activeLightboxMedia.subtitle}
                   </span>
                 </div>
 
-                <div className="inline-flex items-center gap-1.5">
-                  {DIRECTION_REFERENCE_SHEETS.map((sheet) => {
-                    const isCurrent = sheet.id === activeReferenceSheet.id;
-                    return (
-                      <button
-                        key={sheet.id}
-                        type="button"
-                        onClick={() => {
-                          soundManager.playTone(620, 0.04);
-                          setActiveReferenceSheet(sheet);
-                        }}
-                        className={`px-3 py-1.5 min-h-[36px] rounded-lg font-mono text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer touch-manipulation border ${
-                          isCurrent
-                            ? 'bg-cyan-400/20 border-cyan-400/70 text-cyan-200'
-                            : 'bg-white/[0.04] border-white/10 text-white/65 hover:text-white hover:border-white/25'
-                        }`}
-                      >
-                        {sheet.label}
-                      </button>
-                    );
-                  })}
-                </div>
+                {TIER_LIGHTBOX_GROUPS[activeLightboxMedia.group].length > 1 && (
+                  <div className="flex flex-wrap items-center justify-center gap-1.5">
+                    {TIER_LIGHTBOX_GROUPS[activeLightboxMedia.group].map((item) => {
+                      const isCurrent = item.id === activeLightboxMedia.id;
+                      const isGold = activeLightboxMedia.group === 'content-engine';
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            soundManager.playTone(620, 0.04);
+                            setActiveLightboxMedia(item);
+                          }}
+                          className={`px-2.5 py-1.5 min-h-[34px] rounded-lg font-mono text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer touch-manipulation border whitespace-nowrap ${
+                            isCurrent
+                              ? isGold
+                                ? 'bg-[#F5B82E]/20 border-[#F5B82E]/70 text-amber-200'
+                                : 'bg-cyan-400/20 border-cyan-400/70 text-cyan-200'
+                              : 'bg-white/[0.04] border-white/10 text-white/65 hover:text-white hover:border-white/25'
+                          }`}
+                        >
+                          {item.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           </div>,
