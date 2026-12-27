@@ -1364,7 +1364,7 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
                           className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_35%,rgba(56,189,248,0.16),transparent_72%)] pointer-events-none"
                         />
 
-                        {/* Harmonized Stage Height (Wide 16:10 Interactive Release Hub Preview) */}
+                        {/* Harmonized Stage Height (Clean Unobstructed Bingäa Loop + Below-Frame Hub CTA) */}
                         <div className="relative z-10 flex flex-col justify-between gap-2.5">
                           {/* Mini Interactive Browser / Telemetry Bar */}
                           <div className="flex items-center justify-between gap-2 px-2.5 py-1 rounded-lg bg-white/[0.04] border border-white/10">
@@ -1375,14 +1375,19 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
                             <EqualizerMicroBars colorClass="bg-cyan-300" />
                           </div>
 
-                          {/* Wide 16:10 Live Visualizer Preview + Direct Clickable Route */}
-                          <a
-                            href="/?subview=hub#visualizer-hub"
-                            onClick={(e) => {
-                              e.preventDefault();
-                              handleExploreHub();
+                          {/* Clean 100% Unobstructed Bingäa Visualizer Loop */}
+                          <div
+                            onClick={handleExploreHub}
+                            role="button"
+                            tabIndex={0}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                handleExploreHub();
+                              }
                             }}
-                            className="group/hub relative block w-full max-w-[340px] mx-auto lg:max-w-none aspect-[16/10] rounded-xl overflow-hidden border border-cyan-400/40 bg-[#030712] shadow-[0_12px_28px_rgba(0,0,0,0.8),0_0_22px_rgba(56,189,248,0.16)] transition-all duration-300 hover:border-cyan-300/85 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                            aria-label="Preview Bingäa Visualizer Loop — Open Visualizer Hub"
+                            className="relative block w-full max-w-[340px] mx-auto lg:max-w-none aspect-video rounded-xl overflow-hidden border border-cyan-400/40 bg-[#030712] shadow-[0_12px_28px_rgba(0,0,0,0.8),0_0_22px_rgba(56,189,248,0.16)] cursor-pointer transition-all duration-300 hover:border-cyan-300/85 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                           >
                             <TierPreviewVideo
                               src="/videos/services/tier3-bingaa-720p.mp4"
@@ -1392,16 +1397,20 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
                               height={449}
                               accent="cyan"
                             />
-                            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent pointer-events-none z-10" />
+                          </div>
 
-                            {/* Subtle Pulsing Play Cue + Bottom-Pinned Route Pill */}
-                            <div className="absolute inset-0 z-20 flex flex-col items-center justify-end p-2.5">
-                              <span className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 min-h-[34px] rounded-lg bg-cyan-950/90 group-hover/hub:bg-cyan-300 border border-cyan-400/65 group-hover/hub:border-cyan-200 text-cyan-100 group-hover/hub:text-slate-950 font-mono text-[10.5px] font-extrabold tracking-wider uppercase shadow-[0_6px_20px_rgba(0,0,0,0.8),0_0_16px_rgba(56,189,248,0.28)] transition-all duration-300 whitespace-nowrap">
-                                <Play className="w-3 h-3 fill-current shrink-0" />
-                                <span>View Visualizer Hub</span>
-                                <ArrowRight className="w-3 h-3 shrink-0 transition-transform duration-300 group-hover/hub:translate-x-0.5" />
-                              </span>
-                            </div>
+                          {/* Sleek Below-Frame Visualizer Hub CTA Pill (Aligned with Tier 1 & Tier 2 Bottom Strips) */}
+                          <a
+                            href="/?subview=hub#visualizer-hub"
+                            data-tier-hub-cta="true"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              handleExploreHub();
+                            }}
+                            className="group/hub w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 min-h-[36px] sm:min-h-[32px] rounded-full bg-cyan-950/85 hover:bg-cyan-300 border border-cyan-400/50 hover:border-cyan-200 text-cyan-100 hover:text-slate-950 font-mono text-[10px] font-extrabold tracking-wider uppercase shadow-[0_4px_16px_rgba(0,0,0,0.55),0_0_14px_rgba(56,189,248,0.16)] hover:shadow-[0_0_22px_rgba(56,189,248,0.4)] transition-all duration-300 active:scale-[0.98] touch-manipulation whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                          >
+                            <span>View Visualizer Hub</span>
+                            <ArrowRight className="w-3 h-3 shrink-0 transition-transform duration-300 group-hover/hub:translate-x-0.5" />
                           </a>
                         </div>
                       </div>
