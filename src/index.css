@@ -1606,8 +1606,8 @@ a.logo-wrapper {
   }
 
   .service-media-frame-hover:hover {
-    border-color: rgba(245, 184, 46, 0.85);
-    transform: translate3d(0, 0, 0) scale(1.02);
+    border-color: rgba(252, 211, 77, 0.92);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.8), 0 0 24px rgba(245, 184, 46, 0.34);
   }
 }
 
@@ -1617,8 +1617,7 @@ a.logo-wrapper {
     animation: none !important;
   }
 
-  .service-media-zoom:hover .service-media-target,
-  .service-media-frame-hover:hover {
+  .service-media-zoom:hover .service-media-target {
     transform: none !important;
   }
 }

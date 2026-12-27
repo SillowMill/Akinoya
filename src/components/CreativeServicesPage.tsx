@@ -1382,7 +1382,7 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
                     {tier.id === 'content-engine' && (
                       <div
                         data-tier-media="content-engine-dual"
-                        className="service-media-zoom relative rounded-xl bg-[#040814]/90 border border-[#F5B82E]/25 hover:border-[#F5B82E]/55 p-3.5 overflow-hidden transition-all duration-300 shadow-[inset_0_1px_0_rgba(245,184,46,0.1)]"
+                        className="relative rounded-xl bg-[#040814]/90 border border-[#F5B82E]/25 hover:border-[#F5B82E]/55 p-3.5 overflow-hidden transition-all duration-300 shadow-[inset_0_1px_0_rgba(245,184,46,0.1)]"
                       >
                         <div
                           aria-hidden="true"
