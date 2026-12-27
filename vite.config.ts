@@ -101,7 +101,6 @@ function rewritePreloadImageSrcSet(): Plugin {
 }
 
 export default defineConfig(() => {
-  const buildTimestamp = Date.now();
   return {
     plugins: [react(), tailwindcss(), environmentShortsManifest(), rewritePreloadImageSrcSet()],
     resolve: {
@@ -116,9 +115,9 @@ export default defineConfig(() => {
       chunkSizeWarningLimit: 800,
       rollupOptions: {
         output: {
-          entryFileNames: `assets/[name]-[hash]-${buildTimestamp}.js`,
-          chunkFileNames: `assets/[name]-[hash]-${buildTimestamp}.js`,
-          assetFileNames: `assets/[name]-[hash]-${buildTimestamp}.[ext]`,
+          entryFileNames: 'assets/[name]-[hash].js',
+          chunkFileNames: 'assets/[name]-[hash].js',
+          assetFileNames: 'assets/[name]-[hash].[ext]',
           manualChunks(id) {
             if (id.includes('node_modules')) {
               if (id.includes('react') || id.includes('react-dom') || id.includes('scheduler')) {

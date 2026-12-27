@@ -6,7 +6,7 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
     <meta http-equiv="Pragma" content="no-cache" />
     <meta http-equiv="Expires" content="0" />
-    <meta name="build-version" content="1.0.2-20261105-1950" />
+    <meta name="build-version" content="1.0.3-20261227" />
     <title>Sillow Mill — Äkinoya</title>
     <meta name="description" content="An atmospheric coming-soon portal to Äkinoya. Enter your VIP access code to unlock the hidden pass perks and exclusive lore." />
     <meta name="copyright" content="© 2026 Odi Selis. All rights reserved.">
@@ -35,6 +35,55 @@
           for (var r of registrations) { r.unregister(); }
         });
       }
+      (function () {
+        var KEY = 'akinoya_boot_reload_at';
+        function triggerFreshReload() {
+          try {
+            var last = Number(sessionStorage.getItem(KEY) || '0');
+            if (Date.now() - last < 15000) return false;
+            sessionStorage.setItem(KEY, String(Date.now()));
+          } catch (e) {}
+          var done = function () {
+            try {
+              var u = new URL(window.location.href);
+              u.searchParams.set('_r', String(Date.now()));
+              window.location.replace(u.toString());
+            } catch (e) {
+              window.location.reload();
+            }
+          };
+          if ('caches' in window) {
+            caches.keys().then(function (names) {
+              return Promise.all(names.map(function (n) { return caches.delete(n); }));
+            }).finally(done);
+          } else {
+            done();
+          }
+          return true;
+        }
+        window.addEventListener('error', function (evt) {
+          var t = evt && evt.target;
+          if (!t || t === window) return;
+          var src = t.src || t.href || '';
+          if (typeof src === 'string' && src.indexOf('/assets/') !== -1) {
+            triggerFreshReload();
+          }
+        }, true);
+        window.setTimeout(function () {
+          if (window.__AKINOYA_BOOTED__) return;
+          var root = document.getElementById('root');
+          if (root && root.children.length > 0) return;
+          if (!triggerFreshReload() && root) {
+            root.innerHTML =
+              '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#050505;color:#fff;font-family:system-ui,-apple-system,sans-serif;padding:24px;text-align:center;">' +
+              '<div style="max-width:360px;padding:24px;border-radius:16px;border:1px solid rgba(56,189,248,0.28);background:rgba(7,13,25,0.92);">' +
+              '<div style="font-size:12px;letter-spacing:0.18em;color:#38bdf8;margin-bottom:8px;font-weight:700;">SILLOW MILL · ÄKINOYA</div>' +
+              '<p style="font-size:13px;color:rgba(255,255,255,0.78);margin:0 0 16px;">A newer version of the site was just published. Tap below to load the latest release.</p>' +
+              '<button type="button" onclick="window.location.reload()" style="padding:10px 18px;border-radius:10px;border:none;background:#38bdf8;color:#050505;font-weight:700;font-size:12px;letter-spacing:0.08em;cursor:pointer;">RELOAD PAGE</button>' +
+              '</div></div>';
+          }
+        }, 5000);
+      })();
     </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>

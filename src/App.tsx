@@ -11,47 +11,73 @@ import { TopBar } from './components/TopBar';
 import { FloatingAudioControl } from './components/FloatingAudioControl';
 import { NfcHudToast } from './components/NfcHudToast';
 import { SiteFooter } from './components/SiteFooter';
+// Resilient lazy loader: recovers once via clean reload if a deploy invalidated an older chunk
+function lazyWithRetry<T extends React.ComponentType<any>>(
+  factory: () => Promise<{ default: T }>
+): React.LazyExoticComponent<T> {
+  return React.lazy(async () => {
+    try {
+      return await factory();
+    } catch (error) {
+      if (typeof window !== 'undefined') {
+        try {
+          const key = 'akinoya_chunk_retry_at';
+          const last = Number(sessionStorage.getItem(key) || '0');
+          if (Date.now() - last > 15000) {
+            sessionStorage.setItem(key, String(Date.now()));
+            window.location.reload();
+            return new Promise<{ default: T }>(() => {});
+          }
+        } catch {
+          // Fall through to ErrorBoundary
+        }
+      }
+      throw error;
+    }
+  });
+}
+
 // Code-split heavy routes & interactive modals for ultra-fast initial paint
-const CommunityHub = React.lazy(() =>
+const CommunityHub = lazyWithRetry(() =>
   import('./components/CommunityHub').then((m) => ({ default: m.CommunityHub }))
 );
-const GalaxyNavigator = React.lazy(() =>
+const GalaxyNavigator = lazyWithRetry(() =>
   import('./components/GalaxyNavigator').then((m) => ({ default: m.GalaxyNavigator }))
 );
-const ContestLaunchpad = React.lazy(() =>
+const ContestLaunchpad = lazyWithRetry(() =>
   import('./components/ContestLaunchpad').then((m) => ({ default: m.ContestLaunchpad }))
 );
-const CreatorPortfolioView = React.lazy(() =>
+const CreatorPortfolioView = lazyWithRetry(() =>
   import('./components/CreatorPortfolioView').then((m) => ({ default: m.CreatorPortfolioView }))
 );
-const AkinoyaPassportVerification = React.lazy(() =>
+const AkinoyaPassportVerification = lazyWithRetry(() =>
   import('./components/AkinoyaPassportVerification').then((m) => ({ default: m.AkinoyaPassportVerification }))
 );
-const PrivacyPolicy = React.lazy(() =>
+const PrivacyPolicy = lazyWithRetry(() =>
   import('./components/PrivacyPolicy').then((m) => ({ default: m.PrivacyPolicy }))
 );
-const LicensingPolicy = React.lazy(() =>
+const LicensingPolicy = lazyWithRetry(() =>
   import('./components/LicensingPolicy').then((m) => ({ default: m.LicensingPolicy }))
 );
-const KycVerification = React.lazy(() =>
+const KycVerification = lazyWithRetry(() =>
   import('./components/KycVerification').then((m) => ({ default: m.KycVerification }))
 );
-const CheckoutSuccess = React.lazy(() =>
+const CheckoutSuccess = lazyWithRetry(() =>
   import('./components/CheckoutSuccess').then((m) => ({ default: m.CheckoutSuccess }))
 );
-const QrSynthesisGate = React.lazy(() =>
+const QrSynthesisGate = lazyWithRetry(() =>
   import('./components/QrSynthesisGate').then((m) => ({ default: m.QrSynthesisGate }))
 );
-const CreativeServicesPage = React.lazy(() =>
+const CreativeServicesPage = lazyWithRetry(() =>
   import('./components/CreativeServicesPage').then((m) => ({ default: m.CreativeServicesPage }))
 );
-const MembershipGateModal = React.lazy(() =>
+const MembershipGateModal = lazyWithRetry(() =>
   import('./components/MembershipGateModal').then((m) => ({ default: m.MembershipGateModal }))
 );
-const SecureOrderCheckoutModal = React.lazy(() =>
+const SecureOrderCheckoutModal = lazyWithRetry(() =>
   import('./components/SecureOrderCheckoutModal').then((m) => ({ default: m.SecureOrderCheckoutModal }))
 );
-const FreeWallpaperPackModal = React.lazy(() =>
+const FreeWallpaperPackModal = lazyWithRetry(() =>
   import('./components/FreeWallpaperPackModal').then((m) => ({ default: m.FreeWallpaperPackModal }))
 );
 

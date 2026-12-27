@@ -86,6 +86,14 @@
         { "key": "Pragma", "value": "no-cache" },
         { "key": "Expires", "value": "0" }
       ]
+    },
+    {
+      "source": "/(services|community|galaxy|contest|creators|verify|qr-synthesis-gate|worlds|comic|qr|passport|privacy|licensing|kyc|success|checkout)(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate, max-age=0, proxy-revalidate" },
+        { "key": "Pragma", "value": "no-cache" },
+        { "key": "Expires", "value": "0" }
+      ]
     }
   ],
   "rewrites": [
@@ -122,7 +130,7 @@
       "destination": "/api?__path=vault/blocked-static"
     },
     {
-      "source": "/(.*)",
+      "source": "/((?!assets/|api/|videos/|Environment/|Wallpaper/|images/|audio/|.*\\..*).*)",
       "destination": "/index.html"
     }
   ]
