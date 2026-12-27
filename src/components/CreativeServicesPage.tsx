@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
   ArrowRight,
@@ -21,11 +22,13 @@ import {
   CheckCircle2,
   AlertCircle,
   ExternalLink,
+  Maximize2,
   Play,
   Lock,
   ShieldCheck,
   BadgeCheck,
   Wallet,
+  X,
 } from 'lucide-react';
 import { soundManager } from '../utils/audio';
 import { useAuth } from '../context/AuthContext';
@@ -192,6 +195,31 @@ const PACKAGE_OPTIONS: Array<{
 ];
 
 const TIMELINE_OPTIONS: TimelineOption[] = ['Flexible', 'Within 1 month', '1–3 months', 'Urgent'];
+
+const DIRECTION_REFERENCE_SHEETS = [
+  {
+    id: 'character-sheet',
+    label: 'Character Sheet',
+    subtitle: 'Full Turnaround & Proportions Reference',
+    src: '/videos/services/odi-character-sheet.webp',
+    alt: 'Odi 2D Character Turnaround & Style Reference Sheet',
+    width: 1080,
+    height: 612,
+    objectPosClass: 'object-top',
+  },
+  {
+    id: 'environment-sheet',
+    label: 'Environment',
+    subtitle: 'Twilight World & Atmosphere Blueprint',
+    src: '/videos/services/environment-sheet.webp',
+    alt: 'Äkinoya Twilight Environment & World-Building Reference Sheet',
+    width: 1280,
+    height: 549,
+    objectPosClass: 'object-center',
+  },
+] as const;
+
+type DirectionReferenceSheet = (typeof DIRECTION_REFERENCE_SHEETS)[number];
 
 const CONTENT_ENGINE_CLIPS = [
   {
@@ -427,6 +455,7 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
 
   const [copiedEmail, setCopiedEmail] = useState(false);
   const [copiedBrief, setCopiedBrief] = useState(false);
+  const [activeReferenceSheet, setActiveReferenceSheet] = useState<DirectionReferenceSheet | null>(null);
   const [contentEngineTrackIdx, setContentEngineTrackIdx] = useState<number>(1);
   const [contentEngineAnimated, setContentEngineAnimated] = useState<boolean>(true);
   const contentEngineTrackIdxRef = useRef<number>(1);
@@ -515,6 +544,31 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
     const dir: 1 | -1 = (targetReal - currentReal + 3) % 3 === 1 ? 1 : -1;
     stepContentEngine(dir);
   };
+
+  useEffect(() => {
+    if (!activeReferenceSheet || typeof window === 'undefined') return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setActiveReferenceSheet(null);
+      } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        setActiveReferenceSheet((curr) => {
+          if (!curr) return null;
+          const idx = DIRECTION_REFERENCE_SHEETS.findIndex((s) => s.id === curr.id);
+          const nextIdx = (idx + 1) % DIRECTION_REFERENCE_SHEETS.length;
+          return DIRECTION_REFERENCE_SHEETS[nextIdx];
+        });
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [activeReferenceSheet]);
 
   useEffect(() => {
     return () => {
@@ -1162,37 +1216,86 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
                           className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_40%,rgba(56,189,248,0.14),transparent_70%)] pointer-events-none"
                         />
 
-                        {/* Harmonized Stage Height (Centered 9:16 Spotify Canvas / Direction Loop) */}
-                        <div className="relative z-10 flex flex-col items-center justify-center gap-2.5">
+                        {/* Responsive Bento Stage: Mobile (9:16 top + 2-up sheets below) | Tablet & Desktop (42% 9:16 left + 58% stacked sheets right) */}
+                        <div className="relative z-10 flex flex-col gap-2.5">
                           <div
-                            onClick={() => handleSelectPackageFromCard(tier.packageValue)}
-                            role="button"
-                            tabIndex={0}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
-                                handleSelectPackageFromCard(tier.packageValue);
-                              }
-                            }}
-                            aria-label="Preview 9:16 Direction & Spotify Canvas Loop"
-                            className="group/preview relative h-[184px] sm:h-[196px] aspect-[9/16] rounded-xl overflow-hidden border border-cyan-300/40 bg-[#030712] shadow-[0_12px_30px_rgba(0,0,0,0.8),0_0_22px_rgba(56,189,248,0.16)] cursor-pointer transition-all duration-300 hover:border-cyan-300/80"
+                            data-direction-bento="true"
+                            className="w-full max-w-[390px] lg:max-w-none mx-auto flex flex-col sm:flex-row sm:items-stretch gap-2.5 sm:h-[210px] lg:h-[196px]"
                           >
-                            <TierPreviewVideo
-                              src="/videos/services/tier1-canvas-720p.mp4"
-                              poster="/videos/services/tier1-canvas-poster.webp"
-                              alt="World-Building & Visual Direction 9:16 Canvas Preview"
-                              width={540}
-                              height={960}
-                              accent="cyan"
-                            />
-                            <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/20 pointer-events-none z-10" />
+                            {/* Left (~42% on Desktop/Tablet): Vertical 9:16 Direction & Canvas Loop (zero play overlay) */}
+                            <div
+                              onClick={() => handleSelectPackageFromCard(tier.packageValue)}
+                              role="button"
+                              tabIndex={0}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  handleSelectPackageFromCard(tier.packageValue);
+                                }
+                              }}
+                              aria-label="Preview 9:16 Direction & Spotify Canvas Loop"
+                              className="group/preview relative h-[184px] sm:h-full w-auto aspect-[9/16] mx-auto sm:mx-0 shrink-0 rounded-xl overflow-hidden border border-cyan-300/40 bg-[#030712] shadow-[0_12px_28px_rgba(0,0,0,0.8),0_0_20px_rgba(56,189,248,0.16)] cursor-pointer transition-all duration-300 hover:border-cyan-300/80"
+                            >
+                              <TierPreviewVideo
+                                src="/videos/services/tier1-canvas-720p.mp4"
+                                poster="/videos/services/tier1-canvas-poster.webp"
+                                alt="World-Building & Visual Direction 9:16 Canvas Preview"
+                                width={540}
+                                height={960}
+                                accent="cyan"
+                              />
+                              <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-black/15 pointer-events-none z-10" />
+                            </div>
+
+                            {/* Right (~58% on Desktop/Tablet, 2-up grid below on Mobile): Click-to-Expand Reference Sheets */}
+                            <div className="grid grid-cols-2 sm:flex sm:flex-col sm:flex-1 gap-2 sm:gap-2.5 min-w-0">
+                              {DIRECTION_REFERENCE_SHEETS.map((sheet) => (
+                                <button
+                                  key={sheet.id}
+                                  type="button"
+                                  data-reference-sheet={sheet.id}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    soundManager.playTone(620, 0.04);
+                                    setActiveReferenceSheet(sheet);
+                                  }}
+                                  aria-label={`Inspect ${sheet.label} full screen`}
+                                  className="group/sheet relative w-full aspect-[16/10] sm:aspect-auto sm:flex-1 min-h-0 rounded-xl overflow-hidden border border-cyan-400/35 hover:border-cyan-300/85 bg-[#030712] shadow-[0_8px_22px_rgba(0,0,0,0.75)] transition-all duration-300 active:scale-[0.98] cursor-pointer touch-manipulation text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                                >
+                                  <img
+                                    src={sheet.src}
+                                    alt={sheet.alt}
+                                    width={sheet.width}
+                                    height={sheet.height}
+                                    loading="lazy"
+                                    decoding="async"
+                                    draggable={false}
+                                    className={`w-full h-full object-cover ${sheet.objectPosClass} transition-transform duration-300 ease-out group-hover/sheet:scale-[1.04]`}
+                                  />
+                                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-black/20 pointer-events-none" />
+
+                                  {/* Subtle Top-Right Expand Cue */}
+                                  <span
+                                    aria-hidden="true"
+                                    className="absolute top-1.5 right-1.5 z-20 w-5 h-5 rounded-md bg-[#040a16]/80 backdrop-blur-sm border border-white/15 group-hover/sheet:border-cyan-300/70 text-cyan-200/80 group-hover/sheet:text-cyan-200 flex items-center justify-center transition-colors duration-200"
+                                  >
+                                    <Maximize2 className="w-2.5 h-2.5" />
+                                  </span>
+
+                                  {/* Crisp Bottom Pill Label */}
+                                  <span className="absolute bottom-1.5 left-1.5 right-1.5 z-20 inline-flex items-center justify-center px-1.5 py-0.5 rounded-md bg-[#050a15]/88 backdrop-blur-sm border border-cyan-400/35 text-[8.5px] font-mono font-bold text-cyan-100 tracking-wide truncate pointer-events-none">
+                                    {sheet.label}
+                                  </span>
+                                </button>
+                              ))}
+                            </div>
                           </div>
 
-                          {/* Format Pill & Live Waveform */}
+                          {/* Bottom Telemetry Pill & Live Waveform (Aligned with €850 & €1,950) */}
                           <div className="w-full flex items-center justify-between gap-2 pt-0.5">
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-cyan-950/85 border border-cyan-400/35 text-[9.5px] font-mono font-bold text-cyan-200 tracking-wide whitespace-nowrap">
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-cyan-950/85 border border-cyan-400/35 text-[9px] sm:text-[9.5px] font-mono font-bold text-cyan-200 tracking-wide whitespace-nowrap">
                               <span className="w-1.5 h-1.5 rounded-full bg-cyan-300 animate-pulse shrink-0" />
-                              <span>9:16 · Direction &amp; Canvas</span>
+                              <span>9:16 Loop + Reference Sheets</span>
                             </span>
                             <EqualizerMicroBars colorClass="bg-cyan-300" />
                           </div>
@@ -1878,6 +1981,87 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
 
       {/* Frosted Legal Footer rendered inside full-height 2 → 1 → 3 container so 3.png extends cleanly to bottom edge */}
       <SiteFooter variant="services" onNavigate={onNavigateLegal} />
+
+      {/* Touch-Friendly Fullscreen Dark-Glass Lightbox for €450 Reference Sheets */}
+      {activeReferenceSheet &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${activeReferenceSheet.label} — Fullscreen Reference Preview`}
+            data-reference-lightbox="true"
+            onClick={() => setActiveReferenceSheet(null)}
+            className="fixed inset-0 z-[120] bg-black/92 backdrop-blur-xl flex flex-col items-center justify-center p-3 sm:p-6"
+          >
+            {/* Close Button (44px+ touch target) */}
+            <button
+              type="button"
+              data-lightbox-close="true"
+              aria-label="Close reference sheet preview"
+              onClick={(e) => {
+                e.stopPropagation();
+                setActiveReferenceSheet(null);
+              }}
+              className="fixed top-4 right-4 sm:top-6 sm:right-6 z-30 min-w-[44px] min-h-[44px] rounded-full bg-[#070D19]/90 border border-white/20 hover:border-cyan-400/70 text-white/90 hover:text-cyan-200 flex items-center justify-center shadow-[0_8px_28px_rgba(0,0,0,0.85)] transition-all duration-200 active:scale-95 cursor-pointer touch-manipulation"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            {/* Artwork Stage */}
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="relative max-w-[95vw] sm:max-w-[90vw] flex flex-col items-center gap-3.5"
+            >
+              <div className="relative rounded-2xl overflow-hidden border border-cyan-400/35 bg-[#030712] shadow-[0_24px_80px_rgba(0,0,0,0.9),0_0_40px_rgba(56,189,248,0.16)]">
+                <img
+                  src={activeReferenceSheet.src}
+                  alt={activeReferenceSheet.alt}
+                  width={activeReferenceSheet.width}
+                  height={activeReferenceSheet.height}
+                  className="block max-w-[92vw] sm:max-w-[86vw] max-h-[76dvh] w-auto h-auto object-contain"
+                />
+              </div>
+
+              {/* Caption & Quick Switcher Pill */}
+              <div className="w-full flex flex-col sm:flex-row items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#070D19]/90 border border-white/15 shadow-2xl">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2.5 text-center sm:text-left">
+                  <span className="font-mono text-xs font-extrabold text-cyan-200 uppercase tracking-wider">
+                    {activeReferenceSheet.label}
+                  </span>
+                  <span className="hidden sm:inline text-white/25">·</span>
+                  <span className="text-xs font-sans text-white/70">
+                    {activeReferenceSheet.subtitle}
+                  </span>
+                </div>
+
+                <div className="inline-flex items-center gap-1.5">
+                  {DIRECTION_REFERENCE_SHEETS.map((sheet) => {
+                    const isCurrent = sheet.id === activeReferenceSheet.id;
+                    return (
+                      <button
+                        key={sheet.id}
+                        type="button"
+                        onClick={() => {
+                          soundManager.playTone(620, 0.04);
+                          setActiveReferenceSheet(sheet);
+                        }}
+                        className={`px-3 py-1.5 min-h-[36px] rounded-lg font-mono text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer touch-manipulation border ${
+                          isCurrent
+                            ? 'bg-cyan-400/20 border-cyan-400/70 text-cyan-200'
+                            : 'bg-white/[0.04] border-white/10 text-white/65 hover:text-white hover:border-white/25'
+                        }`}
+                      >
+                        {sheet.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

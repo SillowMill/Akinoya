@@ -54,11 +54,13 @@ scripts/workflow-pdf/.build.html
 public/Environment/*.mp4
 public/Environment/web/*.sb-*
 
-# Raw 4K Don't Need & Services Reel masters stay local; 720p faststart previews are committed
+# Raw 4K Don't Need, Services Reel & Reference Sheet masters stay local; optimized previews are committed
 public/DN_LOOP.mp4
 public/261213_SILLOWMILL_MIL-09_9x16_v01.mp4
 public/261213_SILLOWMILL_SIL-09_9x16_v01.mp4
 public/261211_SILLOWMILL_LYR-02_CouldForget_9x16_v07.mp4
+public/Odi.jpeg
+public/Eviroment.png
 public/videos/*.sb-*
 public/videos/services/*.sb-*
 
