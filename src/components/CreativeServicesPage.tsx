@@ -1056,11 +1056,11 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
                             className="group/preview relative h-[184px] sm:h-[196px] aspect-[9/16] rounded-xl overflow-hidden border border-cyan-300/40 bg-[#030712] shadow-[0_12px_30px_rgba(0,0,0,0.8),0_0_22px_rgba(56,189,248,0.16)] cursor-pointer transition-all duration-300 hover:border-cyan-300/80"
                           >
                             <TierPreviewVideo
-                              src="/videos/services/tier1-canvas-720p.mp4"
-                              poster="/videos/services/tier1-canvas-poster.webp"
-                              alt="World-Building & Visual Direction 9:16 Canvas Preview"
-                              width={540}
-                              height={960}
+                              src="/videos/services/tier1-env05-720p.mp4"
+                              poster="/videos/services/tier1-env05-poster.webp"
+                              alt="World-Building & Visual Direction 9:16 ENV #05 Canvas Preview"
+                              width={720}
+                              height={1280}
                               accent="cyan"
                             />
                             <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/20 pointer-events-none z-10" />
