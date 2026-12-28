@@ -190,6 +190,9 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
   const [isPlayingVideo, setIsPlayingVideo] = useState<boolean>(true);
   const [isMuted, setIsMuted] = useState<boolean>(true);
   const videoElementRef = useRef<HTMLVideoElement | null>(null);
+  const handleVideoElementReady = useCallback((el: HTMLVideoElement | null) => {
+    videoElementRef.current = el;
+  }, []);
 
   // Touch gesture tracking for smooth swipe navigation
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -1248,7 +1251,7 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                       WebkitBackfaceVisibility: 'hidden',
                       touchAction: 'pan-y',
                     }}
-                    className="video-stage-container video-player-gpu relative w-full aspect-[9/16] rounded-[24px] overflow-hidden bg-[#03050c] border border-white/15 shadow-[0_24px_70px_rgba(0,0,0,0.9)] flex flex-col justify-between select-none group md:hover:border-white/30 md:transition-all touch-pan-y-lock"
+                    className="video-stage-container video-player-gpu relative w-full aspect-[9/16] rounded-[24px] overflow-hidden bg-[#03050c] border border-white/15 shadow-[0_24px_70px_rgba(0,0,0,0.9)] flex flex-col justify-between select-none group touch-pan-y-lock"
                   >
                     {hasOwnGeneratedWorldVideo ? (
                       <LiveStoryTrailerViewport
@@ -1261,9 +1264,7 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                         isPlaying={isPlayingVideo}
                         onTogglePlay={toggleVideoPlayback}
                         onPlaybackStateChange={setIsPlayingVideo}
-                        onVideoElementReady={(el) => {
-                          videoElementRef.current = el;
-                        }}
+                        onVideoElementReady={handleVideoElementReady}
                       />
                     ) : (
                       /* High-End Editorial 9:16 Overlay (Zero Foreign Video, Zero Box Stacking) */
@@ -1635,9 +1636,7 @@ export const MyAssetsMasterCarousel: React.FC<MyAssetsMasterCarouselProps> = Rea
                         isPlaying={isPlayingVideo}
                         onTogglePlay={toggleVideoPlayback}
                         onPlaybackStateChange={setIsPlayingVideo}
-                        onVideoElementReady={(el) => {
-                          videoElementRef.current = el;
-                        }}
+                        onVideoElementReady={handleVideoElementReady}
                       />
                     ) : (
                       <div className="relative w-full h-full flex flex-col items-center justify-between p-5 bg-[#02040a] text-center overflow-hidden">

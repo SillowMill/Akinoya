@@ -44,8 +44,7 @@ export const SmoothVisualizerVideo: React.FC<SmoothVisualizerVideoProps> = React
   }) => {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const internalVideoRef = useRef<HTMLVideoElement | null>(null);
-    const [isInView, setIsInView] = useState<boolean>(eager);
-    const [isReady, setIsReady] = useState<boolean>(false);
+    const isInViewRef = useRef<boolean>(eager);
     const [prefersReducedMotion, setPrefersReducedMotion] = useState<boolean>(() => {
       if (typeof window === 'undefined' || !window.matchMedia) return false;
       return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -53,6 +52,10 @@ export const SmoothVisualizerVideo: React.FC<SmoothVisualizerVideoProps> = React
     const [isSaveData] = useState<boolean>(() => getSaveDataPreference());
 
     const shouldSuppressAutoplay = prefersReducedMotion || isSaveData;
+    const pausedRef = useRef<boolean>(paused);
+    const suppressRef = useRef<boolean>(shouldSuppressAutoplay);
+    pausedRef.current = paused;
+    suppressRef.current = shouldSuppressAutoplay;
 
     // Reactively track OS reduced-motion preference
     useEffect(() => {
@@ -78,107 +81,56 @@ export const SmoothVisualizerVideo: React.FC<SmoothVisualizerVideoProps> = React
       }
     };
 
-    // Reset ready state only when src changes
-    useEffect(() => {
-      const v = internalVideoRef.current;
-      if (!shouldSuppressAutoplay && v && v.readyState >= 2) {
-        setIsReady(true);
-      } else {
-        setIsReady(false);
-      }
-    }, [src, shouldSuppressAutoplay]);
-
-    // Observe viewport visibility so offscreen previews never waste GPU/battery cycles
+    // Smooth scroll-safe pause/resume using refs (zero React re-renders on scroll, zero currentTime reset)
     useEffect(() => {
       const node = containerRef.current;
-      if (!node || typeof IntersectionObserver === 'undefined') {
-        setIsInView(true);
-        return;
-      }
-      const observer = new IntersectionObserver(
-        (entries) => {
-          const entry = entries[0];
-          if (entry) {
-            setIsInView(entry.isIntersecting);
+
+      const syncPlayback = () => {
+        const video = internalVideoRef.current;
+        if (!video) return;
+        if (pausedRef.current || !isInViewRef.current || document.hidden || suppressRef.current) {
+          if (!video.paused) {
+            video.pause();
           }
-        },
-        { rootMargin: '40px 0px', threshold: 0.15 }
-      );
-      observer.observe(node);
-      return () => observer.disconnect();
-    }, []);
-
-    // Coordinate smooth, non-blocking autoplay & pause lifecycle
-    useEffect(() => {
-      const video = internalVideoRef.current;
-      if (!video) return;
-
-      let cancelled = false;
-      let rafId = 0;
-
-      const tryPlay = () => {
-        if (cancelled || paused || !isInView || document.hidden || shouldSuppressAutoplay) return;
+          return;
+        }
         video.muted = true;
         video.defaultMuted = true;
         video.playsInline = true;
-        if (video.readyState >= 2) {
-          setIsReady(true);
-        }
-        const playPromise = video.play();
-        if (playPromise !== undefined) {
-          playPromise.catch(() => {
-            // Autoplay blocked (e.g. iOS Low Power Mode): keep crisp poster visible until user gesture
-          });
+        if (video.paused) {
+          video.play().catch(() => {});
         }
       };
 
-      if (paused || !isInView || shouldSuppressAutoplay) {
-        if (!video.paused) {
-          video.pause();
-        }
-        return;
+      let observer: IntersectionObserver | null = null;
+      if (node && typeof IntersectionObserver !== 'undefined') {
+        observer = new IntersectionObserver(
+          (entries) => {
+            const entry = entries[0];
+            if (!entry) return;
+            isInViewRef.current = entry.isIntersecting;
+            syncPlayback();
+          },
+          { rootMargin: '40px 0px', threshold: 0.1 }
+        );
+        observer.observe(node);
+      } else {
+        isInViewRef.current = true;
+        syncPlayback();
       }
 
-      // Defer .play() by one animation frame so initial hub reveal paints smoothly without main-thread hitch
-      rafId = requestAnimationFrame(tryPlay);
-
-      const handleVisibility = () => {
-        if (document.hidden) {
-          video.pause();
-        } else {
-          tryPlay();
-        }
-      };
-      const handleGestureUnlock = () => {
-        if (video.paused) {
-          tryPlay();
-        }
-      };
-
-      document.addEventListener('visibilitychange', handleVisibility);
-      window.addEventListener('pointerdown', handleGestureUnlock, { once: true, passive: true });
-      window.addEventListener('touchstart', handleGestureUnlock, { once: true, passive: true });
+      syncPlayback();
+      document.addEventListener('visibilitychange', syncPlayback);
+      window.addEventListener('pointerdown', syncPlayback, { once: true, passive: true });
+      window.addEventListener('touchstart', syncPlayback, { once: true, passive: true });
 
       return () => {
-        cancelled = true;
-        cancelAnimationFrame(rafId);
-        document.removeEventListener('visibilitychange', handleVisibility);
-        window.removeEventListener('pointerdown', handleGestureUnlock);
-        window.removeEventListener('touchstart', handleGestureUnlock);
+        observer?.disconnect();
+        document.removeEventListener('visibilitychange', syncPlayback);
+        window.removeEventListener('pointerdown', syncPlayback);
+        window.removeEventListener('touchstart', syncPlayback);
       };
-    }, [src, paused, isInView, shouldSuppressAutoplay]);
-
-    const handleFrameReady = (e: React.SyntheticEvent<HTMLVideoElement>) => {
-      if (shouldSuppressAutoplay) return;
-      const v = e.currentTarget;
-      if (v.readyState >= 2) {
-        setIsReady(true);
-      }
-      if (!paused && isInView && v.paused && !document.hidden) {
-        v.muted = true;
-        v.play().catch(() => {});
-      }
-    };
+    }, [src, paused, shouldSuppressAutoplay]);
 
     return (
       <div
@@ -217,17 +169,14 @@ export const SmoothVisualizerVideo: React.FC<SmoothVisualizerVideoProps> = React
             ref={bindVideoRef}
             src={src}
             poster={poster}
-            autoPlay={isInView && !paused}
+            autoPlay
             loop
             muted
             playsInline
-            preload={isInView ? 'auto' : 'metadata'}
+            preload="auto"
             disablePictureInPicture
             disableRemotePlayback
             controlsList="nodownload nofullscreen noremoteplayback"
-            onLoadedData={handleFrameReady}
-            onCanPlay={handleFrameReady}
-            onPlaying={() => setIsReady(true)}
             {...({
               'webkit-playsinline': 'true',
               'x5-playsinline': 'true',

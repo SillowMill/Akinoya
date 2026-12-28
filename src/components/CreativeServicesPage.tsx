@@ -338,8 +338,7 @@ const TierPreviewVideo: React.FC<TierPreviewVideoProps> = React.memo(
   ({ src, poster, alt, width, height, accent = 'cyan' }) => {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const videoRef = useRef<HTMLVideoElement | null>(null);
-    const [isInView, setIsInView] = useState(false);
-    const [isVideoReady, setIsVideoReady] = useState(false);
+    const isInViewRef = useRef(true);
     const [hasError, setHasError] = useState(false);
     const [prefersReducedMotion, setPrefersReducedMotion] = useState<boolean>(() => {
       if (typeof window === 'undefined' || !window.matchMedia) return false;
@@ -352,6 +351,8 @@ const TierPreviewVideo: React.FC<TierPreviewVideoProps> = React.memo(
     });
 
     const suppressAutoplay = prefersReducedMotion || isSaveData;
+    const suppressRef = useRef(suppressAutoplay);
+    suppressRef.current = suppressAutoplay;
 
     useEffect(() => {
       if (typeof window === 'undefined' || !window.matchMedia) return;
@@ -364,40 +365,44 @@ const TierPreviewVideo: React.FC<TierPreviewVideoProps> = React.memo(
 
     useEffect(() => {
       const node = containerRef.current;
-      if (!node || typeof IntersectionObserver === 'undefined') {
-        setIsInView(true);
-        return;
-      }
-      const observer = new IntersectionObserver(
-        (entries) => {
-          const entry = entries[0];
-          if (entry) setIsInView(entry.isIntersecting);
-        },
-        { rootMargin: '80px 320px', threshold: 0.05 }
-      );
-      observer.observe(node);
-      return () => observer.disconnect();
-    }, []);
-
-    useEffect(() => {
-      const video = videoRef.current;
-      if (!video) return;
-
       const syncPlayback = () => {
-        if (!isInView || suppressAutoplay || hasError || document.hidden) {
+        const video = videoRef.current;
+        if (!video) return;
+        if (!isInViewRef.current || suppressRef.current || hasError || document.hidden) {
           if (!video.paused) video.pause();
           return;
         }
         video.defaultMuted = true;
         video.muted = true;
         video.playsInline = true;
-        video.play().catch(() => {});
+        if (video.paused) {
+          video.play().catch(() => {});
+        }
       };
 
-      syncPlayback();
+      let observer: IntersectionObserver | null = null;
+      if (node && typeof IntersectionObserver !== 'undefined') {
+        observer = new IntersectionObserver(
+          (entries) => {
+            const entry = entries[0];
+            if (!entry) return;
+            isInViewRef.current = entry.isIntersecting;
+            syncPlayback();
+          },
+          { rootMargin: '80px 320px', threshold: 0.05 }
+        );
+        observer.observe(node);
+      } else {
+        isInViewRef.current = true;
+        syncPlayback();
+      }
+
       document.addEventListener('visibilitychange', syncPlayback);
-      return () => document.removeEventListener('visibilitychange', syncPlayback);
-    }, [isInView, suppressAutoplay, hasError]);
+      return () => {
+        observer?.disconnect();
+        document.removeEventListener('visibilitychange', syncPlayback);
+      };
+    }, [src, suppressAutoplay, hasError]);
 
     return (
       <div
@@ -455,24 +460,22 @@ const TierPreviewVideo: React.FC<TierPreviewVideoProps> = React.memo(
             }}
             src={src}
             poster={poster}
-            autoPlay={isInView}
+            autoPlay
             muted
             loop
             playsInline
-            preload="metadata"
+            preload="auto"
             disablePictureInPicture
             disableRemotePlayback
-            onLoadedData={() => setIsVideoReady(true)}
-            onCanPlay={() => setIsVideoReady(true)}
-            onPlaying={() => setIsVideoReady(true)}
             onError={() => setHasError(true)}
             style={{
               transform: 'translateZ(0)',
               WebkitTransform: 'translateZ(0)',
+              willChange: 'transform',
               backfaceVisibility: 'hidden',
               WebkitBackfaceVisibility: 'hidden',
             }}
-            className="service-media-target will-change-transform relative z-10 w-full h-full object-cover pointer-events-none"
+            className="service-media-target relative z-10 w-full h-full object-cover pointer-events-none"
           />
         )}
       </div>

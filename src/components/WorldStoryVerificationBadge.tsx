@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { PRELAUNCH_GENERATION_LOCKED } from '../config/prelaunch';
 import { createPortal } from 'react-dom';
 import {
@@ -1832,6 +1832,13 @@ export const LiveStoryTrailerViewport: React.FC<{
   const isMuted = externalIsMuted !== undefined ? externalIsMuted : internalMuted;
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const isPlayingRef = useRef<boolean>(isPlaying !== false);
+  const isMutedRef = useRef<boolean>(isMuted);
+  const isOffscreenPausedRef = useRef<boolean>(false);
+  const onVideoElementReadyRef = useRef(onVideoElementReady);
+  onVideoElementReadyRef.current = onVideoElementReady;
+  isPlayingRef.current = isPlaying !== false;
+  isMutedRef.current = isMuted;
 
   useEffect(() => {
     const video = videoRef.current;
@@ -1841,10 +1848,37 @@ export const LiveStoryTrailerViewport: React.FC<{
     if (!isMuted) {
       video.volume = 1.0;
     }
-    if (video.paused) {
+    if (isPlaying !== false && video.paused && !isOffscreenPausedRef.current) {
       video.play().catch(() => {});
     }
-  }, [isMuted]);
+  }, [isMuted, isPlaying]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (isPlaying === false) {
+      isOffscreenPausedRef.current = false;
+      if (!video.paused) video.pause();
+    } else if (video.paused && !isOffscreenPausedRef.current) {
+      video.play().catch(() => {});
+    }
+  }, [isPlaying]);
+
+  const bindVideoRef = useCallback((el: HTMLVideoElement | null) => {
+    videoRef.current = el;
+    onVideoElementReadyRef.current?.(el);
+    if (el) {
+      el.defaultMuted = isMutedRef.current;
+      el.muted = isMutedRef.current;
+      el.loop = true;
+      el.playsInline = true;
+      el.setAttribute('playsinline', '');
+      el.setAttribute('webkit-playsinline', 'true');
+      if (isMutedRef.current) {
+        el.setAttribute('muted', '');
+      }
+    }
+  }, []);
 
   const handleToggleAudio = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -1948,20 +1982,20 @@ export const LiveStoryTrailerViewport: React.FC<{
     return getCacheBustedUrl(safeVideoUrl);
   }, [safeVideoUrl]);
 
-  // Ensure continuous autoplay & seamless looping while visible, pausing cleanly when offscreen or paused
+  // Smooth scroll-safe pause/resume without resetting currentTime, recreating the DOM node, or mutating user isPlaying state
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !resolvedVideoSrc) return;
 
-    const ensurePlaying = () => {
-      if (!video || isPlaying === false) return;
-      video.defaultMuted = isMuted;
-      video.muted = isMuted;
+    const resumeSmoothly = () => {
+      if (!video || !isPlayingRef.current) return;
+      isOffscreenPausedRef.current = false;
+      video.defaultMuted = isMutedRef.current;
+      video.muted = isMutedRef.current;
       video.loop = true;
       video.playsInline = true;
       if (video.paused) {
         video.play().catch(() => {
-          // Fallback to muted autoplay if browser blocked unmuted playback
           video.muted = true;
           video.defaultMuted = true;
           video.play().catch(() => {});
@@ -1969,10 +2003,14 @@ export const LiveStoryTrailerViewport: React.FC<{
       }
     };
 
-    if (isPlaying === false) {
+    const pauseOffscreen = () => {
+      if (!video || video.paused) return;
+      isOffscreenPausedRef.current = true;
       video.pause();
-    } else {
-      ensurePlaying();
+    };
+
+    if (isPlayingRef.current) {
+      resumeSmoothly();
     }
 
     let observer: IntersectionObserver | null = null;
@@ -1981,39 +2019,32 @@ export const LiveStoryTrailerViewport: React.FC<{
         (entries) => {
           for (const entry of entries) {
             if (entry.isIntersecting) {
-              if (isPlaying !== false) ensurePlaying();
-            } else if (!video.paused) {
-              video.pause();
+              resumeSmoothly();
+            } else {
+              pauseOffscreen();
             }
           }
         },
-        { threshold: 0.1 }
+        { threshold: 0.05 }
       );
       observer.observe(video);
     }
 
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
-        if (isPlaying !== false) ensurePlaying();
-      } else if (!video.paused) {
-        video.pause();
-      }
-    };
-    const onFirstTouch = () => {
-      if (isPlaying !== false && video.paused) {
-        ensurePlaying();
+        resumeSmoothly();
+      } else {
+        pauseOffscreen();
       }
     };
 
     document.addEventListener('visibilitychange', onVisibility);
-    window.addEventListener('touchstart', onFirstTouch, { passive: true });
 
     return () => {
       observer?.disconnect();
       document.removeEventListener('visibilitychange', onVisibility);
-      window.removeEventListener('touchstart', onFirstTouch);
     };
-  }, [resolvedVideoSrc, isMuted, isPlaying]);
+  }, [resolvedVideoSrc]);
 
   return (
     <div
@@ -2048,21 +2079,7 @@ export const LiveStoryTrailerViewport: React.FC<{
         >
           <video
             key={resolvedVideoSrc}
-            ref={(el) => {
-              videoRef.current = el;
-              onVideoElementReady?.(el);
-              if (el) {
-                el.defaultMuted = isMuted;
-                el.muted = isMuted;
-                el.loop = true;
-                el.playsInline = true;
-                el.setAttribute('playsinline', '');
-                el.setAttribute('webkit-playsinline', 'true');
-                if (isMuted) {
-                  el.setAttribute('muted', '');
-                }
-              }
-            }}
+            ref={bindVideoRef}
             src={resolvedVideoSrc}
             poster={posterUrl || undefined}
             autoPlay
@@ -2079,29 +2096,15 @@ export const LiveStoryTrailerViewport: React.FC<{
               'x5-playsinline': 'true',
               playsinline: 'true',
             } as any)}
-            onLoadedMetadata={(e) => {
-              const v = e.currentTarget;
-              v.defaultMuted = isMuted;
-              v.muted = isMuted;
-              if (v.paused && isPlaying) {
-                v.play().catch(() => {});
-              }
-            }}
-            onCanPlay={(e) => {
-              if (e.currentTarget.paused && isPlaying) {
-                e.currentTarget.play().catch(() => {});
-              }
-            }}
-            onEnded={(e) => {
-              const v = e.currentTarget;
-              v.currentTime = 0;
-              v.play().catch(() => {});
-            }}
             onPlay={() => {
+              isOffscreenPausedRef.current = false;
               onPlaybackStateChange?.(true);
             }}
             onPause={() => {
-              onPlaybackStateChange?.(false);
+              // Ignore offscreen visibility pauses so scrolling back up resumes automatically
+              if (!isOffscreenPausedRef.current) {
+                onPlaybackStateChange?.(false);
+              }
             }}
             style={{
               transform: 'translateZ(0)',
@@ -2636,8 +2639,8 @@ export const WorldStoryVerificationBadge: React.FC<WorldStoryVerificationBadgePr
           WebkitBackfaceVisibility: 'hidden',
           touchAction: 'pan-y',
         }}
-        className={`relative w-full aspect-[9/16] rounded-[26px] p-3.5 sm:p-4 bg-gradient-to-b from-[#040915] via-[#060d1f] to-[#02050b] border-2 border-amber-400/60 shadow-[0_20px_60px_rgba(0,0,0,0.85),0_0_35px_rgba(245,158,11,0.22)] flex flex-col justify-between overflow-hidden select-none group transition-transform duration-300 touch-pan-y-lock ${
-          !isInsideModal ? 'cursor-pointer hover:scale-[1.01] hover:border-amber-300' : ''
+        className={`relative w-full aspect-[9/16] rounded-[26px] p-3.5 sm:p-4 bg-gradient-to-b from-[#040915] via-[#060d1f] to-[#02050b] border-2 border-amber-400/60 shadow-[0_20px_60px_rgba(0,0,0,0.85),0_0_35px_rgba(245,158,11,0.22)] flex flex-col justify-between overflow-hidden select-none group touch-pan-y-lock ${
+          !isInsideModal ? 'cursor-pointer hover:border-amber-300' : ''
         }`}
         title={!isInsideModal ? 'Click to open Fullscreen 9:16 Card & Trailer Viewer (Swipe or click arrows to toggle)' : undefined}
       >

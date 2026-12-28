@@ -987,8 +987,6 @@ canvas {
   transform: translateZ(0) !important;
   -webkit-backface-visibility: hidden !important;
   backface-visibility: hidden !important;
-  -webkit-perspective: 1000px;
-  perspective: 1000px;
   will-change: transform;
   touch-action: manipulation !important;
 }
