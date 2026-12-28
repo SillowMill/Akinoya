@@ -348,8 +348,108 @@ if (!fs.existsSync(distAssetsDir)) {
   }
 }
 
+// ─── GATE 7: Active MP4 Video Integrity (H.264 + yuv420p + faststart) ─────────
+function parseMp4Boxes(buf, start, end) {
+  const boxes = [];
+  let pos = start;
+  while (pos + 8 <= end) {
+    let size = buf.readUInt32BE(pos);
+    const type = buf.subarray(pos + 4, pos + 8).toString('ascii');
+    let headerSize = 8;
+    if (size === 1) {
+      if (pos + 16 > end) break;
+      size = Number(buf.readBigUInt64BE(pos + 8));
+      headerSize = 16;
+    } else if (size === 0) {
+      size = end - pos;
+    }
+    if (size < headerSize || pos + size > end) break;
+    boxes.push({ type, offset: pos, size, dataStart: pos + headerSize, dataEnd: pos + size });
+    pos += size;
+  }
+  return boxes;
+}
+
+function findMp4Boxes(buf, start, end, targets, acc = []) {
+  const containers = new Set(['moov', 'trak', 'mdia', 'minf', 'stbl', 'edts']);
+  for (const b of parseMp4Boxes(buf, start, end)) {
+    if (targets.has(b.type)) acc.push(b);
+    if (containers.has(b.type)) findMp4Boxes(buf, b.dataStart, b.dataEnd, targets, acc);
+  }
+  return acc;
+}
+
+function inspectMp4Compliance(filePath) {
+  const buf = fs.readFileSync(filePath);
+  const top = parseMp4Boxes(buf, 0, buf.length);
+  const moov = top.find((b) => b.type === 'moov');
+  const mdat = top.find((b) => b.type === 'mdat');
+  const issues = [];
+  if (!moov || !mdat || moov.offset >= mdat.offset) {
+    issues.push('not faststart (moov must precede mdat)');
+  }
+  let codec = null;
+  let profileIdc = null;
+  if (moov) {
+    const traks = parseMp4Boxes(buf, moov.dataStart, moov.dataEnd).filter((b) => b.type === 'trak');
+    for (const trak of traks) {
+      const hdlrs = findMp4Boxes(buf, trak.dataStart, trak.dataEnd, new Set(['hdlr']));
+      const isVideo = hdlrs.some((h) => buf.subarray(h.dataStart + 8, h.dataStart + 12).toString('ascii') === 'vide');
+      if (!isVideo) continue;
+      const stsd = findMp4Boxes(buf, trak.dataStart, trak.dataEnd, new Set(['stsd']))[0];
+      if (stsd && stsd.dataStart + 16 <= stsd.dataEnd) {
+        const entry = parseMp4Boxes(buf, stsd.dataStart + 8, stsd.dataEnd)[0];
+        if (entry) {
+          codec = entry.type;
+          if (entry.dataStart + 78 < entry.dataEnd) {
+            const avcC = parseMp4Boxes(buf, entry.dataStart + 78, entry.dataEnd).find((s) => s.type === 'avcC');
+            if (avcC && avcC.dataStart + 4 <= avcC.dataEnd) {
+              profileIdc = buf[avcC.dataStart + 1];
+            }
+          }
+        }
+      }
+    }
+  }
+  if (codec !== 'avc1' && codec !== 'avc3') {
+    issues.push(`codec=${codec || 'unknown'} (must be h264/avc1)`);
+  }
+  if (![66, 77, 88, 100].includes(profileIdc)) {
+    issues.push(`profile_idc=${profileIdc ?? 'unknown'} (must be 8-bit yuv420p profile 66/77/88/100)`);
+  }
+  return issues;
+}
+
+let trackedMp4s = [];
+try {
+  const out = execSync("git ls-files '*.mp4'", { cwd: ROOT, encoding: 'utf8' }).trim();
+  trackedMp4s = out ? out.split('\n').filter((p) => p && fs.existsSync(path.join(ROOT, p))) : [];
+} catch {
+  trackedMp4s = [];
+}
+
+if (trackedMp4s.length === 0) {
+  warn('Gate 7 · Video Integrity', 'No tracked .mp4 files found to inspect');
+} else {
+  let compliantCount = 0;
+  for (const rel of trackedMp4s) {
+    const mp4Issues = inspectMp4Compliance(path.join(ROOT, rel));
+    if (mp4Issues.length > 0) {
+      fail('Gate 7 · Video Integrity', `${rel}: ${mp4Issues.join('; ')}`);
+    } else {
+      compliantCount++;
+    }
+  }
+  if (compliantCount === trackedMp4s.length) {
+    ok(
+      'Gate 7 · Video Integrity',
+      `All ${compliantCount} active .mp4 assets verified (H.264 avc1, 8-bit yuv420p, faststart moov-first)`
+    );
+  }
+}
+
 // ─── Report Summary ───────────────────────────────────────────────────────────
-console.log('\n=== SILLOW MILL EMPLOYEE ENGINE — 6-GATE SELF-CHECK ===');
+console.log('\n=== SILLOW MILL EMPLOYEE ENGINE — 7-GATE SELF-CHECK ===');
 for (const line of passed) console.log(' ', line);
 for (const line of warnings) console.warn(' ', line);
 for (const line of errors) console.error(' ', line);

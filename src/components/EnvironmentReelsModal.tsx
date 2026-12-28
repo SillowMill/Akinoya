@@ -252,24 +252,9 @@ const ReelSlide: React.FC<ReelSlideProps> = React.memo(
             WebkitTransform: 'translateZ(0)',
           }}
         >
-          {/* Instant Poster Layer Underneath (Zero Black Flash While Buffering) */}
-          {item.posterUrl && (
-            <img
-              src={item.posterUrl}
-              alt={`${item.badge} — ${item.label}`}
-              width={540}
-              height={960}
-              loading={distance <= 2 ? 'eager' : 'lazy'}
-              decoding="async"
-              draggable={false}
-              className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-250 pointer-events-none ${
-                isActive && isVideoReady ? 'opacity-0' : 'opacity-100'
-              }`}
-            />
-          )}
-
-          {/* Always-Attached Video Stream */}
+          {/* Single Always-Attached Video Stream (Native Poster + Isolated GPU Layer = Zero Flicker) */}
           <video
+            key={item.videoUrl}
             ref={bindVideoRef}
             src={item.videoUrl}
             poster={item.posterUrl}
@@ -297,6 +282,12 @@ const ReelSlide: React.FC<ReelSlideProps> = React.memo(
             onPlaying={() => {
               setIsVideoReady(true);
               setIsBuffering(false);
+            }}
+            style={{
+              transform: 'translateZ(0)',
+              WebkitTransform: 'translateZ(0)',
+              backfaceVisibility: 'hidden',
+              WebkitBackfaceVisibility: 'hidden',
             }}
             className="relative z-10 w-full h-full object-cover"
           />

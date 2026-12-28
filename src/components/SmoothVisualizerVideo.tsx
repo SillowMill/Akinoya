@@ -190,8 +190,8 @@ export const SmoothVisualizerVideo: React.FC<SmoothVisualizerVideoProps> = React
           contain: 'paint',
         }}
       >
-        {/* Instant Frame-0 Poster Backdrop (Eliminates black-box delay on entry & respects reduced motion) */}
-        {poster && (
+        {/* Static Poster Fallback (Rendered ONLY when reduced motion / Save-Data suppresses video — zero competing layer) */}
+        {shouldSuppressAutoplay && poster && (
           <img
             src={poster}
             alt={alt}
@@ -203,17 +203,17 @@ export const SmoothVisualizerVideo: React.FC<SmoothVisualizerVideoProps> = React
             style={{
               transform: 'translateZ(0)',
               WebkitTransform: 'translateZ(0)',
-              willChange: 'opacity, transform',
+              backfaceVisibility: 'hidden',
+              WebkitBackfaceVisibility: 'hidden',
             }}
-            className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-300 ease-out pointer-events-none select-none ${
-              isReady && !shouldSuppressAutoplay ? 'opacity-0' : 'opacity-100'
-            } ${posterClassName}`}
+            className={`relative w-full h-full object-cover pointer-events-none select-none ${posterClassName}`}
           />
         )}
 
-        {/* Hardware-Accelerated Looping Preview Video (Paused/Hidden when Reduced Motion or Save-Data is active) */}
+        {/* Single Hardware-Accelerated Looping Preview Video (Native Poster = Zero Duplicate-Layer Flicker) */}
         {!shouldSuppressAutoplay && (
           <video
+            key={src}
             ref={bindVideoRef}
             src={src}
             poster={poster}
@@ -236,13 +236,11 @@ export const SmoothVisualizerVideo: React.FC<SmoothVisualizerVideoProps> = React
             style={{
               transform: 'translateZ(0)',
               WebkitTransform: 'translateZ(0)',
-              willChange: 'opacity, transform',
+              willChange: 'transform',
               backfaceVisibility: 'hidden',
               WebkitBackfaceVisibility: 'hidden',
             }}
-            className={`relative w-full h-full object-cover transition-opacity duration-300 ease-out pointer-events-none ${
-              isReady ? 'opacity-100' : 'opacity-0'
-            } ${className}`}
+            className={`relative w-full h-full object-cover pointer-events-none ${className}`}
           />
         )}
       </div>

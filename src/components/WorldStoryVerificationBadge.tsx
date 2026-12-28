@@ -2026,8 +2026,8 @@ export const LiveStoryTrailerViewport: React.FC<{
         WebkitBackfaceVisibility: 'hidden',
       }}
     >
-      {/* Background Poster Image: Eliminates black/gray loading flashes while video or canvas initialises */}
-      {posterUrl && (
+      {/* Background Poster Image: Rendered only when no active video stream is mounted */}
+      {!safeVideoUrl && posterUrl && (
         <img
           src={posterUrl}
           alt={dossier.planetName || 'Ämlemi'}
@@ -2047,6 +2047,7 @@ export const LiveStoryTrailerViewport: React.FC<{
           }}
         >
           <video
+            key={resolvedVideoSrc}
             ref={(el) => {
               videoRef.current = el;
               onVideoElementReady?.(el);
@@ -2055,19 +2056,15 @@ export const LiveStoryTrailerViewport: React.FC<{
                 el.muted = isMuted;
                 el.loop = true;
                 el.playsInline = true;
-                el.autoplay = true;
                 el.setAttribute('playsinline', '');
-                el.setAttribute('webkit-playsinline', '');
-                el.setAttribute('autoplay', '');
+                el.setAttribute('webkit-playsinline', 'true');
                 if (isMuted) {
                   el.setAttribute('muted', '');
-                }
-                if (el.paused) {
-                  el.play().catch(() => {});
                 }
               }
             }}
             src={resolvedVideoSrc}
+            poster={posterUrl || undefined}
             autoPlay
             loop
             muted={isMuted}
@@ -2086,21 +2083,13 @@ export const LiveStoryTrailerViewport: React.FC<{
               const v = e.currentTarget;
               v.defaultMuted = isMuted;
               v.muted = isMuted;
-              v.play().catch(() => {});
-            }}
-            onLoadedData={(e) => {
-              e.currentTarget.play().catch(() => {});
+              if (v.paused && isPlaying) {
+                v.play().catch(() => {});
+              }
             }}
             onCanPlay={(e) => {
-              e.currentTarget.play().catch(() => {});
-            }}
-            onTimeUpdate={(e) => {
-              const v = e.currentTarget;
-              if (v.duration && v.duration > 0.5 && v.currentTime >= v.duration - 0.06) {
-                v.currentTime = 0;
-                if (v.paused) {
-                  v.play().catch(() => {});
-                }
+              if (e.currentTarget.paused && isPlaying) {
+                e.currentTarget.play().catch(() => {});
               }
             }}
             onEnded={(e) => {

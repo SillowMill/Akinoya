@@ -419,8 +419,8 @@ const TierPreviewVideo: React.FC<TierPreviewVideoProps> = React.memo(
           }`}
         />
 
-        {/* Crisp WebP Poster Backdrop (t = 0ms instant frame, static fallback under reduced motion) */}
-        {!hasError && (
+        {/* Static WebP Fallback (Strictly when Reduced Motion / Save-Data suppresses video — never stacked over active video) */}
+        {suppressAutoplay && !hasError && (
           <img
             src={poster}
             alt={alt}
@@ -436,15 +436,14 @@ const TierPreviewVideo: React.FC<TierPreviewVideoProps> = React.memo(
               backfaceVisibility: 'hidden',
               WebkitBackfaceVisibility: 'hidden',
             }}
-            className={`service-media-target will-change-transform absolute inset-0 w-full h-full object-cover transition-[opacity,transform] duration-500 ease-out ${
-              isVideoReady && !suppressAutoplay ? 'opacity-0' : 'opacity-100'
-            }`}
+            className="service-media-target relative z-10 w-full h-full object-cover"
           />
         )}
 
-        {/* Hardware-Composited Faststart Video Loop (Isolated GPU Layer) */}
+        {/* Single Hardware-Composited Faststart Video Loop (Native Poster = Zero Duplicate Layer Flicker) */}
         {!suppressAutoplay && !hasError && (
           <video
+            key={src}
             ref={(el) => {
               videoRef.current = el;
               if (el) {
@@ -473,9 +472,7 @@ const TierPreviewVideo: React.FC<TierPreviewVideoProps> = React.memo(
               backfaceVisibility: 'hidden',
               WebkitBackfaceVisibility: 'hidden',
             }}
-            className={`service-media-target will-change-transform relative z-10 w-full h-full object-cover transition-[opacity,transform] duration-500 ease-out pointer-events-none ${
-              isVideoReady ? 'opacity-100' : 'opacity-0'
-            }`}
+            className="service-media-target will-change-transform relative z-10 w-full h-full object-cover pointer-events-none"
           />
         )}
       </div>
@@ -2123,10 +2120,16 @@ export const CreativeServicesPage: React.FC<CreativeServicesPageProps> = ({
                     muted
                     loop
                     playsInline
+                    preload="auto"
                     disablePictureInPicture
                     disableRemotePlayback
                     aria-label={activeLightboxMedia.alt}
-                    style={{ transform: 'translateZ(0)', WebkitTransform: 'translateZ(0)' }}
+                    style={{
+                      transform: 'translateZ(0)',
+                      WebkitTransform: 'translateZ(0)',
+                      backfaceVisibility: 'hidden',
+                      WebkitBackfaceVisibility: 'hidden',
+                    }}
                     className="block max-w-[92vw] max-h-[78dvh] sm:max-h-[82dvh] w-auto h-auto object-contain"
                   />
                 ) : (

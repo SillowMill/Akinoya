@@ -719,72 +719,52 @@ export const VisualizerPlayerModal: React.FC<VisualizerPlayerModalProps> = React
             }`}
           >
             {hasVideo ? (
-              <>
-                {activeTrack.artworkUrl && (
-                  <img
-                    src={activeTrack.artworkUrl}
-                    alt={`${activeTrack.title} preview frame`}
-                    width={960}
-                    height={540}
-                    loading="eager"
-                    decoding="async"
-                    style={{
-                      willChange: 'opacity',
-                      transform: 'translateZ(0)',
-                      WebkitTransform: 'translateZ(0)',
-                    }}
-                    className={`absolute inset-0 w-full h-full object-contain object-center bg-black pointer-events-none select-none transition-opacity duration-250 ease-out ${
-                      isVideoReady ? 'opacity-0' : 'opacity-100'
-                    }`}
-                  />
-                )}
-                <video
-                  ref={videoRef}
-                  key={activeTrack.videoUrl}
-                  src={activeTrack.videoUrl}
-                  poster={activeTrack.artworkUrl}
-                  autoPlay
-                  loop={isTrack02 || !autoAdvance}
-                  playsInline
-                  preload="auto"
-                  disablePictureInPicture
-                  disableRemotePlayback
-                  controlsList="nodownload nofullscreen noremoteplayback"
-                  onLoadedData={() => setIsVideoReady(true)}
-                  onCanPlay={() => setIsVideoReady(true)}
-                  onPlaying={() => setIsVideoReady(true)}
-                  onTimeUpdate={handleTimeUpdate}
-                  onEnded={() => {
-                    if (autoAdvance && !isTrack02 && currentIndex >= 0 && currentIndex < totalTracks - 1) {
-                      handleNextTrack();
+              <video
+                ref={videoRef}
+                key={activeTrack.videoUrl}
+                src={activeTrack.videoUrl}
+                poster={activeTrack.artworkUrl}
+                autoPlay
+                loop={isTrack02 || !autoAdvance}
+                playsInline
+                preload="auto"
+                disablePictureInPicture
+                disableRemotePlayback
+                controlsList="nodownload nofullscreen noremoteplayback"
+                onLoadedData={() => setIsVideoReady(true)}
+                onCanPlay={() => setIsVideoReady(true)}
+                onPlaying={() => setIsVideoReady(true)}
+                onTimeUpdate={handleTimeUpdate}
+                onEnded={() => {
+                  if (autoAdvance && !isTrack02 && currentIndex >= 0 && currentIndex < totalTracks - 1) {
+                    handleNextTrack();
+                  }
+                }}
+                onPlay={() => setIsPlaying(true)}
+                onPause={() => {
+                  if (shouldPlayRef.current && isOpen) {
+                    ensurePlaybackAndSync();
+                  } else {
+                    setIsPlaying(false);
+                    if (isTrack02) {
+                      planetSoundtrack.pause();
                     }
-                  }}
-                  onPlay={() => setIsPlaying(true)}
-                  onPause={() => {
-                    if (shouldPlayRef.current && isOpen) {
-                      ensurePlaybackAndSync();
-                    } else {
-                      setIsPlaying(false);
-                      if (isTrack02) {
-                        planetSoundtrack.pause();
-                      }
-                    }
-                  }}
-                  {...({
-                    'webkit-playsinline': 'true',
-                    'x5-playsinline': 'true',
-                    playsinline: 'true',
-                  } as any)}
-                  style={{
-                    willChange: 'opacity, transform',
-                    transform: 'translateZ(0)',
-                    WebkitTransform: 'translateZ(0)',
-                  }}
-                  className={`relative w-full h-full pointer-events-none transition-opacity duration-250 ease-out object-contain object-center bg-black ${
-                    isVideoReady ? 'opacity-100' : 'opacity-0'
-                  }`}
-                />
-              </>
+                  }
+                }}
+                {...({
+                  'webkit-playsinline': 'true',
+                  'x5-playsinline': 'true',
+                  playsinline: 'true',
+                } as any)}
+                style={{
+                  willChange: 'transform',
+                  transform: 'translateZ(0)',
+                  WebkitTransform: 'translateZ(0)',
+                  backfaceVisibility: 'hidden',
+                  WebkitBackfaceVisibility: 'hidden',
+                }}
+                className="relative w-full h-full pointer-events-none object-contain object-center bg-black"
+              />
             ) : (
               /* Ambient Audio Visualizer Hologram for Upcoming Tracks */
               <div className="relative w-full h-full flex flex-col items-center justify-center p-4 text-center">

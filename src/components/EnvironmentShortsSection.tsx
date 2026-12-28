@@ -77,38 +77,45 @@ const EnvironmentShortCard: React.FC<EnvironmentShortCardProps> = React.memo(
         className="group relative w-full rounded-xl overflow-hidden bg-[#040914] border border-cyan-500/25 hover:border-cyan-400/80 shadow-[0_8px_28px_rgba(0,0,0,0.65),0_0_16px_rgba(56,189,248,0.08)] hover:shadow-[0_12px_36px_rgba(0,0,0,0.8),0_0_26px_rgba(56,189,248,0.28)] transition-[border-color,box-shadow,transform] duration-300 sm:hover:scale-[1.02] cursor-pointer text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         aria-label={`Play ${item.badge} — ${item.label}`}
       >
-        {/* Lightweight 9:16 Poster Thumbnail (Zero MP4 Download on Page Load) */}
-        {item.posterUrl ? (
-          <img
-            src={item.posterUrl}
-            alt={`${item.badge} ${item.label}`}
-            width={540}
-            height={960}
-            loading="lazy"
-            decoding="async"
-            draggable={false}
-            className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
-          />
-        ) : (
-          <div className="absolute inset-0 bg-gradient-to-br from-[#071528] via-[#040a16] to-[#02040a] skeleton-shimmer" />
+        {/* Lightweight 9:16 Poster Thumbnail (Hidden once desktop hover video mounts — zero duplicate layers) */}
+        {!(allowHoverPreview && isHovered) && (
+          item.posterUrl ? (
+            <img
+              src={item.posterUrl}
+              alt={`${item.badge} ${item.label}`}
+              width={540}
+              height={960}
+              loading="lazy"
+              decoding="async"
+              draggable={false}
+              className="absolute inset-0 w-full h-full object-cover"
+            />
+          ) : (
+            <div className="absolute inset-0 bg-gradient-to-br from-[#071528] via-[#040a16] to-[#02040a] skeleton-shimmer" />
+          )
         )}
 
-        {/* Desktop-Only Muted Hover Preview (Mounts Only While Actively Hovered) */}
+        {/* Desktop-Only Muted Hover Preview (Single GPU Layer, Native Poster) */}
         {allowHoverPreview && isHovered && (
           <video
+            key={item.videoUrl}
             ref={videoRef}
             src={item.videoUrl}
             poster={item.posterUrl}
-            preload="none"
+            preload="metadata"
             muted
             loop
             playsInline
             disableRemotePlayback
             onLoadedData={() => setPreviewReady(true)}
             onPlaying={() => setPreviewReady(true)}
-            className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-300 pointer-events-none ${
-              previewReady ? 'opacity-100' : 'opacity-0'
-            }`}
+            style={{
+              transform: 'translateZ(0)',
+              WebkitTransform: 'translateZ(0)',
+              backfaceVisibility: 'hidden',
+              WebkitBackfaceVisibility: 'hidden',
+            }}
+            className="absolute inset-0 w-full h-full object-cover pointer-events-none"
           />
         )}
 
@@ -118,19 +125,19 @@ const EnvironmentShortCard: React.FC<EnvironmentShortCardProps> = React.memo(
         {/* Top-Left Minimal Category Badge */}
         <div className="absolute top-2.5 left-2.5 z-10 pointer-events-none">
           <span
-            className={`inline-flex items-center px-2 py-0.5 rounded-md text-[9.5px] sm:text-[10px] font-mono font-extrabold tracking-wider uppercase backdrop-blur-md border shadow-[0_2px_10px_rgba(0,0,0,0.65)] ${
+            className={`inline-flex items-center px-2 py-0.5 rounded-md text-[9.5px] sm:text-[10px] font-mono font-extrabold tracking-wider uppercase border shadow-[0_2px_10px_rgba(0,0,0,0.65)] ${
               item.category === 'ENV'
-                ? 'bg-[#04111f]/85 border-cyan-400/50 text-cyan-200'
-                : 'bg-[#04161a]/85 border-teal-400/50 text-teal-200'
+                ? 'bg-[#04111f]/90 border-cyan-400/50 text-cyan-200'
+                : 'bg-[#04161a]/90 border-teal-400/50 text-teal-200'
             }`}
           >
             {item.badge}
           </span>
         </div>
 
-        {/* Center Subtle Play Cue on Hover (Desktop) */}
+        {/* Center Subtle Play Cue on Hover (Desktop — Zero backdrop-blur over moving video) */}
         <div className="hidden sm:flex absolute inset-0 z-10 items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
-          <div className="w-10 h-10 rounded-full bg-[#040c1a]/75 backdrop-blur-md border border-cyan-400/55 flex items-center justify-center text-cyan-200 shadow-[0_0_20px_rgba(56,189,248,0.4)]">
+          <div className="w-10 h-10 rounded-full bg-[#040c1a]/88 border border-cyan-400/55 flex items-center justify-center text-cyan-200 shadow-[0_0_20px_rgba(56,189,248,0.4)]">
             <Play className="w-4 h-4 fill-current ml-0.5" />
           </div>
         </div>

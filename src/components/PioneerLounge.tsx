@@ -1002,10 +1002,17 @@ export const PioneerLounge: React.FC<PioneerLoungeProps> = ({
         {att.kind === 'video' && (
           <div className="bg-black border-b border-white/10">
             <video
+              key={att.url}
               controls
               playsInline
               preload="metadata"
               src={att.url}
+              style={{
+                transform: 'translateZ(0)',
+                WebkitTransform: 'translateZ(0)',
+                backfaceVisibility: 'hidden',
+                WebkitBackfaceVisibility: 'hidden',
+              }}
               className="w-full max-h-[320px] mx-auto"
             />
           </div>
