@@ -47,9 +47,10 @@ export const PioneerCampaignBanner: React.FC<PioneerCampaignBannerProps> = ({
   return (
     <aside
       aria-label="Creative Studio Services Announcement"
+      data-creative-studio-banner="true"
       className={`${
         hideOnMobile ? 'hidden md:flex' : 'flex'
-      } relative z-40 w-full shrink-0 bg-[#030712]/98 border-b border-cyan-500/25 px-3 sm:px-4 md:px-6 py-1.5 sm:py-2 shadow-[0_2px_18px_rgba(0,0,0,0.65)] overflow-hidden m-0`}
+      } relative lg:sticky lg:top-0 z-40 lg:z-[90] w-full shrink-0 lg:h-[44px] lg:items-center bg-[#030712]/98 backdrop-blur-xl border-b border-cyan-500/25 px-3 sm:px-4 md:px-6 py-1.5 sm:py-2 lg:py-1.5 shadow-[0_2px_18px_rgba(0,0,0,0.65)] overflow-hidden m-0 transform-gpu`}
       style={{
         paddingTop: 'max(0.375rem, env(safe-area-inset-top, 0px))',
       }}

@@ -918,6 +918,7 @@ export default function App() {
         <TopBar
           isUnlocked={isVipRoute || isUserVip ? true : isSiteUnlocked}
           isVip={isVipRoute || isUserVip}
+          hasStickyTopBanner={route !== 'services'}
           onNavigateHome={handleNavigateToPassperksHome}
           onNavigateToGalaxy={() => navigateToGalaxy()}
         />

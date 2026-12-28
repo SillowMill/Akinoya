@@ -511,6 +511,14 @@ textarea,
   -webkit-backface-visibility: hidden;
 }
 
+/* On desktop (>= 1024px), when the Creative Studio top banner (44px) is sticky at top:0,
+   pin the main navbar cleanly right below it with zero overlap. */
+@media (min-width: 1024px) {
+  .hub-sticky-header.hub-sticky-below-banner {
+    top: 44px;
+  }
+}
+
 /* Sidebar Container: Fixed Viewport Height & Flexbox Structure */
 .sidebar-container {
   height: 100vh;

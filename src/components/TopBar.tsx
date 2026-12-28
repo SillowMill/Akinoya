@@ -10,6 +10,8 @@ import sillowMillLogoUrl from '../assets/images/Sillowmilllogo_header.webp?inlin
 interface TopBarProps {
   isUnlocked: boolean;
   isVip?: boolean;
+  /** True when the 44px Creative Studio top banner is mounted above TopBar (pins TopBar at 44px on lg+) */
+  hasStickyTopBanner?: boolean;
   onNavigateHome?: () => void;
   onNavigateToGalaxy?: () => void;
 }
@@ -17,6 +19,7 @@ interface TopBarProps {
 export const TopBar: React.FC<TopBarProps> = React.memo(({
   isUnlocked: _isUnlocked,
   isVip = false,
+  hasStickyTopBanner = false,
   onNavigateHome,
   onNavigateToGalaxy: _onNavigateToGalaxy,
 }) => {
@@ -51,9 +54,11 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
 
   return (
     <header
-      className="hub-sticky-header sticky top-0 z-[80] overflow-visible w-full max-w-full box-border border-b border-white/15 bg-[#060a14]/98 backdrop-blur-2xl px-2.5 xs:px-3 sm:px-4 md:px-5 lg:px-6 xl:px-10 py-2 sm:py-2.5 lg:py-3 transform-gpu will-change-transform [backface-visibility:hidden] [-webkit-backface-visibility:hidden]"
+      data-main-topbar="true"
+      className={`hub-sticky-header ${
+        hasStickyTopBanner ? 'hub-sticky-below-banner' : ''
+      } sticky top-0 z-[80] overflow-visible w-full max-w-full box-border border-b border-white/15 bg-[#060a14]/98 backdrop-blur-2xl px-2.5 xs:px-3 sm:px-4 md:px-5 lg:px-6 xl:px-10 py-2 sm:py-2.5 lg:py-3 transform-gpu will-change-transform [backface-visibility:hidden] [-webkit-backface-visibility:hidden]`}
       style={{
-        top: 0,
         marginTop: 0,
         paddingTop: 'max(0.5rem, env(safe-area-inset-top, 0px))',
         boxShadow: '0 -2px 0 0 #060a14, 0 4px 30px rgba(0,0,0,0.95)',
