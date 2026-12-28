@@ -14,7 +14,7 @@
 
 import fs from 'fs';
 import path from 'path';
-import { execSync } from 'child_process';
+import { execSync, spawnSync } from 'child_process';
 
 const ROOT = process.cwd();
 const errors = [];
@@ -445,6 +445,195 @@ if (trackedMp4s.length === 0) {
       'Gate 7 · Video Integrity',
       `All ${compliantCount} active .mp4 assets verified (H.264 avc1, 8-bit yuv420p, faststart moov-first)`
     );
+  }
+}
+
+// ─── GATE 7b: Short-Loop Rapid-Cut Warning Guard ──────────────────────────────
+// Warns if any short .mp4 (<= 6s) in public/assets/videos/ or public/videos/services/
+// contains more than 2 hard cuts (ffmpeg scene>0.35 when installed, macOS AVFoundation fallback).
+const SCENE_SCAN_DIRS = ['public/assets/videos', 'public/videos/services'];
+const SHORT_LOOP_MAX_SECONDS = 6.0;
+const SHORT_LOOP_MAX_CUTS = 2;
+
+const sceneScanTargets = [];
+for (const relDir of SCENE_SCAN_DIRS) {
+  const absDir = path.join(ROOT, relDir);
+  if (!fs.existsSync(absDir)) continue;
+  for (const name of fs.readdirSync(absDir).sort()) {
+    if (name.toLowerCase().endsWith('.mp4')) {
+      sceneScanTargets.push(path.join(relDir, name));
+    }
+  }
+}
+
+function clusterCutTimestamps(timestamps, debounceSec = 0.30) {
+  const sorted = [...timestamps].sort((a, b) => a - b);
+  const clustered = [];
+  for (const ts of sorted) {
+    if (clustered.length === 0 || ts - clustered[clustered.length - 1] >= debounceSec) {
+      clustered.push(ts);
+    }
+  }
+  return clustered;
+}
+
+function detectSceneCutsWithFfmpeg(relPaths) {
+  const probe = spawnSync('ffmpeg', ['-version'], { encoding: 'utf8' });
+  if (probe.error || probe.status !== 0) return null;
+  const results = new Map();
+  for (const rel of relPaths) {
+    const abs = path.join(ROOT, rel);
+    const res = spawnSync(
+      'ffmpeg',
+      ['-i', abs, '-vf', "select='gt(scene,0.35)',showinfo", '-f', 'null', '-'],
+      { encoding: 'utf8', maxBuffer: 20 * 1024 * 1024 }
+    );
+    const stderr = res.stderr || '';
+    const durMatch = stderr.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
+    const duration = durMatch
+      ? Number(durMatch[1]) * 3600 + Number(durMatch[2]) * 60 + Number(durMatch[3])
+      : 0;
+    const cuts = [];
+    for (const m of stderr.matchAll(/pts_time:\s*([0-9]+(?:\.[0-9]+)?)/g)) {
+      cuts.push(Number(m[1]));
+    }
+    results.set(rel, { duration, cuts: clusterCutTimestamps(cuts) });
+  }
+  return results;
+}
+
+function detectSceneCutsWithMacOsAVFoundation(relPaths) {
+  if (process.platform !== 'darwin' || relPaths.length === 0) return null;
+  const swiftSrc = `
+import AVFoundation
+import Foundation
+
+struct VideoReport: Encodable {
+  let file: String
+  let duration: Double
+  let cuts: [Double]
+}
+
+var reports: [VideoReport] = []
+for rel in Array(CommandLine.arguments.dropFirst()) {
+  let asset = AVURLAsset(url: URL(fileURLWithPath: rel))
+  let dur = CMTimeGetSeconds(asset.duration)
+  guard let reader = try? AVAssetReader(asset: asset),
+        let track = asset.tracks(withMediaType: .video).first else {
+    reports.append(VideoReport(file: rel, duration: dur.isFinite ? dur : 0, cuts: []))
+    continue
+  }
+  let out = AVAssetReaderTrackOutput(track: track, outputSettings: [
+    kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+  ])
+  reader.add(out)
+  reader.startReading()
+
+  var prevPix: [UInt8]? = nil
+  var prevHist: [Double]? = nil
+  var prevMafd: Double = 0
+  var lastSamplePts: Double = -1
+  var rawCuts: [Double] = []
+
+  while let sb = out.copyNextSampleBuffer() {
+    let pts = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sb))
+    if lastSamplePts >= 0 && (pts - lastSamplePts) < 0.035 { continue }
+    lastSamplePts = pts
+    guard let pb = CMSampleBufferGetImageBuffer(sb) else { continue }
+    CVPixelBufferLockBaseAddress(pb, .readOnly)
+    let w = CVPixelBufferGetWidth(pb), h = CVPixelBufferGetHeight(pb), bpr = CVPixelBufferGetBytesPerRow(pb)
+    let ptr = CVPixelBufferGetBaseAddress(pb)!.assumingMemoryBound(to: UInt8.self)
+    let G = 48
+    var cur = [UInt8]()
+    cur.reserveCapacity(G * G * 3)
+    var hist = [Double](repeating: 0, count: 48)
+    for gy in 0..<G {
+      let y = gy * h / G
+      for gx in 0..<G {
+        let x = gx * w / G
+        let o = y * bpr + x * 4
+        let b = ptr[o], g = ptr[o+1], r = ptr[o+2]
+        cur.append(b); cur.append(g); cur.append(r)
+        hist[Int(r) >> 4] += 1; hist[16 + (Int(g) >> 4)] += 1; hist[32 + (Int(b) >> 4)] += 1
+      }
+    }
+    CVPixelBufferUnlockBaseAddress(pb, .readOnly)
+    let totalPix = Double(G * G)
+    for i in 0..<48 { hist[i] /= totalPix }
+
+    if let p = prevPix, let ph = prevHist {
+      var sad = 0
+      for i in 0..<cur.count { sad += abs(Int(cur[i]) - Int(p[i])) }
+      let mafd = Double(sad) / Double(cur.count)
+      let ffScore = min(1.0, max(0.0, min(mafd, abs(mafd - prevMafd)) / 100.0))
+      var hdiff = 0.0
+      for i in 0..<48 { hdiff += abs(hist[i] - ph[i]) }
+      if ffScore > 0.35 || (hdiff / 6.0) > 0.18 { rawCuts.append(pts) }
+      prevMafd = mafd
+    }
+    prevPix = cur
+    prevHist = hist
+  }
+
+  var clustered: [Double] = []
+  for ts in rawCuts.sorted() {
+    if let last = clustered.last, (ts - last) < 0.30 { continue }
+    clustered.append((ts * 100.0).rounded() / 100.0)
+  }
+  reports.append(VideoReport(file: rel, duration: dur.isFinite ? (dur * 100.0).rounded() / 100.0 : 0, cuts: clustered))
+}
+
+if let data = try? JSONEncoder().encode(reports), let s = String(data: data, encoding: .utf8) { print(s) }
+`;
+  const run = spawnSync('swift', ['-', ...relPaths], {
+    cwd: ROOT,
+    input: swiftSrc,
+    encoding: 'utf8',
+    maxBuffer: 20 * 1024 * 1024,
+  });
+  if (run.error || run.status !== 0) return null;
+  const stdout = (run.stdout || '').trim();
+  const jsonStart = stdout.indexOf('[');
+  if (jsonStart === -1) return null;
+  try {
+    const map = new Map();
+    for (const item of JSON.parse(stdout.slice(jsonStart))) {
+      map.set(item.file, { duration: Number(item.duration) || 0, cuts: item.cuts || [] });
+    }
+    return map;
+  } catch {
+    return null;
+  }
+}
+
+if (sceneScanTargets.length > 0) {
+  const ffmpegResults = detectSceneCutsWithFfmpeg(sceneScanTargets);
+  const avfResults = detectSceneCutsWithMacOsAVFoundation(sceneScanTargets);
+
+  if (!ffmpegResults && !avfResults) {
+    warn('Gate 7b · Short-Loop Cuts', `Skipped scene-cut scan for ${sceneScanTargets.length} video(s) (no ffmpeg/AVFoundation)`);
+  } else {
+    let warnedCount = 0;
+    for (const rel of sceneScanTargets) {
+      const f = ffmpegResults?.get(rel);
+      const a = avfResults?.get(rel);
+      const duration = f?.duration || a?.duration || 0;
+      const mergedCuts = clusterCutTimestamps([...(f?.cuts || []), ...(a?.cuts || [])]);
+
+      if (duration > 0 && duration <= SHORT_LOOP_MAX_SECONDS && mergedCuts.length > SHORT_LOOP_MAX_CUTS) {
+        warnedCount++;
+        const tsList = mergedCuts.map((t) => `${t.toFixed(2)}s`).join(', ');
+        warn(
+          'Gate 7b · Short-Loop Cuts',
+          `${rel} (${duration.toFixed(2)}s) has ${mergedCuts.length} hard cuts (>${SHORT_LOOP_MAX_CUTS} max for <=${SHORT_LOOP_MAX_SECONDS}s) at [${tsList}]`
+        );
+      }
+    }
+    if (warnedCount === 0) {
+      ok('Gate 7b · Short-Loop Cuts', `All ${sceneScanTargets.length} trailer/service .mp4 files have <=${SHORT_LOOP_MAX_CUTS} hard cuts in short loops`);
+    } else {
+      ok('Gate 7b · Short-Loop Cuts', `Scanned ${sceneScanTargets.length} trailer/service .mp4 files (${warnedCount} short-loop rapid-cut warning(s) reported above)`);
+    }
   }
 }
 
