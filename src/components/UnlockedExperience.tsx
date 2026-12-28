@@ -2461,7 +2461,7 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                                     data-visualizer-track={track.id}
                                     data-track-status={isComingSoon ? 'coming-soon' : isAudioOnly ? 'audio-only' : 'stream'}
                                     initial={{ opacity: 0, y: 6 }}
-                                    animate={{ opacity: isComingSoon ? 0.7 : 1, y: 0 }}
+                                    animate={{ opacity: 1, y: 0 }}
                                     transition={{
                                       duration: 0.18,
                                       delay: Math.min(index * 0.015, 0.12),
@@ -2475,7 +2475,7 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                                     }}
                                     className={`hub-card-interactive p-3.5 sm:p-4 rounded-xl border backdrop-blur-xl cursor-pointer relative group flex flex-col justify-between gap-3 overflow-hidden transition-all ${
                                       isComingSoon
-                                        ? 'opacity-70 hover:opacity-85 border-white/10 hover:border-white/20 bg-gradient-to-br from-[#060a14]/75 via-[#04070f]/80 to-[#020409]/90 shadow-[0_6px_20px_rgba(0,0,0,0.45)]'
+                                        ? 'border-amber-400/35 hover:border-amber-300/65 bg-gradient-to-br from-[#120d06]/90 via-[#08070d]/95 to-[#03040a]/98 shadow-[0_6px_22px_rgba(0,0,0,0.6),0_0_18px_rgba(251,191,36,0.08),inset_0_1px_0_rgba(251,191,36,0.09)] hover:shadow-[0_8px_28px_rgba(0,0,0,0.7),0_0_24px_rgba(251,191,36,0.16)]'
                                         : isAudioOnly
                                           ? 'border-teal-400/25 hover:border-teal-300/55 bg-gradient-to-br from-[#061320]/85 via-[#040914]/90 to-[#020409]/95 shadow-[0_6px_24px_rgba(0,0,0,0.6),0_0_14px_rgba(45,212,191,0.08)]'
                                           : 'border-white/10 bg-gradient-to-br from-[#060c18]/85 via-[#040812]/90 to-[#020409]/95 shadow-[0_6px_24px_rgba(0,0,0,0.6),0_0_12px_rgba(56,189,248,0.06)]'
@@ -2485,7 +2485,7 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                                     <div
                                       className={`absolute inset-x-4 top-0 h-[1.5px] bg-gradient-to-r from-transparent to-transparent pointer-events-none transition-opacity duration-300 ${
                                         isComingSoon
-                                          ? 'via-white/20 opacity-30 group-hover:opacity-60'
+                                          ? 'via-amber-400/65 opacity-60 group-hover:opacity-100'
                                           : isAudioOnly
                                             ? 'via-teal-300/65 opacity-50 group-hover:opacity-100'
                                             : 'via-cyan-400/60 opacity-45 group-hover:opacity-100'
@@ -2498,7 +2498,7 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                                         <span
                                           className={`text-[10px] sm:text-[11px] font-mono font-black px-2 py-0.5 rounded-md border tracking-wider shrink-0 ${
                                             isComingSoon
-                                              ? 'text-white/55 bg-white/[0.04] border-white/15'
+                                              ? 'text-amber-300 bg-amber-400/10 border-amber-400/40 shadow-[0_0_10px_rgba(251,191,36,0.18)]'
                                               : isAudioOnly
                                                 ? 'text-teal-200 bg-teal-950/80 border-teal-400/40 shadow-[0_0_8px_rgba(45,212,191,0.2)]'
                                                 : 'text-cyan-300 bg-cyan-950/80 border-cyan-400/35 shadow-[0_0_8px_rgba(56,189,248,0.2)]'
@@ -2509,7 +2509,7 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                                         <h4
                                           className={`text-xs sm:text-sm font-display font-bold tracking-tight sm:tracking-normal transition-colors drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)] leading-snug break-words min-w-0 ${
                                             isComingSoon
-                                              ? 'text-white/75 group-hover:text-white/90'
+                                              ? 'text-amber-50 group-hover:text-amber-200'
                                               : isAudioOnly
                                                 ? 'text-white group-hover:text-teal-200'
                                                 : 'text-white group-hover:text-cyan-200'
@@ -2520,8 +2520,8 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                                       </div>
 
                                       {isComingSoon ? (
-                                        <div className="shrink-0 inline-flex items-center justify-center gap-1.5 px-2.5 h-[36px] sm:h-[34px] rounded-lg bg-white/[0.04] text-white/60 border border-white/15 text-[9.5px] sm:text-[10px] font-mono font-semibold tracking-wider whitespace-nowrap">
-                                          <Lock className="w-3 h-3 shrink-0 text-white/50" />
+                                        <div className="shrink-0 inline-flex items-center justify-center gap-1.5 px-2.5 h-[36px] sm:h-[34px] rounded-lg bg-amber-400/12 group-hover:bg-amber-400/18 text-amber-200 border border-amber-400/50 group-hover:border-amber-300/80 text-[9.5px] sm:text-[10px] font-mono font-bold tracking-wider whitespace-nowrap shadow-[0_0_12px_rgba(251,191,36,0.14)] group-hover:shadow-[0_0_18px_rgba(251,191,36,0.3)] transition-all">
+                                          <Lock className="w-3 h-3 shrink-0 text-amber-300" />
                                           <span>COMING SOON</span>
                                         </div>
                                       ) : isAudioOnly ? (
@@ -2539,18 +2539,18 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
 
                                     {/* Uniform Track Footer: Acoustic Log Metadata + Slug */}
                                     <div
-                                      className={`flex items-center justify-between gap-2 text-[9.5px] sm:text-[10px] font-mono pt-2 border-t border-white/5 transition-colors ${
+                                      className={`flex items-center justify-between gap-2 text-[9.5px] sm:text-[10px] font-mono pt-2 border-t transition-colors ${
                                         isComingSoon
-                                          ? 'text-white/40'
+                                          ? 'border-amber-400/12 text-amber-300/75 group-hover:text-amber-200/95'
                                           : isAudioOnly
-                                            ? 'text-teal-200/65 group-hover:text-teal-200/90'
-                                            : 'text-white/50 group-hover:text-cyan-300/85'
+                                            ? 'border-white/5 text-teal-200/65 group-hover:text-teal-200/90'
+                                            : 'border-white/5 text-white/50 group-hover:text-cyan-300/85'
                                       }`}
                                     >
                                       <span className="flex items-center gap-1.5 min-w-0 truncate">
                                         {isComingSoon ? (
                                           <>
-                                            <Lock className="w-3 h-3 text-white/40 shrink-0" />
+                                            <Lock className="w-3 h-3 text-amber-400/80 shrink-0" />
                                             <span className="truncate">UNRELEASED · COMING SOON</span>
                                           </>
                                         ) : isAudioOnly ? (
@@ -2568,7 +2568,7 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
                                       <span
                                         className={`uppercase text-[9px] tracking-widest font-bold shrink-0 ${
                                           isComingSoon
-                                            ? 'text-white/35'
+                                            ? 'text-amber-400/65'
                                             : isAudioOnly
                                               ? 'text-teal-300/75'
                                               : 'text-cyan-400/65'
@@ -4064,24 +4064,24 @@ export const UnlockedExperience: React.FC<UnlockedExperienceProps> = ({
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="relative w-full max-w-sm rounded-2xl bg-[#070D19]/95 border border-cyan-400/35 p-5 shadow-[0_24px_70px_rgba(0,0,0,0.88),0_0_32px_rgba(56,189,248,0.16)] space-y-3"
+              className="relative w-full max-w-sm rounded-2xl bg-[#0c0a06]/95 border border-amber-400/45 p-5 shadow-[0_24px_70px_rgba(0,0,0,0.88),0_0_32px_rgba(251,191,36,0.18)] space-y-3"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-9 h-9 rounded-xl bg-white/[0.05] border border-white/15 flex items-center justify-center text-cyan-300 shrink-0">
+                  <div className="w-9 h-9 rounded-xl bg-amber-400/12 border border-amber-400/40 flex items-center justify-center text-amber-300 shrink-0 shadow-[0_0_14px_rgba(251,191,36,0.2)]">
                     <Lock className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] font-mono font-bold text-cyan-300 uppercase tracking-wider">
+                      <span className="text-[10px] font-mono font-bold text-amber-300 uppercase tracking-wider">
                         TRACK #{comingSoonTrack.id}
                       </span>
-                      <span className="text-white/25 text-[10px]">·</span>
-                      <span className="text-[10px] font-mono font-semibold text-white/55 uppercase tracking-wider">
+                      <span className="text-amber-400/35 text-[10px]">·</span>
+                      <span className="text-[10px] font-mono font-semibold text-amber-200/75 uppercase tracking-wider">
                         COMING SOON
                       </span>
                     </div>
-                    <h4 className="text-sm sm:text-base font-display font-bold text-white truncate">
+                    <h4 className="text-sm sm:text-base font-display font-bold text-amber-50 truncate">
                       {comingSoonTrack.title}
                     </h4>
                   </div>
